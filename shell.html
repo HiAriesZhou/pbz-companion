@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>红绿灯｜《影之刃零》玩家手册</title><style>/*STYLE*/</style></head>
+<body>
+<svg id="sprite" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs>
+  <!-- 主线：双刃菱印 -->
+  <symbol id="ico-main" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 1.5L14 8L8 14.5L2 8Z"/><path d="M8 4.8V11.2M5.5 8H10.5"/>
+  </symbol>
+  <!-- 迷局：玄紫秘眼菱 -->
+  <symbol id="ico-mystery" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M1.5 8C3.3 4.8 5.5 3.4 8 3.4C10.5 3.4 12.7 4.8 14.5 8C12.7 11.2 10.5 12.6 8 12.6C5.5 12.6 3.3 11.2 1.5 8Z"/>
+    <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none"/>
+  </symbol>
+  <!-- 异闻：古风卷轴 -->
+  <symbol id="ico-tale" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.5 2.5H12a1.5 1.5 0 0 1 0 3H4.5V12a1.5 1.5 0 0 1-3 0V4a1.5 1.5 0 0 1 3 0Z"/>
+    <path d="M4.5 13.5H11a1.5 1.5 0 0 0 1.5-1.5V5.5"/><path d="M6.8 7.5H10.2M6.8 10H9.5"/>
+  </symbol>
+  <!-- 道具：钥匙 -->
+  <symbol id="ico-item" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="5.5" cy="8" r="3"/><path d="M8.5 8H14.5M12 8V10.5M14 8V9.8"/>
+  </symbol>
+  <!-- 材料：六角晶石 -->
+  <symbol id="ico-mat" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 1.8L13.4 5V11L8 14.2L2.6 11V5Z"/><path d="M8 1.8V14.2M2.6 5L8 8L13.4 5"/>
+  </symbol>
+  <!-- 线索：折角纸笺 -->
+  <symbol id="ico-clue" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.5 2H10L13 5V14H3.5Z"/><path d="M9.5 2V5.5H13"/><path d="M5.8 8.5H10.5M5.8 11H9"/>
+  </symbol>
+  <!-- 通路：门径箭头 -->
+  <symbol id="ico-path" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 3.5V9.5H12.5"/><path d="M9.5 6.5L12.8 9.5L9.5 12.5"/>
+  </symbol>
+  <!-- 结局：星芒印 -->
+  <symbol id="ico-end" viewBox="0 0 16 16" fill="currentColor" stroke="none">
+    <path d="M8 1.2L9.8 6.2L14.8 8L9.8 9.8L8 14.8L6.2 9.8L1.2 8L6.2 6.2Z"/>
+  </symbol>
+  <!-- 人物：轮廓 -->
+  <symbol id="ico-npc" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="8" cy="5.2" r="2.6"/><path d="M3 13.8C3.5 11 5.4 9.5 8 9.5C10.6 9.5 12.5 11 13 13.8"/>
+  </symbol>
+  <!-- 点位：定位针 -->
+  <symbol id="ico-pin" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 14.2S12.8 10 12.8 6.4A4.8 4.8 0 1 0 3.2 6.4C3.2 10 8 14.2 8 14.2Z"/><circle cx="8" cy="6.4" r="1.6" fill="currentColor" stroke="none"/>
+  </symbol>
+  <!-- 已完成：勾印 -->
+  <symbol id="ico-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="8" cy="8" r="6.2"/><path d="M5.2 8.2L7.1 10.1L11 6"/>
+  </symbol>
+</defs></svg>
+<main id="atlas" aria-label="影之刃零交互任务地图">
+<svg id="map" tabindex="0" role="group" aria-label="任务地图"><defs>
+<pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M0 6V0H6" fill="none" stroke="rgba(205,184,138,.09)" stroke-width="1"/></pattern>
+<marker id="arrow-item" viewBox="0 0 9 8" refX="8" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1L8 4L1 7" fill="none" stroke="#d49542" stroke-width="1.6"/></marker>
+<marker id="arrow-mat" viewBox="0 0 9 8" refX="8" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1L8 4L1 7" fill="none" stroke="#46b39d" stroke-width="1.6"/></marker>
+<marker id="arrow-path" viewBox="0 0 9 8" refX="8" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1L8 4L1 7" fill="none" stroke="#96a4a0" stroke-width="1.5"/></marker>
+<marker id="arrow-end" viewBox="0 0 9 8" refX="8" refY="4" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1L8 4L1 7" fill="none" stroke="#d94b38" stroke-width="1.8"/></marker>
+<marker id="arrow-main" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5L7 4L1 6.5" fill="none" stroke="#c8a86b" stroke-width="1.35"/></marker>
+</defs><rect width="100%" height="100%" fill="url(#grid)"/><g id="terrain"></g><g id="ink"><g id="areas"></g><g id="lines"></g><g id="labels"></g><g id="spot"></g></g></svg>
+<header><b class="seal" aria-hidden="true">灯</b><div><small>《影之刃零》玩家手册</small><h1>红绿灯</h1></div></header>
+<div id="filters" role="group" aria-label="地图任务图层"><button data-k="主线"><svg class="ico ico-k-main"><use href="#ico-main"/></svg>主线</button><button data-k="迷局"><svg class="ico ico-k-mystery"><use href="#ico-mystery"/></svg>迷局</button><button data-k="异闻"><svg class="ico ico-k-tale"><use href="#ico-tale"/></svg>异闻</button><button data-k="全部">全部</button></div>
+<button id="notes" aria-label="地图图例">图例</button><div class="north" aria-hidden="true">▴<br>北</div>
+<div id="pinbar" role="status" aria-live="polite" hidden></div>
+<div id="scrim" hidden></div>
+<section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
+<div id="tools" role="group" aria-label="地图操作"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="home">全图</button></div>
+<dialog id="detail" aria-labelledby="dialogtitle"><div class="dtop"><span>图例</span><button id="close">关闭 ×</button></div><article id="content"></article></dialog></main><script>/*DATA*/</script><script>/*APP*/</script></body></html>

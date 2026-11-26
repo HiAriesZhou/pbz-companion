@@ -1,0 +1,92 @@
+/* 玄墨石雕地形与等高线 */
+.contour-0{fill:#141b1a;stroke:#293734}.contour-1{fill:#192321;stroke:#31423e}.contour-2{fill:#202d2a;stroke:#3b4f4a}.contour-3{fill:#283834;stroke:#475f59}#terrain path{stroke-width:.75}
+.passage{stroke:rgba(202,175,122,.24);stroke-width:1.05;stroke-dasharray:4 6;fill:none}
+.area-label,.qnode,.wire{cursor:pointer}
+.area-label text{font:700 17px var(--serif);letter-spacing:.12em;fill:#c9b489;paint-order:stroke;stroke:#0b0e10;stroke-width:4.5px;stroke-linejoin:round;opacity:.88;transition:opacity .15s,fill .15s}
+.area-label:hover text{opacity:1;fill:#e8d5ac}
+
+/* 任务节点三层漆牌造型（玄墨朱金精磨版） */
+.qnode{transition:opacity .18s ease;filter:drop-shadow(0 2px 5px rgba(0,0,0,.52))}
+.qnode text{font:500 12.5px var(--sans);letter-spacing:.01em;fill:#e8e0d2}
+
+/* 主线：深墨朱砂漆牌 + 左侧朱砂竖条 + 双刃菱印 */
+.qnode.k-主线 .nameplate{fill:#191615;stroke:#6e3a2f;stroke-width:1.05}
+.qnode.k-主线 .plate-accent{fill:#c94a35}
+.qnode.k-主线 .node-ico{color:#e05c45}
+.qnode.k-主线 text{font-weight:600;fill:#f2eae0}
+
+/* 迷局：深玄紫玉牌 + 八角切角 + 秘眼菱 */
+.qnode.k-迷局 .nameplate{fill:transparent;stroke:none}
+.qnode.k-迷局 .plate-shape{fill:#181422;stroke:#604987;stroke-width:1.05}
+.qnode.k-迷局 .node-ico{color:#b08be6}
+.qnode.k-迷局 text{font-weight:500;fill:#e4daf5}
+
+/* 异闻：深褐古金卷轴签 + 哑光金端线 + 卷轴图标 */
+.qnode.k-异闻 .nameplate{fill:#1a1713;stroke:#6b593f;stroke-width:.95;stroke-dasharray:3.5 2.2}
+.qnode.k-异闻 .scroll-rod{stroke:#a38759;stroke-width:1.5;stroke-linecap:round}
+.qnode.k-异闻 .node-ico{color:#c9ae7a}
+.qnode.k-异闻 text{fill:#dfd3bc}
+
+.qnode.guest .nameplate,.qnode.guest .plate-shape{stroke-dasharray:3 2}
+.qnode:hover .nameplate,.qnode:focus-visible .nameplate,
+.qnode:hover .plate-shape,.qnode:focus-visible .plate-shape{stroke:#d4b475;stroke-width:1.55}
+
+/* 选中态：克制的哑光鎏金高亮框，不刺眼 */
+.qnode.picked{filter:drop-shadow(0 4px 12px rgba(0,0,0,.72))}
+.qnode.picked .nameplate,.qnode.picked .plate-shape{fill:#232827;stroke:#d6b676;stroke-width:1.45;stroke-dasharray:none}
+.qnode.picked .plate-accent{fill:#e36149}
+.qnode.picked .scroll-rod{stroke:#e3c88e}
+.qnode.picked .node-ico{color:#eccd8d}
+.qnode.picked text{fill:#fffaf0;font-weight:600}
+.halo{fill:#d6b676;fill-opacity:.14;stroke:#d6b676;stroke-opacity:.5;stroke-width:1.1}
+.lead{stroke:rgba(205,184,138,.42);stroke-width:.85;fill:none}
+.qnode.picked .lead{stroke:#d6b676;stroke-width:1.25}
+.unrelated{opacity:.26}
+.unrelated:hover{opacity:.78}
+
+/* 关联连线与深色玻璃胶囊标签 */
+.line-hit{stroke:transparent;stroke-width:14;fill:none}
+.wire path.visible{fill:none;transition:stroke-width .15s ease,opacity .15s ease}
+.wire:hover path.visible,.wire.active path.visible{stroke-width:2.5}
+
+.wire-item path.visible{stroke:#d49542;stroke-width:1.65}
+.wire-item .badge-bg{fill:#221a10;stroke:#a8742f;stroke-width:1}
+.wire-item .wire-ico{color:#e6ae5c}
+.wire-item text{font:600 11px var(--sans);fill:#f0cc92}
+.wire-item.active .badge-bg,.wire-item:hover .badge-bg{fill:#2e2213;stroke:#e6ae5c;stroke-width:1.35}
+
+.wire-mat path.visible{stroke:#46b39d;stroke-width:1.55}
+.wire-mat .badge-bg{fill:#112220;stroke:#328a79;stroke-width:1}
+.wire-mat .wire-ico{color:#62ccb7}
+.wire-mat text{font:600 11px var(--sans);fill:#a9e6d9}
+.wire-mat.active .badge-bg,.wire-mat:hover .badge-bg{fill:#17302c;stroke:#62ccb7;stroke-width:1.35}
+
+.wire-path path.visible{stroke:#96a4a0;stroke-width:1.4}
+.wire-path .badge-bg{fill:#181e1f;stroke:#5d6c69;stroke-width:.95}
+.wire-path .wire-ico{color:#b7c5c1}
+.wire-path text{font:500 11px var(--sans);fill:#d9e2df}
+.wire-path.active .badge-bg,.wire-path:hover .badge-bg{fill:#212a2b;stroke:#9fb0ac;stroke-width:1.35}
+
+.wire-story path.visible{stroke:#61948a;stroke-width:1.3;stroke-dasharray:5 4}
+.wire-story text{font:500 11px var(--sans);fill:#8dc2b7;paint-order:stroke;stroke:#0d1012;stroke-width:4.5px;stroke-linejoin:round}
+.wire-story.active text,.wire-story:hover text{font-weight:700;fill:#bce6dd}
+
+.wire-end path.visible{stroke:#d94b38;stroke-width:1.95}
+.wire-end .badge-bg{fill:#451812;stroke:#c94a35;stroke-width:1.1}
+.wire-end .wire-ico{color:#ff9482}
+.wire-end text{font:600 11px var(--sans);fill:#ffd9d1}
+.wire-end.active .badge-bg,.wire-end:hover .badge-bg{fill:#5e2018;stroke:#f06c56}
+
+.wire-main path.visible{stroke:rgba(202,175,122,.48);stroke-width:1.25}
+.wire-main:hover path.visible{stroke:rgba(218,190,134,.85);stroke-width:1.7}
+
+/* 已完成标记与点位直达靶标 */
+.qnode.done:not(.picked) .nameplate,.qnode.done:not(.picked) .plate-shape{opacity:.72;stroke:#386b57}
+.qnode.done:not(.picked) .node-ico{color:#52b88d}
+.qnode.done:not(.picked) text{fill:#9fb5aa}
+@keyframes spotPulse{0%{r:8;opacity:.85}100%{r:24;opacity:0}}
+.spot-ring{fill:none;stroke:#e05a42;stroke-width:2;animation:spotPulse 1.5s ease-out infinite}
+.spot-dot{fill:#e05a42;stroke:#121517;stroke-width:2}
+.spot-tag{fill:#1a1e20;stroke:#d6b676;stroke-width:1.15}
+.spot-ico{color:#eccd8d}
+.spot-text{font:600 11.5px var(--sans);fill:#f5eee0}
