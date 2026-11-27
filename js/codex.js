@@ -6,7 +6,7 @@ window.PBZCodex = (() => {
   const byId = new Map(CODEX_ENTITIES.map(e => [e.id, e]));
   const byName = new Map(CODEX_ENTITIES.map(e => [e.name, e]));
 
-  let state = { open: false, tab: 'all', entityId: null, returnSnapshot: null };
+  let state = { open: false, tab: 'all', entityId: null, trigger: null };
   let hooks = null;
 
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,6 +15,7 @@ window.PBZCodex = (() => {
   function init(h) {
     hooks = h;
     const host = document.getElementById('codex');
+    host.addEventListener('cancel', e => { e.preventDefault(); close(); });
     host.addEventListener('click', e => {
       if (e.target === host) { close(); return; }
       const btn = e.target.closest('[data-cx-tab],[data-cx-open],[data-cx-locate],[data-cx-quest],#cx-close,#cx-gallery');
@@ -26,9 +27,8 @@ window.PBZCodex = (() => {
       if (d.cxOpen) { state.entityId = d.cxOpen; render(); return; }
       if (d.cxLocate) {
         const pinId = +d.cxLocate, label = d.cxLabel || '', qid = d.cxQuest || '';
-        const snap = state.returnSnapshot;
         close(false);
-        hooks.locateFromCodex(pinId, label, qid, snap);
+        hooks.locateFromCodex(pinId, label, qid);
         return;
       }
       if (d.cxQuest) {
@@ -39,24 +39,27 @@ window.PBZCodex = (() => {
     });
   }
 
-  function open(entityId = null, tab = 'all') {
-    if (!state.open && hooks) state.returnSnapshot = hooks.captureState();
+  function open(entityId = null, trigger = document.activeElement) {
+    if (!state.open) {
+      state.trigger = trigger;
+      hooks.pauseMap();
+    }
     state.open = true;
-    state.entityId = entityId && byId.has(entityId) ? entityId : null;
-    if (tab) state.tab = tab;
+    state.tab = 'all';
+    state.entityId = byId.has(entityId) ? entityId : null;
     render();
   }
 
   function close(restore = true) {
     if (!state.open) return;
-    const snap = state.returnSnapshot;
+    const trigger = state.trigger;
     state.open = false;
     state.entityId = null;
-    state.returnSnapshot = null;
+    state.trigger = null;
     const host = document.getElementById('codex');
-    host.hidden = true;
-    host.innerHTML = '';
-    if (restore && snap && hooks) hooks.restoreState(snap);
+    host.close();
+    host.replaceChildren();
+    if (restore && trigger?.isConnected) trigger.focus({preventScroll:true});
   }
 
   function findByName(name) {
@@ -88,8 +91,8 @@ window.PBZCodex = (() => {
   function renderDetail(e) {
     const pinPlace = hooks.pinPlace;
     const questById = hooks.questById;
-    const pinsHtml = e.pins.map(([pid, label]) =>
-      `<button class="p-loc-btn" data-cx-locate="${pid}" data-cx-label="${esc(e.name + ' · ' + label)}" data-cx-quest="${e.quests[0] || ''}">${ico('pin')}${esc(pinPlace(pid))}</button>`
+    const pinsHtml = e.pins.map(([pid, label, qid]) =>
+      `<button class="p-loc-btn" data-cx-locate="${pid}" data-cx-label="${esc(e.name + ' · ' + label)}" data-cx-quest="${esc(qid || '')}">${ico('pin')}${esc(pinPlace(pid))}</button>`
     ).join('');
     const questsHtml = e.quests.map(qid => {
       const q = questById.get(qid);
@@ -103,7 +106,7 @@ window.PBZCodex = (() => {
     return `<div class="cx-detail">
       <div class="cx-stage">
         <img class="cx-art-img" src="${esc(e.art)}" alt="${esc(e.name)}" loading="lazy" width="360" height="240">
-        <div class="cx-stage-meta">
+        <div class="cx-stage-meta"><small>原创示意图，非游戏实机形象</small>
           <div class="cx-tags">
             <span class="f-kind t-${e.kind === 'character' ? 'story' : e.kind === 'weapon' ? 'end' : 'item'}">${ico(KIND_ICO[e.kind])}${KIND_LABEL[e.kind]}</span>
             ${e.tags.map(t => `<span class="cx-tag">${esc(t)}</span>`).join('')}
@@ -131,7 +134,7 @@ window.PBZCodex = (() => {
     const host = document.getElementById('codex');
     const entity = state.entityId ? byId.get(state.entityId) : null;
     const tabs = [['all', '全部'], ['character', '人物'], ['weapon', '武器'], ['item', '道具']];
-    host.innerHTML = `<div class="cx-shell" role="dialog" aria-modal="true" aria-label="人物武器道具图鉴">
+    host.innerHTML = `<div class="cx-shell" >
       <div class="cx-head">
         <div class="cx-head-left">
           <span class="cx-title">图鉴 · 庞镇与戏梦山庄切片</span>
@@ -143,7 +146,8 @@ window.PBZCodex = (() => {
       </div>
       <div class="cx-body">${entity ? renderDetail(entity) : renderGallery()}</div>
     </div>`;
-    host.hidden = false;
+    if (!host.open) host.showModal();
+    host.querySelector('#cx-close').focus({preventScroll:true});
   }
 
   return {

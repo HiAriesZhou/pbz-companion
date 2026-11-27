@@ -43,9 +43,9 @@ function safe(){return {l:small()?12:30,r:size.w-(small()?12:30),t:small()?114:8
 function fitScale(bounds,box=safe()){const [l,t,r,d]=bounds;return Math.min((box.r-box.l)/Math.max(1,r-l),(box.b-box.t)/Math.max(1,d-t))}
 const minZoom=()=>fitScale(FULL_BOUNDS)/1.2,maxZoom=()=>Math.max(minZoom(),fitScale(REGION_BOX));
 function fit(bounds,limit=Infinity,b=safe()){cancelMotion();const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;layoutCam={...cam};applyCamera();if(fingers.size)start()}
-function fitRegion(r){const [x,y]=sheet[r];fit([x+REGION_BOX[0],y+REGION_BOX[1],x+REGION_BOX[2],y+REGION_BOX[3]])}
-function home(){model.scope=0;model.region=0;fit(FULL_BOUNDS);clear()}
-function seekRegion(r){model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';fitRegion(r);clear()}
+function fitRegion(r){const [x,y]=sheet[r];fit([x+REGION_BOX[0],y+REGION_BOX[1],x+REGION_BOX[2],y+REGION_BOX[3]],maxZoom(),modeBox())}
+function home(){model.scope=0;model.region=0;clear(()=>fit(FULL_BOUNDS,maxZoom(),modeBox()))}
+function seekRegion(r){model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';clear(()=>fitRegion(r))}
 const scene=$('scene'), reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const CAMERA_RESPONSE_MS=55, INPUT_IDLE_MS=100;
 let layoutCam={...cam}, target=null, frame=0, idle=0, lastFrame=0, inputQuiet=true;
@@ -205,27 +205,24 @@ function regionLabel(r,cx,cy,taken,overview){
 function wirePath([start,control,mid,end]){
  return `M${start} Q${control} ${mid}${end?' T'+end:''}`;
 }
-function draw(){
- const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r'].includes(a.name));
+function draw(view=modeView()){
+ const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r],#map [data-sr-step],#map [data-cl-focus]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r','data-sr-step','data-cl-focus'].includes(a.name));
  $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${layoutCam.k})`);
- const taken=obstacles(),overview=regionalOverview();
- const baseQs=overview?[]:baseVisible(),baseSet=new Set(baseQs.map(q=>q.id));
+ const taken=obstacles(),overview=regionalOverview(),mode=PBZModes.state.mode;
+ const baseQs=overview||mode!=='quest'?[]:baseVisible(),baseSet=new Set(baseQs.map(q=>q.id));
  const selected=model.picked,near=neighbors(selected),nearIds=new Set(near.map(e=>e.id));
  const guestQs=selected&&!overview?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(q.id===selected||nearIds.has(q.id))):[];
  const pts=new Map();
  for(const q of baseQs){const [x,y]=mapPoint(baseAnchor(q)[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
  $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview)).join('');
  refreshRegionTabs(sceneMatrix());
- if(window.PBZModes&&PBZModes.state.mode!=='quest'){
-  PBZModes.drawOverlay({mapPoint,sx,sy,place,taken,textWidth});
-  if(model.spot&&marks[model.spot.id]){
-   const [wx,wy]=mapPoint(model.spot.id),x=sx(wx),y=sy(wy);
-   const tag=model.spot.label,tw=Math.ceil(textWidth(tag,11.5))+28,tx=clamp(x-tw/2,6,Math.max(6,size.w-tw-6)),ty=Math.max(6,y-36);
-   $('spot').innerHTML=`<circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text>`;
-  }else{$('spot').innerHTML=''}
-  zoomButtons(target?.k??cam.k);
-  return;
- }
+ if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth});
+ else drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds});
+ drawSpot();
+ zoomButtons(target?.k??cam.k);
+ if(restoreAttr)$('map').querySelector(`[${restoreAttr.name}="${CSS.escape(restoreAttr.value)}"]`)?.focus({preventScroll:true});
+}
+function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds}){
  const ns=[],boxes=new Map();
  const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id);const name=(q.kind==='主线'?q.num+' ':'')+q.name,w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);boxes.set(q.id,b);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
   const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
@@ -270,61 +267,67 @@ function draw(){
   for(let i=1;i<9;i++){const A=pts.get('m'+i),B=pts.get('m'+(i+1));if(A&&B)lines.push(`<path d="M${A}L${B}" stroke="rgba(207,169,104,.38)" stroke-width="1.2" fill="none"/>`)}
  }
  $('lines').innerHTML=lines.join('');
+}
+function drawSpot(){
  if(model.spot&&marks[model.spot.id]){
   const [wx,wy]=mapPoint(model.spot.id),x=sx(wx),y=sy(wy);
   const tag=model.spot.label,tw=Math.ceil(textWidth(tag,11.5))+28,tx=clamp(x-tw/2,6,Math.max(6,size.w-tw-6)),ty=Math.max(6,y-36);
   $('spot').innerHTML=`<circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text>`;
  }else{$('spot').innerHTML=''}
- zoomButtons(target?.k??cam.k);
- if(restoreAttr){const next=$('map').querySelector(`[${restoreAttr.name}="${restoreAttr.value}"]`);if(next)next.focus({preventScroll:true})}
 }
-function update(){
+function modeView(){return PBZModes.view(model.scope,regions,marks)}
+function update(beforeDraw){
+ const view=modeView();
  document.querySelectorAll('#filters button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===model.kind)));
- document.querySelectorAll('#modes [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(window.PBZModes&&b.dataset.mode===PBZModes.state.mode)));
- if(window.PBZModes){PBZModes.renderModeBar();PBZModes.renderModePanel()}
- renderPopup();draw();
+ document.querySelectorAll('#modes [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===PBZModes.state.mode)));
+ $('atlas').dataset.mode=PBZModes.state.mode;
+ PBZModes.renderModeBar(view);PBZModes.renderModePanel(view);
+ beforeDraw?.();renderPopup();draw(view);
 }
 function setMode(nextMode){
- if(!window.PBZModes||PBZModes.state.mode===nextMode)return;
+ if(PBZModes.state.mode===nextMode)return;
  PBZModes.state.mode=nextMode;
- model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;$('popup').classList.remove('expanded');
- if(nextMode==='speedrun'||nextMode==='collect'){
-  const targetRegion=254;
-  if(model.scope!==targetRegion){
-   model.scope=targetRegion;model.region=targetRegion;fitRegion(targetRegion);
-  }else{
-   // 同一区域内切换模式不复位相机，保持当前缩放与位置。
-   cancelMotion();layoutCam={...cam};applyCamera();
-  }
-  if(nextMode==='speedrun'){
-   const step=PBZModes.currentStep();
-   if(step)model.spot={id:step.pinId,label:`第${PBZModes.state.stepIndex+1}步`,quest:step.questId};
-  }
- }else{
-  cancelMotion();layoutCam={...cam};applyCamera();
+ if(!model.scope&&nextMode!=='quest'){
+  const view=modeView(),region=view.route?.region||view.all[0]?.region;
+  if(region){seekRegion(region);return}
  }
- update();
+ clear();
+}
+function modeBox(){
+ const box=safe(),panel=$('mode-panel');
+ if(panel.hidden||PBZModes.state.mode==='quest')return box;
+ const base=$('atlas').getBoundingClientRect(), b=panel.getBoundingClientRect();
+ if(small()){
+  box.b=Math.min(box.b,b.top-base.top-12);
+  const legend=$('legend').getBoundingClientRect();
+  box.t=Math.min(box.b-24,Math.max(box.t,legend.bottom-base.top+12));
+ }else box.l=Math.max(box.l,b.right-base.left+20);
+ return box;
+}
+function focusModePin(pinId,label,quest){
+ const region=marks[pinId][0];
+ if(model.scope)model.scope=region;
+ model.region=region;model.spot={id:pinId,label,quest};
+ update(()=>{
+  const [x,y]=mapPoint(pinId),b=modeBox();
+  const k=clamp(Math.max(cam.k,fitScale([x-120,y-96,x+120,y+96],b)),minZoom(),maxZoom());
+  setTarget({k,cx:x-(b.l+b.r-size.w)/2/k,cy:y-(b.t+b.b-size.h)/2/k});
+ });
 }
 function focusSpeedrunStep(idx){
- const steps=PBZModes.visibleSteps();
+ const {route,steps}=modeView();
  if(!steps.length)return;
+ PBZModes.state.routeId=route.id;
  PBZModes.state.stepIndex=clamp(idx,0,steps.length-1);
- const step=PBZModes.currentStep();
- if(step){
-  model.spot={id:step.pinId,label:`第${PBZModes.state.stepIndex+1}步 · ${step.short||step.title}`,quest:step.questId};
-  const [x,y]=mapPoint(step.pinId);
-  setTarget({k:Math.max(cam.k,fitScale([x-120,y-96,x+120,y+96],safe())),cx:x,cy:y});
- }
- update();
+ const step=steps[PBZModes.state.stepIndex];
+ focusModePin(step.pinId,`第${PBZModes.state.stepIndex+1}步 · ${step.short||step.title}`,step.questId);
+ $('mode-panel').querySelector('.sr-step.active')?.scrollIntoView({block:'nearest'});
 }
 function focusCollectItem(itemId){
- const item=COLLECTIBLES.find(c=>c.id===itemId);
+ const item=modeView().items.find(c=>c.id===itemId);
  if(!item)return;
  PBZModes.state.activeCollectId=itemId;
- model.spot={id:item.pinId,label:item.name,quest:item.questId};
- const [x,y]=mapPoint(item.pinId);
- setTarget({k:Math.max(cam.k,fitScale([x-115,y-90,x+115,y+90],safe())),cx:x,cy:y});
- update();
+ focusModePin(item.pinId,item.name,item.questId);
 }
 function pick(id){
  if(model.picked===id&&model.open&&model.edge===-1){clear();return}
@@ -332,7 +335,7 @@ function pick(id){
  if(model.scope&&!hasRegion(q,model.scope)){model.scope=marks[q.pins[0][0]][0];model.region=model.scope;fitRegion(model.scope)}
  const here=anchor(q)[0];model.picked=id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;$('popup').classList.remove('expanded');update();
 }
-function clear(){model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;$('popup').classList.remove('expanded');update()}
+function clear(beforeDraw){model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;$('popup').classList.remove('expanded');update(beforeDraw)}
 function visibleSpotBox(){
  const box=safe();
  if(small()&&model.open){
@@ -358,11 +361,11 @@ function changeFilter(k){if(k!==model.kind){layoutCam={...cam};applyCamera()}mod
 let skipClick=false;
 document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-k],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
  if(d.mode){setMode(d.mode);return}
- if(d.openCodex!==undefined){window.PBZCodex?.open(d.openCodex||null);return}
+ if(d.openCodex!==undefined){window.PBZCodex.open(d.openCodex||null,b);return}
  if(d.srStep!==undefined){focusSpeedrunStep(+d.srStep);return}
- if(d.srNav!==undefined){focusSpeedrunStep(PBZModes.state.stepIndex+Number(d.srNav));return}
+ if(d.srNav!==undefined){focusSpeedrunStep(modeView().index+Number(d.srNav));return}
  if(d.srDone){PBZModes.toggleSpeedrunStep(d.srDone);update();return}
- if(d.srOpt!==undefined){PBZModes.state.showOptional=!PBZModes.state.showOptional;PBZModes.currentStep();update();return}
+ if(d.srOpt!==undefined){PBZModes.state.showOptional=!PBZModes.state.showOptional;const view=modeView();if(view.index!==PBZModes.state.stepIndex)model.spot=null;PBZModes.state.stepIndex=view.index;update();return}
  if(d.srQuest){setMode('quest');pick(d.srQuest);return}
  if(d.clCat){PBZModes.state.collectCat=d.clCat;update();return}
  if(d.clMissing!==undefined){PBZModes.state.onlyMissing=!PBZModes.state.onlyMissing;update();return}
@@ -375,11 +378,11 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.done){toggleDone(d.done);return}
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
- switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':model.open=true;update();break;case 'clearspot':model.spot=null;renderPinbar();draw();break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
+ switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':{const q=byId.get(model.spot?.quest);if(q){PBZModes.state.mode='quest';model.picked=q.id;model.open=true;model.pin=q.pins.some(([id])=>id===model.spot.id)?model.spot.id:0;update()}break;}case 'clearspot':model.spot=null;renderPinbar();draw();break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
 let sheetY=null;
 $('popup').addEventListener('pointerdown',e=>{if(e.target.closest('#grab')){sheetY=e.clientY}});
 window.addEventListener('pointerup',e=>{if(sheetY===null)return;const dy=e.clientY-sheetY;sheetY=null;if(dy>48){if($('popup').classList.contains('expanded'))$('popup').classList.remove('expanded');else clear()}else if(dy<-36)$('popup').classList.add('expanded')});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(window.PBZCodex?.isOpen()){e.preventDefault();PBZCodex.close();return}if(model.open){e.preventDefault();clear()}}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(PBZCodex.isOpen())return;if(model.open){e.preventDefault();clear()}}});
 $('map').addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('[role="button"]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}if(!['+','=','-','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','Escape'].includes(e.key))return;e.preventDefault();if(e.key==='Escape')clear();else if(e.key==='Home')home();else if('+=-'.includes(e.key))zoom(e.key==='-'?.8:1.25);else{const from=target||cam;setTarget({...from,cx:from.cx+({ArrowLeft:-55,ArrowRight:55}[e.key]||0)/from.k,cy:from.cy+({ArrowUp:-55,ArrowDown:55}[e.key]||0)/from.k})}});
 const map=$('map'),fingers=new Map();let baseline,mapOrigin;
 function gesture(){const a=[...fingers.values()],b=a[1]||a[0];return {x:(a[0].x+b.x)/2,y:(a[0].y+b.y)/2,d:Math.hypot(a[0].x-b.x,a[0].y-b.y)}}
@@ -426,53 +429,23 @@ if(window.PBZCodex){
  PBZCodex.init({
   pinPlace,
   questById:byId,
-  captureState:()=>({
-   mode:PBZModes.state.mode,
-   stepIndex:PBZModes.state.stepIndex,
-   activeCollectId:PBZModes.state.activeCollectId,
-   kind:model.kind,
-   scope:model.scope,
-   region:model.region,
-   picked:model.picked,
-   open:model.open,
-   edge:model.edge,
-   pin:model.pin,
-   spot:model.spot?{...model.spot}:null,
-   cam:{...cam},
-   layoutCam:{...layoutCam}
-  }),
-  restoreState:snap=>{
-   cancelMotion();
-   PBZModes.state.mode=snap.mode;
-   PBZModes.state.stepIndex=snap.stepIndex;
-   PBZModes.state.activeCollectId=snap.activeCollectId;
-   model.kind=snap.kind;
-   model.scope=snap.scope;
-   model.region=snap.region;
-   model.picked=snap.picked;
-   model.open=snap.open;
-   model.edge=snap.edge;
-   model.pin=snap.pin;
-   model.spot=snap.spot;
-   Object.assign(cam,snap.cam);
-   Object.assign(layoutCam,snap.layoutCam);
-   applyCamera();
-   update();
-  },
+  pauseMap:()=>{cancelMotion();applyCamera();zoomButtons(cam.k)},
   locateFromCodex:(pinId,label,qid)=>{
    if(!marks[pinId])return;
-   const r=marks[pinId][0];
-   model.region=r;
-   if(model.scope)model.scope=r;
-   model.spot={id:pinId,label,quest:qid||''};
+   PBZModes.state.mode='quest';
+   model.scope=model.region=marks[pinId][0];
+   model.picked=null;model.open=false;model.edge=-1;model.pin=0;
+   model.spot={id:pinId,label,quest:qid};
    const [x,y]=mapPoint(pinId);
    fit([x-110,y-90,x+110,y+90],maxZoom(),visibleSpotBox());
    update();
+   $('map').focus({preventScroll:true});
   },
   openQuestFromCodex:qid=>{
    if(!byId.has(qid))return;
-   if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';
-   pick(qid);
+   if(PBZModes.state.mode!=='quest')setMode('quest');
+   if(model.picked!==qid||!model.open)pick(qid);
+   $('clear')?.focus({preventScroll:true});
   }
  });
 }

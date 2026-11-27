@@ -197,10 +197,12 @@
 
 /* 图鉴全屏暗漆浮层（与地图共享字体与色系，不改地图相机） */
 #codex{
-  position:absolute;inset:0;z-index:30;
+  position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;color:inherit;
+  z-index:30;
   display:flex;align-items:center;justify-content:center;padding:22px;
   background:rgba(7,9,11,.78);backdrop-filter:blur(10px);
 }
+#codex:not([open]){display:none}
 .cx-shell{
   width:min(940px,100%);height:min(680px,100%);
   display:flex;flex-direction:column;overflow:hidden;
@@ -277,11 +279,22 @@
   #modes button{padding:0 6px;min-height:30px;font-size:11px;gap:2px}
   #modebar{top:60px;padding:3px 8px;min-height:34px;font-size:11.5px;gap:5px;max-width:calc(100% - 20px)}
   #mode-panel{
-    top:auto;left:0;right:0;bottom:0;width:100%;max-width:none;height:44%;
+    top:auto;left:0;right:0;bottom:0;width:100%;max-width:none;height:38%;
     border-radius:14px 14px 0 0;border-left:0;border-right:0;border-bottom:0;
     z-index:20;
   }
+  #atlas:not([data-mode="quest"]) #tools{bottom:calc(38% + 7px);z-index:21}
+  #atlas:not([data-mode="quest"]) #pinbar{bottom:calc(38% + 7px);left:10px;transform:none;max-width:calc(100% - 152px);z-index:21}
   #codex{padding:10px}
   .cx-shell{height:100%}
   .cx-body{padding:12px}
+}
+
+.mb-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mb-tag,.mb-stat,.mb-toggle{flex:none}
+@media(max-width:360px){
+  .site-brand{gap:5px}
+  .brand-mark{width:29px;height:29px}
+  .brand-wordmark{width:76px}
+  .brand-copy small{font-size:8px}
 }

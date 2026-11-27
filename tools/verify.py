@@ -205,16 +205,16 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     # 地图首屏不请求任何图鉴立绘资源
     assert len(codex_requests) == 0, ('地图首屏不应加载图鉴大图', codex_requests)
 
-    # 1. 速通视图：进入庞镇·戏梦山庄切片，默认收起可选分支（5 步）
+    # 1. 速通视图：进入庞镇·戏梦山庄切片，默认收起可选分支（10 步）
     page.locator('#modes [data-mode="speedrun"]').click()
     assert page.evaluate('PBZModes.state.mode === "speedrun" && model.scope === 254')
-    assert page.locator('.sr-step').count() == 5
-    assert page.locator('.sr-node').count() == 5
+    assert page.locator('.sr-step').count() == 10
+    assert page.locator('.sr-node').count() == 6
     page.locator('[data-sr-nav="1"]').click()
     page.wait_for_function('!target && !frame')
     assert page.evaluate('PBZModes.state.stepIndex === 1')
     page.locator('[data-sr-opt]').click()
-    assert page.locator('.sr-step').count() == 6
+    assert page.locator('.sr-step').count() == 11
     page.screenshot(path=output / 'slice-speedrun-1280.png')
 
     # 从速通步骤进入图鉴，按需加载立绘，关闭后原位返回（相机、模式、步骤完全不变）
@@ -240,7 +240,7 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     # 逐件勾选收集品（《妙手空空》虎型镇纸），跨区不重复计数
     page.locator('[data-cl-toggle="c-pz-paperweight"]').click()
     assert '1 / 17' in page.locator('#modebar').inner_text()
-    assert '本区已勾 1/7' in page.locator('#mode-panel').inner_text()
+    assert '已勾 1/7' in page.locator('#mode-panel').inner_text()
     page.locator('[data-cl-cat="珍宝"]').click()
     assert page.locator('.cl-item').count() == 7
     page.locator('[data-cl-missing]').click()
@@ -259,17 +259,70 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     page.locator('#modes [data-mode="quest"]').click()
     assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_cl
 
-    # 3. 手机端（390px）速通 / 图鉴无横向溢出
-    page.set_viewport_size({'width': 390, 'height': 800})
+    # 跨区路线、分区收集和全图统计使用同一选区；未覆盖地区不冒用庞镇数据。
+    page.locator('[data-mode="speedrun"]').click()
+    page.locator('[data-sr-card="4"] .sr-head-btn').click()
+    page.wait_for_function('!target && !frame')
+    assert page.evaluate('model.scope===252 && model.spot.id===914454 && cam.k<=maxZoom()')
+    assert page.locator('.sr-node').count() == 1
+    cross_camera = page.evaluate('[cam.cx,cam.cy,cam.k]')
+    page.locator('[data-mode="collect"]').click()
+    assert page.evaluate('[cam.cx,cam.cy,cam.k]') == cross_camera
+    assert page.locator('.cl-node').count() == page.locator('.cl-item').count() == 3
+    page.locator('[data-cl-toggle="c-forest-snuff"]').click()
+    page.locator('#home').click()
+    assert '2 / 20' in page.locator('#modebar').inner_text()
+    assert '已勾 2/10' in page.locator('#mode-panel').inner_text()
+    page.locator('.area-label[data-r="256"] text').click()
+    assert '尚无已录入' in page.locator('#mode-panel').inner_text()
+    assert page.locator('.cl-node').count() == 0
+    page.locator('#home').click()
+    page.locator('[data-cl-cat="全部"]').click()
+    last = page.locator('[data-cl-toggle="c-forest-crossbow"]')
+    last.scroll_into_view_if_needed()
+    scroll = page.locator('.mp-body').evaluate('el=>el.scrollTop')
+    page.evaluate("window.unchangedCollectRow = document.querySelector('[data-cl-row=\"c-forest-seal\"]')")
+    last.click()
+    assert page.evaluate("unchangedCollectRow === document.querySelector('[data-cl-row=\"c-forest-seal\"]')")
+    assert scroll > 0 and page.locator('.mp-body').evaluate('el=>el.scrollTop') == scroll
+    assert last.evaluate('el=>document.activeElement===el')
     page.reload()
-    page.locator('#modes [data-mode="speedrun"]').click()
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    page.screenshot(path=output / 'slice-speedrun-390.png')
+    page.locator('[data-mode="collect"]').click()
+    page.locator('#home').click()
+    assert '3 / 20' in page.locator('#modebar').inner_text()
+
+    # 图鉴是原生模态窗口；跨区点位返回正确的关联任务。
     page.locator('#modes [data-open-codex]').click()
-    assert page.locator('#codex').is_visible()
-    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    page.screenshot(path=output / 'slice-codex-390.png')
-    page.locator('#cx-close').click()
+    assert page.locator('#codex').evaluate('el=>el.matches(":modal")')
+    page.locator('[data-cx-open="npc-yuer"]').click()
+    assert page.evaluate("document.activeElement.closest('#codex')!==null")
+    page.locator('[data-cx-locate="914194"]').click()
+    assert '返回《破局》' in page.locator('#pinbar').inner_text()
+    page.locator('#reopen').click()
+    assert page.locator('#poptitle').inner_text() == '破局'
+
+    # 短屏实际点击工具及路线定位，可见范围不含面板，倍率不越界。
+    for width, height in ((390, 800), (320, 568)):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.reload()
+        page.locator('#modes [data-mode="speedrun"]').click()
+        page.locator('[data-sr-nav="1"]').click()
+        page.wait_for_function('!target && !frame')
+        assert page.evaluate('''()=>{
+            const r=$('spot').querySelector('.spot-dot').getBoundingClientRect();
+            return cam.k<=maxZoom() && Boolean(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('#map'));
+        }''')
+        page.screenshot(path=output / f'slice-speedrun-{width}.png')
+        page.locator('#home').click()
+        assert page.evaluate('model.scope===0 && document.documentElement.scrollWidth<=innerWidth')
+        open_codex = page.locator('#modes [data-open-codex]')
+        open_codex.click()
+        assert page.locator('#codex').is_visible()
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.screenshot(path=output / f'slice-codex-{width}.png')
+        page.keyboard.press('Escape')
+        assert not page.locator('#codex').is_visible()
+        assert open_codex.evaluate('el=>document.activeElement===el')
     page.locator('#modes [data-mode="quest"]').click()
 
 
