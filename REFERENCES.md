@@ -130,3 +130,10 @@
 ### 异闻 · 小翠
 - **地图地标**：[人偶试验场（陆家村）](https://www.gamersky.com/tools/map/pb0/?mapId=253&landmarkId=912832)、[枷笼山线索（枷笼山）](https://www.gamersky.com/tools/map/pb0/?mapId=257&landmarkId=913928)、[小翠父母（断魂山）](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914655)
 - **路书节点**：[人偶试验场](https://www.gamersky.com/tools/guide-map/roadbooks/53?areaId=485431368&nodeId=770066711)、[小翠爷爷陆三迁](https://www.gamersky.com/tools/guide-map/roadbooks/53?areaId=1314059996&nodeId=1462536615)、[再遇陆三迁](https://www.gamersky.com/tools/guide-map/roadbooks/53?areaId=1314059996&nodeId=306195041)、[友善鬼差、小翠父母](https://www.gamersky.com/tools/guide-map/roadbooks/53?areaId=748324193&nodeId=2006588338)、[BOSS-力者和锯者](https://www.gamersky.com/tools/guide-map/roadbooks/53?areaId=748324193&nodeId=1758638444)
+
+## 玩法视图扩区补充
+
+- 速通视图使用本页主线、四大蛇屋、机关船、幻术琵琶与梦差幻境的地点和前置条件。连线只表示参考顺序，未做实机计时验证。正道大营与枷笼山是可选绕行。
+- 逐项清单收录九组收集任务、五根龙柱和八项断魂山收集。珍宝只计拾取点，不计小张的交付地点；《弦音》和《虚空幻象》共用的六朵花只计一次。
+- 断魂山六朵花按互动地图原名整理：[玄礼其四](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914010)、[其五](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914012)、[其六](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914009)、[怪物其一](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914011)、[其二](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914014)、[其三](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914013)。
+- [力者与锯者战斗路书](https://www.gamersky.com/tools/guide-map/roadbooks/53?areaId=748324193&nodeId=1758638444)核对[断肢锯](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914086)和[白山派头带](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914062)。头带需小翠支线解锁陆解元助战，战后与其对话。

@@ -23,21 +23,19 @@ window.PBZModes = (() => {
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ico = id => `<svg class="ico" aria-hidden="true"><use href="#ico-${id}"/></svg>`;
 
-  function activeRoute(scope, marks) {
-    const routes = SPEEDRUN_ROUTES.filter(r => !scope || r.steps.some(s => marks[s.pinId][0] === scope));
-    return routes.find(r => r.id === state.routeId) || routes[0];
-  }
-
   function view(scope, regions, marks) {
-    const route = activeRoute(scope, marks);
+    const routes = SPEEDRUN_ROUTES.filter(r => !scope || r.steps.some(s => marks[s.pinId][0] === scope));
+    const route = routes.find(r => r.id === state.routeId) || routes.find(r => r.region === scope) || routes[0];
     const steps = route?.steps.filter(s => state.showOptional || s.required) || [];
-    const index = Math.min(route?.id === state.routeId ? state.stepIndex : 0, Math.max(0, steps.length - 1));
+    const saved = Math.min(route?.id === state.routeId ? state.stepIndex : 0, Math.max(0, steps.length - 1));
+    const firstLocal = steps.findIndex(s => marks[s.pinId][0] === scope);
+    const index = scope && firstLocal !== -1 && marks[steps[saved].pinId][0] !== scope ? firstLocal : saved;
     const all = COLLECTIBLES.filter(c => !scope || c.region === scope);
     const cats = ['全部', ...new Set(all.map(c => c.category))];
     const category = cats.includes(state.collectCat) ? state.collectCat : '全部';
     const matching = all.filter(c => category === '全部' || c.category === category);
     const items = matching.filter(c => !state.onlyMissing || !clDone.has(c.id));
-    return {route, steps, index, all, cats, category, items, scope, marks, name: regions[scope] || '全图'};
+    return {route, routes, steps, index, all, cats, category, items, scope, marks, name: regions[scope] || '全图'};
   }
 
   function toggleSpeedrunStep(stepId) {
@@ -141,6 +139,9 @@ window.PBZModes = (() => {
             <span class="mp-title">${esc(route.name)}</span>
             <span class="f-kind k-主线">参考</span>
           </div>
+          ${view.routes.length > 1 ? `<label class="sr-choice">
+            <span>路线</span><select data-sr-route>${view.routes.map(r => `<option value="${esc(r.id)}" ${r.id === route.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+          </label>` : ''}
           <p class="mp-sub">${esc(route.summary)} 连线仅表示步骤顺序，不是可走路径。</p>
           <div class="mp-progress">
             <span>进度 ${doneCount}/${steps.length}</span>
@@ -221,7 +222,7 @@ window.PBZModes = (() => {
     }
   }
 
-  function drawOverlay(view, { mapPoint, sx, sy, place, taken, textWidth }) {
+  function drawOverlay(view, { mapPoint, sx, sy, place, taken, textWidth, summarize }) {
     if (state.mode === 'speedrun') {
       const {steps, index} = view;
       const local = s => !view.scope || view.marks[s.pinId][0] === view.scope;
@@ -260,6 +261,7 @@ window.PBZModes = (() => {
 
     if (state.mode === 'collect') {
       document.getElementById('lines').innerHTML = '';
+      if (summarize) { renderNodes([]); return true; }
       const visible = new Set(view.items.map(c => c.id));
       const items = view.all;
       const nodes = items.map(c => {

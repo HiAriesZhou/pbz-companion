@@ -193,10 +193,10 @@ function renderPopup(){
  +`</div>`;
  if(model.edge>=0){const el=pop.querySelector(`[data-rel-idx="${model.edge}"]`);if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'})}
 }
-function regionLabel(r,cx,cy,taken,overview){
+function regionLabel(r,cx,cy,taken,overview,counts){
  const x=sx(cx),y=sy(cy-80);
  const n=regions[r],active=model.scope===r,fs=small()?13:17;
- const label=overview?`${n} · ${quests.filter(q=>hasRegion(q,r)).length}`:n;
+ const label=overview?`${n} · ${counts?.get(r)??(counts?0:quests.filter(q=>hasRegion(q,r)).length)}`:n;
  const w=Math.ceil(textWidth(label,fs)+label.length*fs*.12)+8,h=overview?26:23;
  const b=place(x,y,w,h,taken,true);
  const skin=overview?' area-count':'';
@@ -208,15 +208,17 @@ function wirePath([start,control,mid,end]){
 function draw(view=modeView()){
  const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r],#map [data-sr-step],#map [data-cl-focus]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r','data-sr-step','data-cl-focus'].includes(a.name));
  $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${layoutCam.k})`);
- const taken=obstacles(),overview=regionalOverview(),mode=PBZModes.state.mode;
+ const taken=obstacles(),mode=PBZModes.state.mode,summarize=mode==='collect'&&small()&&!model.scope;
+ const overview=mode==='quest'&&regionalOverview(),counts=summarize?new Map():null;
+ if(counts)for(const c of view.items)counts.set(c.region,(counts.get(c.region)||0)+1);
  const baseQs=overview||mode!=='quest'?[]:baseVisible(),baseSet=new Set(baseQs.map(q=>q.id));
  const selected=model.picked,near=neighbors(selected),nearIds=new Set(near.map(e=>e.id));
  const guestQs=selected&&!overview?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(q.id===selected||nearIds.has(q.id))):[];
  const pts=new Map();
  for(const q of baseQs){const [x,y]=mapPoint(baseAnchor(q)[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
- $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview)).join('');
+ $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview||summarize,counts)).join('');
  refreshRegionTabs(sceneMatrix());
- if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth});
+ if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
  else drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds});
  drawSpot();
  zoomButtons(target?.k??cam.k);
@@ -327,6 +329,7 @@ function focusCollectItem(itemId){
  const item=modeView().items.find(c=>c.id===itemId);
  if(!item)return;
  PBZModes.state.activeCollectId=itemId;
+ if(!model.scope&&small())model.scope=item.region;
  focusModePin(item.pinId,item.name,item.questId);
 }
 function pick(id){
@@ -358,6 +361,13 @@ function focusSpot(pinId,label,ownerId,moveAnchor=false){
 }
 function toggleDone(id){if(done.has(id))done.delete(id);else done.add(id);saveDone();update()}
 function changeFilter(k){if(k!==model.kind){layoutCam={...cam};applyCamera()}model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
+$('mode-panel').addEventListener('change', e=>{
+ if(!e.target.matches('[data-sr-route]'))return;
+ const route=modeView().routes.find(r=>r.id===e.target.value);
+ if(!route)return;
+ PBZModes.state.routeId=route.id;PBZModes.state.stepIndex=0;
+ focusSpeedrunStep(0);
+});
 let skipClick=false;
 document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-k],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
  if(d.mode){setMode(d.mode);return}

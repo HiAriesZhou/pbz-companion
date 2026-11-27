@@ -298,3 +298,6 @@
   .brand-wordmark{width:76px}
   .brand-copy small{font-size:8px}
 }
+
+.sr-choice{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:12px}
+.sr-choice select{flex:1;min-width:0;padding:6px;border:1px solid var(--edge);border-radius:5px;font:inherit;color:var(--ink);background:var(--surface-solid)}

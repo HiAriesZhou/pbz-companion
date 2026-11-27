@@ -26,6 +26,14 @@ def trace(image: np.ndarray, level: int, sigma: float) -> str:
 
 def build(raw: pathlib.Path) -> None:
     used = set(map(int, re.findall(r'\[(\d{6}),', (ROOT / 'quests.js').read_text())))
+    for name in ('routes', 'collectibles', 'entities'):
+        rows = json.loads((ROOT / 'data' / f'{name}.json').read_text(encoding='utf-8'))
+        if name == 'routes':
+            used.update(step['pinId'] for row in rows for step in row['steps'])
+        elif name == 'collectibles':
+            used.update(row['pinId'] for row in rows)
+        else:
+            used.update(pin[0] for row in rows for pin in row['pins'])
     regions, marks = {}, {}
     for i in range(251, 259):
         with Image.open(raw / f'{i}.webp') as ref:

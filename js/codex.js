@@ -137,7 +137,7 @@ window.PBZCodex = (() => {
     host.innerHTML = `<div class="cx-shell" >
       <div class="cx-head">
         <div class="cx-head-left">
-          <span class="cx-title">图鉴 · 庞镇与戏梦山庄切片</span>
+          <span class="cx-title">红绿灯 · 图鉴</span>
           <div class="cx-tabs" role="group" aria-label="图鉴分类">
             ${tabs.map(([k, label]) => `<button class="cx-tab" data-cx-tab="${k}" aria-pressed="${!entity && state.tab === k}">${label}</button>`).join('')}
           </div>

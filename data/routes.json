@@ -162,5 +162,224 @@
         ]
       }
     ]
+  },
+  {
+    "id": "valley-main",
+    "name": "悲泣溪谷 · 入谷至瀑布",
+    "summary": "主线推进参考：从溪谷起点走到大瀑布，开启血色森林通路。",
+    "region": 251,
+    "steps": [
+      {
+        "id": "valley-main-911723",
+        "title": "沿溪抵达驿站",
+        "short": "沿溪抵达驿站",
+        "questId": "m1",
+        "pinId": 911723,
+        "required": true,
+        "note": "沿溪上行，在驿站问路。打败斧老大，用巨凶斧劈开拦路铁链。"
+      },
+      {
+        "id": "valley-main-912338",
+        "title": "穿过溪谷平原",
+        "short": "穿过溪谷平原",
+        "questId": "m2",
+        "pinId": 912338,
+        "required": true,
+        "note": "由营地向杀气塔推进，经瀑布吊桥前往大瀑布。"
+      },
+      {
+        "id": "valley-main-912267",
+        "title": "大瀑布迎战追命",
+        "short": "大瀑布迎战追命",
+        "questId": "m2",
+        "pinId": 912267,
+        "required": true,
+        "note": "击败追命，取得锁镰。沿瀑布北侧洞道进入血色森林。",
+        "entities": [
+          "wpn-chase-sickle"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "forest-main",
+    "name": "血色森林 · 官道至镜林",
+    "summary": "主线推进参考：贯穿官道、飞贼营地和镜林。",
+    "region": 252,
+    "steps": [
+      {
+        "id": "forest-main-912346",
+        "title": "沿官道穿过营地",
+        "short": "沿官道穿过营地",
+        "questId": "m3",
+        "pinId": 912346,
+        "required": true,
+        "note": "过河踏上荒废官道，穿越飞贼营地和迷雾。"
+      },
+      {
+        "id": "forest-main-912520",
+        "title": "镜林迎战白赤练",
+        "short": "镜林迎战白赤练",
+        "questId": "m3",
+        "pinId": 912520,
+        "required": true,
+        "note": "开战前确认前期委托；胜后会推进陆家村剧情。"
+      },
+      {
+        "id": "forest-main-912528",
+        "title": "陆家村醒来",
+        "short": "陆家村醒来",
+        "questId": "m3",
+        "pinId": 912528,
+        "required": true,
+        "note": "醒来获得破损的幻术琵琶；修复不属于此段必经步骤。"
+      }
+    ]
+  },
+  {
+    "id": "village-main",
+    "name": "陆家村 · 水井至密道",
+    "summary": "主线推进参考：解除水井封锁，从井下试验场前往庞镇。",
+    "region": 253,
+    "steps": [
+      {
+        "id": "village-main-912605",
+        "title": "调查陆家村",
+        "short": "调查陆家村",
+        "questId": "m4",
+        "pinId": 912605,
+        "required": true,
+        "note": "追踪沐小葵留下的红丝带，调查三位大师。"
+      },
+      {
+        "id": "village-main-912601",
+        "title": "解除守井封锁",
+        "short": "解除守井封锁",
+        "questId": "m4",
+        "pinId": 912601,
+        "required": true,
+        "note": "找到三位大师的肉身，解除守井人偶封锁。"
+      },
+      {
+        "id": "village-main-912787",
+        "title": "井下试验场",
+        "short": "井下试验场",
+        "questId": "m4",
+        "pinId": 912787,
+        "required": true,
+        "note": "从试验场沿密道去庞镇；做归途或兰家大少时，先回报再离开。"
+      }
+    ]
+  },
+  {
+    "id": "pipa-detour",
+    "name": "正道大营 · 琵琶修复绕行",
+    "summary": "仅在选择修复幻术琵琶时走这条路线。需先拿陆家村琴头，且已解锁机关船。不属于普通结局必经。",
+    "region": 255,
+    "steps": [
+      {
+        "id": "pipa-detour-913127",
+        "title": "校场拾取背板",
+        "short": "校场拾取背板",
+        "questId": "pipa",
+        "pinId": 913127,
+        "required": true,
+        "note": "击败剑偶玉璧后，在其后方拾取背板。"
+      },
+      {
+        "id": "pipa-detour-914621",
+        "title": "乐坊取得琴弦",
+        "short": "乐坊取得琴弦",
+        "questId": "pipa",
+        "pinId": 914621,
+        "required": true,
+        "note": "乘机关船去梅谷乐坊，击败琴女烟千岁，取琴弦。"
+      },
+      {
+        "id": "pipa-detour-911811",
+        "title": "回酒馆修复琵琶",
+        "short": "回酒馆修复琵琶",
+        "questId": "pipa",
+        "pinId": 911811,
+        "required": true,
+        "note": "琴头、背板、琴弦齐全后交幻鬼修复。",
+        "entities": [
+          "wpn-pipa"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cage-detour",
+    "name": "枷笼山 · 囚室绕行",
+    "summary": "仅在推进梦差幻境或湖心支线时走这条路线。先修复琵琶，并完成井底及校场传送门前置。",
+    "region": 257,
+    "steps": [
+      {
+        "id": "cage-detour-913941",
+        "title": "开启人偶囚室",
+        "short": "开启人偶囚室",
+        "questId": "dream",
+        "pinId": 913941,
+        "required": true,
+        "note": "击败荒行子，用血滴子开启密道，到囚室传送门。"
+      },
+      {
+        "id": "cage-detour-914634",
+        "title": "调查三眼人偶",
+        "short": "调查三眼人偶",
+        "questId": "dream",
+        "pinId": 914634,
+        "required": true,
+        "note": "取得人偶舌头与阴眼；阳眼另在溪谷红房子。"
+      }
+    ]
+  },
+  {
+    "id": "duanhun-main",
+    "name": "断魂山 · 雾门至终战",
+    "summary": "主线推进参考：由山神庙登顶；不同结局条件不要混算。",
+    "region": 258,
+    "steps": [
+      {
+        "id": "duanhun-main-913992",
+        "title": "从山神庙登山",
+        "short": "从山神庙登山",
+        "questId": "m9",
+        "pinId": 913992,
+        "required": true,
+        "note": "从戏梦山庄灵堂离开后进入断魂山。"
+      },
+      {
+        "id": "duanhun-main-914075",
+        "title": "迎战力者与锯者",
+        "short": "迎战力者与锯者",
+        "questId": "m9",
+        "pinId": 914075,
+        "required": true,
+        "note": "经寒崖冰窟到巨物盘踞处附近高台。",
+        "entities": [
+          "wpn-limb-saw"
+        ]
+      },
+      {
+        "id": "duanhun-main-913996",
+        "title": "雾门前确认进度",
+        "short": "雾门前确认进度",
+        "questId": "m9",
+        "pinId": 913996,
+        "required": true,
+        "note": "需补支线就选「仍有未尽之事」；结局在与冷荼开战前锁定。"
+      },
+      {
+        "id": "duanhun-main-913995",
+        "title": "断魂崖终战",
+        "short": "断魂崖终战",
+        "questId": "m9",
+        "pinId": 913995,
+        "required": true,
+        "note": "越过雾门进入终战；真结局需完成湖心秘密和五处龙柱试炼。"
+      }
+    ]
   }
 ]

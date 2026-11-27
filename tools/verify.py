@@ -271,11 +271,11 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     assert page.locator('.cl-node').count() == page.locator('.cl-item').count() == 3
     page.locator('[data-cl-toggle="c-forest-snuff"]').click()
     page.locator('#home').click()
-    assert '2 / 20' in page.locator('#modebar').inner_text()
-    assert '已勾 2/10' in page.locator('#mode-panel').inner_text()
+    assert '2 / 74' in page.locator('#modebar').inner_text()
+    assert '已勾 2/16' in page.locator('#mode-panel').inner_text()
     page.locator('.area-label[data-r="256"] text').click()
-    assert '尚无已录入' in page.locator('#mode-panel').inner_text()
-    assert page.locator('.cl-node').count() == 0
+    assert '梅谷湖' in page.locator('#modebar').inner_text()
+    assert page.locator('.cl-node').count() == 3
     page.locator('#home').click()
     page.locator('[data-cl-cat="全部"]').click()
     last = page.locator('[data-cl-toggle="c-forest-crossbow"]')
@@ -289,7 +289,7 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     page.reload()
     page.locator('[data-mode="collect"]').click()
     page.locator('#home').click()
-    assert '3 / 20' in page.locator('#modebar').inner_text()
+    assert '3 / 74' in page.locator('#modebar').inner_text()
 
     # 图鉴是原生模态窗口；跨区点位返回正确的关联任务。
     page.locator('#modes [data-open-codex]').click()
@@ -324,6 +324,39 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
         assert not page.locator('#codex').is_visible()
         assert open_codex.evaluate('el=>document.activeElement===el')
     page.locator('#modes [data-mode="quest"]').click()
+
+
+def check_regional_modes(page):
+    page.set_viewport_size({'width': 1280, 'height': 860})
+    page.reload()
+    totals = [1, 12, 9, 17, 7, 13, 7, 8]
+    page.locator('[data-mode="collect"]').click()
+    for region, total in enumerate(totals, 251):
+        page.locator('#home').click()
+        page.locator(f'.area-label[data-r="{region}"]').evaluate('el=>el.dispatchEvent(new MouseEvent("click",{bubbles:true}))')
+        assert page.locator('.cl-item').count() == page.locator('.cl-node').count() == total
+        assert page.evaluate('''() => [...document.querySelectorAll('.cl-node')].every(el=>
+            COLLECTIBLES.find(c=>c.id===el.dataset.clFocus).region===model.scope)''')
+        page.locator('[data-mode="speedrun"]').click()
+        assert page.locator('.sr-node').count() > 0
+        page.locator('[data-mode="collect"]').click()
+    page.locator('[data-mode="speedrun"]').click()
+    page.locator('#home').click()
+    page.locator('[data-sr-route]').select_option('valley-main')
+    page.wait_for_function('!target && !frame')
+    assert page.locator('.sr-step').count() == 3
+    page.locator('[data-sr-card="2"] [data-open-codex="wpn-chase-sickle"]').click()
+    assert page.get_by_role('heading', name='追命锁镰').is_visible()
+    page.keyboard.press('Escape')
+    assert page.locator('[data-sr-route]').input_value() == 'valley-main'
+    page.set_viewport_size({'width': 390, 'height': 800})
+    page.locator('[data-mode="collect"]').click()
+    page.locator('#home').click()
+    assert page.locator('.area-count').count() == 8 and page.locator('.cl-node').count() == 0
+    page.locator('[data-cl-row="c-limb-saw-914086"] [data-cl-focus]').click()
+    page.wait_for_function('!target && !frame')
+    assert page.evaluate('model.scope===258 && model.spot.id===914086')
+    assert page.locator('.cl-node').count() == 8
 
 
 def run(output: Path) -> None:
@@ -545,6 +578,7 @@ def run(output: Path) -> None:
 
         # 玩法视图切片（速通 / 全收集）与图鉴按需加载、原位返回验证
         check_modes_and_codex(page, output, codex_requests)
+        check_regional_modes(page)
 
         # 常驻图例卡片与键盘操作
         page.locator('#map').focus()

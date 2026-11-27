@@ -317,5 +317,56 @@
       "npc-zhang",
       "wpn-wushan"
     ]
+  },
+  {
+    "id": "wpn-chase-sickle",
+    "kind": "weapon",
+    "name": "追命锁镰",
+    "subtitle": "溪谷大瀑布战利品",
+    "region": 251,
+    "tags": [
+      "悲泣溪谷",
+      "攀钩"
+    ],
+    "summary": "击败追命后获得，可钩上原先无法抵达的位置。",
+    "obtain": "沿溪谷平原、杀气塔与吊桥到大瀑布，击败追命。",
+    "art": "assets/codex/wpn-chase-sickle.svg",
+    "pins": [
+      [
+        912267,
+        "大瀑布决战",
+        "m2"
+      ]
+    ],
+    "quests": [
+      "m2",
+      "val"
+    ],
+    "related": []
+  },
+  {
+    "id": "wpn-limb-saw",
+    "kind": "weapon",
+    "name": "断肢锯",
+    "subtitle": "力者与锯者战利品",
+    "region": 258,
+    "tags": [
+      "断魂山",
+      "武器"
+    ],
+    "summary": "断魂山首领战奖励，与陆家村的妖锯是不同的武器。",
+    "obtain": "到巨物盘踞处附近高台击败力者与锯者。",
+    "art": "assets/codex/wpn-limb-saw.svg",
+    "pins": [
+      [
+        914086,
+        "断肢锯取得位置",
+        "m9"
+      ]
+    ],
+    "quests": [
+      "m9"
+    ],
+    "related": []
   }
 ]
