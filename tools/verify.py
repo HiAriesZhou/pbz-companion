@@ -118,6 +118,13 @@ def run(output: Path) -> None:
             page.reload()
             page.locator('[data-k="全部"]').click()
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            pills = page.locator('#legend .f-kind').evaluate_all('''xs => xs.map(x => {
+                const {width, height} = x.getBoundingClientRect();
+                const style = getComputedStyle(x);
+                return {width, height, radius: style.borderRadius, fits: x.scrollWidth <= x.clientWidth};
+            })''')
+            assert len(pills) == 9 and all(p['fits'] for p in pills), (width, pills)
+            assert len({(round(p['width']), p['height'], p['radius']) for p in pills}) == 1, (width, pills)
             rects = page.locator('.nameplate').evaluate_all('(rs)=>rs.map(r=>[r.x.baseVal.value,r.y.baseVal.value,r.width.baseVal.value,r.height.baseVal.value])')
             for i, (x, y, w, h) in enumerate(rects):
                 for a, b, c, d in rects[i + 1:]:
