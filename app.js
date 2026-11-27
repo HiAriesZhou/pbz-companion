@@ -45,7 +45,7 @@ function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage" 
 const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
 function place(x,y,w,h,taken,center=false){const bounded=x>=0&&x<=size.w&&y>=0&&y<=size.h;let best,score=Infinity;
  for(let gap=0;gap<=360;gap+=10){for(const dy of gap?[0,-gap,gap]:[0])for(const side of [1,-1]){let left=center?x-w/2+(dy===0?gap*side:0):side===1?x+8+(dy===0?gap:0):x-8-w-(dy===0?gap:0);let top=y-h/2+dy;if(bounded){left=clamp(left,3,Math.max(3,size.w-w-3));top=clamp(top,2,size.h-h-2)}const box={x:left,y:top,w,h};const collisions=taken.reduce((n,b)=>n+Number(hit(box,b)),0);if(!collisions){taken.push(box);return box}if(collisions<score){best=box;score=collisions}}}taken.push(best);return best}
-function obstacles(){const base=$('atlas').getBoundingClientRect();return ['filters','tools','notes'].filter(id=>!$(id).hidden).concat(['header']).map(id=>(id==='header'?document.querySelector('header'):$(id)).getBoundingClientRect()).map(b=>({x:b.x-base.x,y:b.y-base.y,w:b.width,h:b.height}))}
+function obstacles(){const base=$('atlas').getBoundingClientRect();return ['filters','tools','legend'].filter(id=>!$(id).hidden).concat(['header']).map(id=>(id==='header'?document.querySelector('header'):$(id)).getBoundingClientRect()).map(b=>({x:b.x-base.x,y:b.y-base.y,w:b.width,h:b.height}))}
 function renderRelGroup(title,items){
  if(!items.length)return '';
  return `<div class="p-sec"><h3>${title}</h3><div class="p-rels">${items.map(({i,oid,dir})=>{
@@ -182,9 +182,6 @@ function focusSpot(pinId,label,ownerId,moveAnchor=false){
  const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom());update();
 }
 function toggleDone(id){if(done.has(id))done.delete(id);else done.add(id);saveDone();update()}
-const section=(name,html)=>`<section><h3>${name}</h3>${html}</section>`;
-function dialog(title,html){$('content').innerHTML=`<h2 id="dialogtitle">${esc(title)}</h2>${html}`;$('detail').style.setProperty('--panel',Math.max(180,size.h-44)+'px');if(!$('detail').open)$('detail').showModal();$('detail').scrollTop=0;$('close').focus()}
-function notes(){dialog('图例',`${section('任务类型',`<div class="legend-grid"><div class="legend-row"><span class="f-kind k-主线">${ico('main')}主线</span>主线剧情，按章节推进</div><div class="legend-row"><span class="f-kind k-迷局">${ico('mystery')}迷局</span>紫色支线与解谜，部分影响结局</div><div class="legend-row"><span class="f-kind k-异闻">${ico('tale')}异闻</span>卷轴传闻与人物委托</div></div>`)}${section('图标说明',`<div class="legend-grid"><div class="legend-row"><span class="lg-pill lg-item">${ico('item')}道具</span>关键道具与钥匙</div><div class="legend-row"><span class="lg-pill lg-mat">${ico('mat')}材料</span>收集或修复材料</div><div class="legend-row"><span class="f-kind t-clue">${ico('clue')}线索</span>文书与线索</div><div class="legend-row"><span class="lg-pill lg-path">${ico('path')}通路</span>乘船、雾门与通道</div><div class="legend-row"><span class="lg-pill lg-story">剧情关联</span>仅剧情相关，不卡主线</div><div class="legend-row"><span class="lg-pill lg-end">${ico('end')}结局</span>影响最终战或结局</div></div>`)}${section('使用说明','点卡片里的地点按钮，可在地图上标出人物或道具位置；点右上角可勾选完成进度（自动保存在本地）。参考资料见目录中的 REFERENCES.md。')}`)}
 function changeFilter(k){model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
 let skipClick=false;
 document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-k],[data-locate],[data-spot],[data-done],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
@@ -195,12 +192,11 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}c
  if(d.done){toggleDone(d.done);return}
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
- switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':model.open=true;update();break;case 'clearspot':model.spot=null;renderPinbar();draw();break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break;case 'notes':notes();break;case 'close':$('detail').close();break}});
+ switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':model.open=true;update();break;case 'clearspot':model.spot=null;renderPinbar();draw();break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
 let sheetY=null;
 $('popup').addEventListener('pointerdown',e=>{if(e.target.closest('#grab')){sheetY=e.clientY}});
 window.addEventListener('pointerup',e=>{if(sheetY===null)return;const dy=e.clientY-sheetY;sheetY=null;if(dy>48){if($('popup').classList.contains('expanded'))$('popup').classList.remove('expanded');else clear()}else if(dy<-36)$('popup').classList.add('expanded')});
-$('detail').addEventListener('click',e=>{if(e.target===$('detail')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('detail').close()}});
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&model.open&&!$('detail').open){e.preventDefault();clear()}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&model.open){e.preventDefault();clear()}});
 $('map').addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('[role="button"]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}if(!['+','=','-','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','Escape'].includes(e.key))return;e.preventDefault();if(e.key==='Escape')clear();else if(e.key==='Home')home();else if('+=-'.includes(e.key))zoom(e.key==='-'?.8:1.25);else{cam.cx+=({ArrowLeft:-55,ArrowRight:55}[e.key]||0)/cam.k;cam.cy+=({ArrowUp:-55,ArrowDown:55}[e.key]||0)/cam.k;draw()}});
 const map=$('map'),fingers=new Map();let baseline,raf=0;
 function gesture(){const a=[...fingers.values()],b=a[1]||a[0];return {x:(a[0].x+b.x)/2,y:(a[0].y+b.y)/2,d:Math.hypot(a[0].x-b.x,a[0].y-b.y)}}

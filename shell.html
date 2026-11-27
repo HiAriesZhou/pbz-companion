@@ -72,9 +72,24 @@
   </div>
 </header>
 <div id="filters" role="group" aria-label="地图任务图层"><button data-k="主线"><svg class="ico ico-k-main"><use href="#ico-main"/></svg>主线</button><button data-k="迷局"><svg class="ico ico-k-mystery"><use href="#ico-mystery"/></svg>迷局</button><button data-k="异闻"><svg class="ico ico-k-tale"><use href="#ico-tale"/></svg>异闻</button><button data-k="全部">全部</button></div>
-<button id="notes" aria-label="地图图例">图例</button><div class="north" aria-hidden="true">▴<br>北</div>
+<section id="legend" aria-label="地图图例">
+  <div class="lg-head"><span class="lg-title">图例</span><span class="lg-compass" aria-hidden="true">▴ 北</span></div>
+  <div class="lg-row lg-kinds">
+    <span class="f-kind k-主线" title="主线剧情，按章节推进"><svg class="ico"><use href="#ico-main"/></svg>主线</span>
+    <span class="f-kind k-迷局" title="紫色支线与解谜，部分影响结局"><svg class="ico"><use href="#ico-mystery"/></svg>迷局</span>
+    <span class="f-kind k-异闻" title="卷轴传闻与人物委托"><svg class="ico"><use href="#ico-tale"/></svg>异闻</span>
+  </div>
+  <div class="lg-grid">
+    <span class="lg-item-cell"><span class="lg-pill lg-item"><svg class="ico"><use href="#ico-item"/></svg>道具</span></span>
+    <span class="lg-item-cell"><span class="lg-pill lg-mat"><svg class="ico"><use href="#ico-mat"/></svg>材料</span></span>
+    <span class="lg-item-cell"><span class="f-kind t-clue"><svg class="ico"><use href="#ico-clue"/></svg>线索</span></span>
+    <span class="lg-item-cell"><span class="lg-pill lg-path"><svg class="ico"><use href="#ico-path"/></svg>通路</span></span>
+    <span class="lg-item-cell"><span class="lg-pill lg-story">剧情关联</span></span>
+    <span class="lg-item-cell"><span class="lg-pill lg-end"><svg class="ico"><use href="#ico-end"/></svg>结局</span></span>
+  </div>
+</section>
 <div id="pinbar" role="status" aria-live="polite" hidden></div>
 <div id="scrim" hidden></div>
 <section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
 <div id="tools" role="group" aria-label="地图操作"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="home">全图</button></div>
-<dialog id="detail" aria-labelledby="dialogtitle"><div class="dtop"><span>图例</span><button id="close">关闭 ×</button></div><article id="content"></article></dialog></main><script>/*DATA*/</script><script>/*APP*/</script></body></html>
+</main><script>/*DATA*/</script><script>/*APP*/</script></body></html>

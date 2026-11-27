@@ -37,7 +37,7 @@ def run(output: Path) -> None:
         # 单击主线《破局》直接弹出非模态 Popup（一步直达）
         page.locator('.qnode[data-pick="m8"] text').click()
         assert page.locator('#popup').is_visible()
-        assert not page.locator('#detail').is_visible()
+        assert page.locator('#legend').is_visible()
         assert page.locator('#popup a').count() == 0
         assert page.locator('.guest[data-pick="flower"]').count() == 1
         assert page.locator('.guest[data-pick="blood"]').count() == 1
@@ -179,15 +179,16 @@ def run(output: Path) -> None:
         page.locator('#home').click()
         assert not page.locator('#plus').is_disabled() and not page.locator('#minus').is_disabled()
 
-        # 图例弹窗与键盘操作
+        # 常驻图例卡片与键盘操作
         page.locator('#map').focus()
         page.keyboard.press('Home')
         page.keyboard.press('ArrowLeft')
         page.keyboard.press('Escape')
-        page.locator('#notes').click()
-        assert page.locator('#detail a').count() == 0
-        assert '道具' in page.locator('#content').inner_text() and '材料' in page.locator('#content').inner_text()
-        page.keyboard.press('Escape')
+        assert page.locator('#legend').is_visible()
+        assert page.locator('#legend a').count() == 0
+        legend_text = page.locator('#legend').inner_text()
+        for label in ('图例', '主线', '迷局', '异闻', '道具', '材料', '线索', '通路', '剧情关联', '结局'):
+            assert label in legend_text, label
         assert not errors and not external, (errors, external)
         print(f'通过：玩家速查卡片（物品/材料/线索/人物位置直达/进度勾选/零外链），零偏移，三档响应式，{len(ids)} 个任务，{len(pins)} 处点位。外部请求 0，页面错误 0。')
         browser.close()
