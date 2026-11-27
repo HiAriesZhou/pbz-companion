@@ -47,6 +47,41 @@ def check_cross_region_spot(page):
     assert not page.locator('#popup').is_visible()
 
 
+def check_label_anchors(page):
+    page.locator('[data-k="全部"]').click()
+    # 用实际绘制矩阵把每枚标牌左上角换回地图坐标，而不是检查排版函数的内部变量。
+    sample = '''() => Object.fromEntries([...document.querySelectorAll('.qnode .nameplate,.area-label rect')].map(el=>{
+        const node=el.closest('[data-pick],[data-r]'), key=node.dataset.pick||node.dataset.r;
+        const p=new DOMPoint(el.x.baseVal.value,el.y.baseVal.value).matrixTransform(el.getScreenCTM())
+            .matrixTransform($('terrain').getScreenCTM().inverse());
+        return [key,[p.x,p.y]];
+    }))'''
+    before = page.evaluate(sample)
+    assert len(before) == 70
+    for delta in [-140, -140, 140, 140]:
+        page.mouse.move(520, 435)
+        scale = page.evaluate('cam.k')
+        page.mouse.wheel(0, delta)
+        page.wait_for_function('k=>Math.abs(cam.k-k)>.001', arg=scale)
+        page.wait_for_function('!target && !frame && inputQuiet')
+        # 等待旧实现的停稳让位动画结束，不能只测手势中的帧。
+        page.evaluate('() => Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished))')
+        after = page.evaluate(sample)
+        drift = {key: round(((x-before[key][0])**2+(y-before[key][1])**2)**.5, 3)
+                 for key, (x, y) in after.items() if key in before}
+        assert max(drift.values()) < .01, sorted(drift.items(), key=lambda p:-p[1])[:3]
+        assert after.keys() == before.keys()
+        if delta < 0:
+            page.locator('#map').evaluate("map => map.querySelector('[data-pick=\"m5\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))")
+            assert page.evaluate(sample) == after  # 打开详情不能触发第二次让位。
+            page.locator('#clear').click()
+        assert page.evaluate('''() => [...document.querySelectorAll('.area-label')].every(el=>{
+            const r=el.querySelector('rect').getBoundingClientRect();
+            return (el.tabIndex===0)===(r.right>0 && r.left<innerWidth && r.bottom>0 && r.top<innerHeight);
+        })''')
+    page.locator('#home').click()
+
+
 def check_zoom_motion(page):
     page.locator('[data-k="全部"]').click()
     result = page.evaluate('''async () => {
@@ -63,10 +98,10 @@ def check_zoom_motion(page):
             scales.add(matrix.a);drift=Math.max(drift,Math.hypot(p.x-x,p.y-y));
         }
         const trailing=cam.k<expected;
-        for(let i=0;i<120&&!rebuilds;i++)await tick();
+        for(let i=0;i<120&&(target||frame||!inputQuiet);i++)await tick();
         obs.disconnect();return {stable,drift,trailing,rebuilds,steps:scales.size,error:Math.abs(cam.k-expected)};
     }''')
-    assert result['stable'] and result['trailing'] and result['rebuilds'] == 1, result
+    assert result['stable'] and result['trailing'] and result['rebuilds'] == 0, result
     assert result['steps'] > 1 and result['drift'] < .1 and result['error'] < 1e-6, result
     # 图层切换不丢失已接收的滚轮输入。
     end_scale = page.evaluate('''()=>{const k=cam.k/1.2;zoom(1/1.2);changeFilter('异闻');return k}''')
@@ -95,7 +130,7 @@ def check_pan_and_pinch(page):
     page.keyboard.press('=')
     page.mouse.move(330, 300)
     page.mouse.up()
-    page.wait_for_function("!$('scene').style.transform")
+    page.wait_for_function("!frame && !$('scene').style.willChange")
     assert page.evaluate('x=>Math.abs((x-cam.cx)*cam.k-100)<.1', arg=start_x)
 
     # 用 Chrome 的触屏输入重放双指、抬一指后继续拖动和松手。
@@ -112,7 +147,7 @@ def check_pan_and_pinch(page):
     before = page.evaluate('cam.cx')
     touch('touchMove', (1, 255, 350))
     touch('touchEnd')
-    page.wait_for_function("!$('scene').style.transform")
+    page.wait_for_function("!frame && !$('scene').style.willChange")
     assert page.evaluate('x=>Math.abs((x-cam.cx)*cam.k-30)<.1', arg=before)
     session.send('Emulation.setTouchEmulationEnabled', {'enabled': False})
     session.detach()
@@ -144,6 +179,7 @@ def run(output: Path) -> None:
                 ['fist-heart','use-against-them'].every(id=>marks[byId.get(id).pins[0][0]][0]===252);
         }''')
 
+        check_label_anchors(page)
         check_zoom_motion(page)
         check_pan_and_pinch(page)
         # 主线视图单击《05 死镇》：验证所有已有主线节点与区域名坐标零偏移（即使出现跨类关联节点《机关船》）

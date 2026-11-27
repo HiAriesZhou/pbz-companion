@@ -35,23 +35,36 @@ function guestAnchor(q){return q.pins.find(([id])=>id===model.pin&&q.id===model.
 const regionalOverview=()=>small()&&!model.scope&&model.kind==='全部';
 function anchor(q){return !regionalOverview()&&inScope(q)?baseAnchor(q):guestAnchor(q)}
 function mapPoint(id){const [r,x,y]=marks[id],[cx,cy]=sheet[r];return [cx+(x-128)*.88,cy+(y-128)*.88]}
-const sx=x=>(x-cam.cx)*cam.k+size.w/2,sy=y=>(y-cam.cy)*cam.k+size.h/2;
+// 标牌、地形和连线共用排版坐标。手势只移动外层场景，不改这些坐标。
+const sx=x=>(x-layoutCam.cx)*layoutCam.k+size.w/2,sy=y=>(y-layoutCam.cy)*layoutCam.k+size.h/2;
 const small=()=>size.w<=650,isModal=()=>size.w>650&&size.w<1024;
 const FULL_BOUNDS=[-8,-28,1008,668],REGION_BOX=[-132,-126,132,126];
 function safe(){return {l:small()?12:30,r:size.w-(small()?12:30),t:small()?114:82,b:size.h-(small()?62:56)}}
 function fitScale(bounds,box=safe()){const [l,t,r,d]=bounds;return Math.min((box.r-box.l)/Math.max(1,r-l),(box.b-box.t)/Math.max(1,d-t))}
 const minZoom=()=>fitScale(FULL_BOUNDS)/1.2,maxZoom=()=>Math.max(minZoom(),fitScale(REGION_BOX));
-function fit(bounds,limit=Infinity,b=safe()){cancelMotion();const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;if(fingers.size)start()}
+function fit(bounds,limit=Infinity,b=safe()){cancelMotion();const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;layoutCam={...cam};applyCamera();if(fingers.size)start()}
 function fitRegion(r){const [x,y]=sheet[r];fit([x+REGION_BOX[0],y+REGION_BOX[1],x+REGION_BOX[2],y+REGION_BOX[3]])}
 function home(){model.scope=0;model.region=0;fit(FULL_BOUNDS);clear()}
 function seekRegion(r){model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';fitRegion(r);clear()}
-// 手势只变换整个场景；标牌避让使用上一次排版的相机坐标，停稳后才重算。
 const scene=$('scene'), reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const CAMERA_RESPONSE_MS=55, INPUT_IDLE_MS=100;
 let layoutCam={...cam}, target=null, frame=0, idle=0, lastFrame=0, inputQuiet=true;
 function sceneMatrix(){
  const f=cam.k/layoutCam.k;
  return {f,x:size.w/2*(1-f)+(layoutCam.cx-cam.cx)*cam.k,y:size.h/2*(1-f)+(layoutCam.cy-cam.cy)*cam.k};
+}
+function refreshRegionTabs({x,y,f}){
+ // 保留屏外地名以便拖回，但键盘只遍历当前可见的地名。
+ for(const el of $('areas').children){
+  const rect=el.querySelector('rect'),left=x+f*rect.x.baseVal.value,top=y+f*rect.y.baseVal.value;
+  const visible=left<size.w&&top<size.h&&left+f*rect.width.baseVal.value>0&&top+f*rect.height.baseVal.value>0;
+  el.setAttribute('tabindex',visible?'0':'-1');
+ }
+}
+function applyCamera(){
+ const {x,y,f}=sceneMatrix();
+ scene.style.transform=(f===1&&x===0&&y===0)?'':`matrix(${f},0,0,${f},${x},${y})`;
+ if(!target&&inputQuiet&&!fingers.size)scene.style.removeProperty('will-change');
 }
 function cancelMotion(){
  cancelAnimationFrame(frame);clearTimeout(idle);frame=idle=lastFrame=0;target=null;inputQuiet=true;
@@ -84,8 +97,8 @@ function paintCamera(now){
   if(error<.25){Object.assign(cam,target);target=null}else{requestPaint()}
  }
  lastFrame=frame?now:0;
- if(!target&&inputQuiet&&!fingers.size){draw(true);return}
- const {x,y,f}=sceneMatrix();scene.style.transform=`translate3d(${x}px,${y}px,0) scale(${f})`;
+ applyCamera();
+ if(!target&&inputQuiet&&!fingers.size){refreshRegionTabs(sceneMatrix());zoomButtons(cam.k)}
 }
 function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
 const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
@@ -176,57 +189,31 @@ function renderPopup(){
  +`</div>`;
  if(model.edge>=0){const el=pop.querySelector(`[data-rel-idx="${model.edge}"]`);if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'})}
 }
-function regionLabel(r,cx,cy,taken,overview,positions){
+function regionLabel(r,cx,cy,taken,overview){
  const x=sx(cx),y=sy(cy-80);
- if(x<-100||x>size.w+100||y<-30||y>size.h+20)return '';
  const n=regions[r],active=model.scope===r,fs=small()?13:17;
  const label=overview?`${n} · ${quests.filter(q=>hasRegion(q,r)).length}`:n;
  const w=Math.ceil(textWidth(label,fs)+label.length*fs*.12)+8,h=overview?26:23;
- const b=place(x,y,w,h,taken,true);positions.set(`r${r}`,b);
+ const b=place(x,y,w,h,taken,true);
  const skin=overview?' area-count':'';
  return `<g class="area-label${skin}${active?' area-current':''}" role="button" tabindex="0" data-r="${r}" aria-label="放大${n}" aria-pressed="${active}"><title>查看${n}的任务</title><rect x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="${overview?5:0}"/><text x="${b.x+4}" y="${b.y+(overview?18:17)}" style="font-size:${fs}px">${label}</text></g>`;
 }
-function wirePath(points,matrix){
- const [start,control,mid,end]=matrix?points.map(([x,y])=>[matrix.x+matrix.f*x,matrix.y+matrix.f*y]):points;
+function wirePath([start,control,mid,end]){
  return `M${start} Q${control} ${mid}${end?' T'+end:''}`;
 }
-let positions=new Map();
-function easeLayout(previous,matrix){
- if(reducedMotion.matches)return;
- const {x,y,f}=matrix, timing={duration:160,easing:'cubic-bezier(.2,.7,.3,1)'};
- const slide=(el,key)=>{
-  const a=previous.get(key),b=positions.get(key);if(!a||!b||b.x+b.w<0||b.y+b.h<0||b.x>size.w||b.y>size.h)return;
-  const dx=x+(a.x-b.x)*f,dy=y+(a.y-b.y)*f;
-  el.animate([{transform:`matrix(${f},0,0,${f},${dx},${dy})`},{transform:'none'}],timing);
-  // 引线的地图端不动，另一端随标牌一起归位。
-  if(b.lead&&a.lead){const [px,py,ex,ey]=b.lead, line=el.parentNode.querySelector('.lead');
-   line.animate([{d:`path('M${px} ${py}L${x+a.lead[2]*f} ${y+a.lead[3]*f}')`},{d:`path('M${px} ${py}L${ex} ${ey}')`}],timing);
-  }
- };
- for(const el of $('areas').children)slide(el,`r${el.dataset.r}`);
- for(const el of $('labels').children)slide(el.querySelector('.plate'),el.dataset.pick);
- for(const el of $('lines').querySelectorAll('.wire')){
-  const key=`w${el.dataset.edge??el.dataset.main}`,a=previous.get(key),b=positions.get(key);
-  if(!a||!b)continue;
-  const frames=[{d:`path('${wirePath(a.points,matrix)}')`},{d:`path('${wirePath(b.points)}')`}];
-  for(const path of el.querySelectorAll('path'))path.animate(frames,timing);
-  const badge=el.querySelector('.wire-label');if(badge)slide(badge,key);
- }
-}
-function draw(settled=false){const matrix=sceneMatrix(),previous=positions;positions=new Map();
- scene.style.removeProperty('transform');if(!target&&inputQuiet)scene.style.removeProperty('will-change');layoutCam={...cam};
+function draw(){
  const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r'].includes(a.name));
- $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${cam.k})`);$('ink').removeAttribute('transform');
+ $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${layoutCam.k})`);
  const taken=obstacles(),overview=regionalOverview();
  const baseQs=overview?[]:baseVisible(),baseSet=new Set(baseQs.map(q=>q.id));
  const selected=model.picked,near=neighbors(selected),nearIds=new Set(near.map(e=>e.id));
  const guestQs=selected&&!overview?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(q.id===selected||nearIds.has(q.id))):[];
  const pts=new Map();
  for(const q of baseQs){const [x,y]=mapPoint(baseAnchor(q)[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
- $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview,positions)).join('');
+ $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview)).join('');
+ refreshRegionTabs(sceneMatrix());
  const ns=[],boxes=new Map();
  const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id);const name=(q.kind==='主线'?q.num+' ':'')+q.name,w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);boxes.set(q.id,b);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
-  positions.set(q.id,{...b,lead:[x,y,tx,ty]});
   const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
   const halo=selected===q.id?`<circle class="halo" cx="${x}" cy="${y}" r="11"/>`:'';
   const plate=q.kind==='主线'
@@ -251,7 +238,7 @@ function draw(settled=false){const matrix=sceneMatrix(),previous=positions;posit
    const meta=LINK_META[type],activeCls=model.edge===i?'active':'';
    if(type==='main'){
     const mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2-8;
-    const points=[start,[mx,my],end];positions.set(`w${i}`,{points});
+    const points=[start,[mx,my],end];
     lines.push(`<g class="wire wire-main" data-main="${i}"><path class="visible" d="${wirePath(points)}" marker-end="${meta.marker}"/></g>`);
     continue;
    }
@@ -260,7 +247,6 @@ function draw(settled=false){const matrix=sceneMatrix(),previous=positions;posit
    const k=(i%3-1)*14,mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2+k;
    const lb=place(mx,my,lw,lh,taken,true),lx=lb.x+lb.w/2,ly=lb.y+lh/2;
    const points=[start,[(start[0]+lx)/2,ly],[lx,ly],end],path=wirePath(points);
-   positions.set(`w${i}`,{...lb,points});
    const badgeEl=meta.box
     ?`<rect class="badge-bg" x="${lb.x}" y="${lb.y}" width="${lw}" height="${lh}" rx="${meta.rx}"/>${hasIco?`<use class="wire-ico" href="#ico-${meta.ico}" x="${lb.x+6}" y="${lb.y+4}" width="12" height="12"/><text x="${lb.x+21}" y="${ly+3.8}">${esc(badge)}</text>`:`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`}`
     :`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`;
@@ -275,7 +261,7 @@ function draw(settled=false){const matrix=sceneMatrix(),previous=positions;posit
   const tag=model.spot.label,tw=Math.ceil(textWidth(tag,11.5))+28,tx=clamp(x-tw/2,6,Math.max(6,size.w-tw-6)),ty=Math.max(6,y-36);
   $('spot').innerHTML=`<circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text>`;
  }else{$('spot').innerHTML=''}
- zoomButtons(target?.k??cam.k);if(settled)easeLayout(previous,matrix);
+ zoomButtons(target?.k??cam.k);
  if(restoreAttr){const next=$('map').querySelector(`[${restoreAttr.name}="${restoreAttr.value}"]`);if(next)next.focus({preventScroll:true})}
 }
 function update(){document.querySelectorAll('#filters button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===model.kind)));renderPopup();draw()}
@@ -307,7 +293,7 @@ function focusSpot(pinId,label,ownerId,moveAnchor=false){
  const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom(),visibleSpotBox());update();
 }
 function toggleDone(id){if(done.has(id))done.delete(id);else done.add(id);saveDone();update()}
-function changeFilter(k){model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
+function changeFilter(k){if(k!==model.kind){layoutCam={...cam};applyCamera()}model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
 let skipClick=false;
 document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-k],[data-locate],[data-spot],[data-done],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
  if(d.pick){pick(d.pick);return}
