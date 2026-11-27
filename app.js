@@ -41,18 +41,60 @@ const FULL_BOUNDS=[-8,-28,1008,668],REGION_BOX=[-132,-126,132,126];
 function safe(){return {l:small()?12:30,r:size.w-(small()?12:30),t:small()?114:82,b:size.h-(small()?62:56)}}
 function fitScale(bounds,box=safe()){const [l,t,r,d]=bounds;return Math.min((box.r-box.l)/Math.max(1,r-l),(box.b-box.t)/Math.max(1,d-t))}
 const minZoom=()=>fitScale(FULL_BOUNDS)/1.2,maxZoom=()=>Math.max(minZoom(),fitScale(REGION_BOX));
-function fit(bounds,limit=Infinity,b=safe()){const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;}
+function fit(bounds,limit=Infinity,b=safe()){cancelMotion();const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;if(fingers.size)start()}
 function fitRegion(r){const [x,y]=sheet[r];fit([x+REGION_BOX[0],y+REGION_BOX[1],x+REGION_BOX[2],y+REGION_BOX[3]])}
 function home(){model.scope=0;model.region=0;fit(FULL_BOUNDS);clear()}
 function seekRegion(r){model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';fitRegion(r);clear()}
-function zoom(f,x=size.w/2,y=size.h/2){const old=cam.k;cam.k=clamp(old*f,minZoom(),maxZoom());cam.cx+=(x-size.w/2)*(1/old-1/cam.k);cam.cy+=(y-size.h/2)*(1/old-1/cam.k);draw()}
+// 手势只变换整个场景；标牌避让使用上一次排版的相机坐标，停稳后才重算。
+const scene=$('scene'), reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const CAMERA_RESPONSE_MS=55, INPUT_IDLE_MS=100;
+let layoutCam={...cam}, target=null, frame=0, idle=0, lastFrame=0, inputQuiet=true;
+function sceneMatrix(){
+ const f=cam.k/layoutCam.k;
+ return {f,x:size.w/2*(1-f)+(layoutCam.cx-cam.cx)*cam.k,y:size.h/2*(1-f)+(layoutCam.cy-cam.cy)*cam.k};
+}
+function cancelMotion(){
+ cancelAnimationFrame(frame);clearTimeout(idle);frame=idle=lastFrame=0;target=null;inputQuiet=true;
+}
+function requestPaint(){
+ if(frame)return;
+ // 只在移动期间缓存这一整层，静止时释放，不给 62 枚标牌分别建层。
+ scene.style.willChange='transform';frame=requestAnimationFrame(paintCamera);
+}
+function zoomButtons(k){$('plus').disabled=k>=maxZoom()-1e-4;$('minus').disabled=k<=minZoom()+1e-4}
+function setTarget(next){
+ if(fingers.size)return;
+ target=next;inputQuiet=false;zoomButtons(next.k);
+ clearTimeout(idle);idle=setTimeout(()=>{inputQuiet=true;requestPaint()},INPUT_IDLE_MS);
+ requestPaint();
+}
+function zoom(f,x=size.w/2,y=size.h/2){
+ const from=target||cam,k=clamp(from.k*f,minZoom(),maxZoom());if(k===from.k)return;
+ const delta=1/from.k-1/k;
+ setTarget({k,cx:from.cx+(x-size.w/2)*delta,cy:from.cy+(y-size.h/2)*delta});
+}
+function paintCamera(now){
+ frame=0;
+ if(target){
+  const dt=lastFrame?now-lastFrame:16, t=reducedMotion.matches?1:1-Math.exp(-dt/CAMERA_RESPONSE_MS);
+  // 中心和每像素的世界距离用相同权重插值，鼠标指向的世界坐标不会滑动。
+  cam.cx+=(target.cx-cam.cx)*t;cam.cy+=(target.cy-cam.cy)*t;
+  cam.k=1/(1/cam.k+(1/target.k-1/cam.k)*t);
+  const error=Math.max(Math.abs(target.k/cam.k-1)*Math.max(size.w,size.h),Math.hypot(target.cx-cam.cx,target.cy-cam.cy)*cam.k);
+  if(error<.25){Object.assign(cam,target);target=null}else{requestPaint()}
+ }
+ lastFrame=frame?now:0;
+ if(!target&&inputQuiet&&!fingers.size){draw(true);return}
+ const {x,y,f}=sceneMatrix();scene.style.transform=`translate3d(${x}px,${y}px,0) scale(${f})`;
+}
 function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
 const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
 function place(x,y,w,h,taken,center=false){ const bounded=x>=0&&x<=size.w&&y>=0&&y<=size.h;
  let best,score=Infinity;
  const evaluate=(left,top)=>{
   const box={x:bounded?clamp(left,3,Math.max(3,size.w-w-3)):left,y:bounded?clamp(top,2,size.h-h-2):top,w,h};
-  const collisions=taken.reduce((n,b)=>n+Number(hit(box,b)),0);
+  let collisions=0;
+  for(const other of taken)if(hit(box,other)&&++collisions>=score)return false;
   if(collisions<score){best=box;score=collisions}
   return collisions===0;
  };
@@ -134,17 +176,46 @@ function renderPopup(){
  +`</div>`;
  if(model.edge>=0){const el=pop.querySelector(`[data-rel-idx="${model.edge}"]`);if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'})}
 }
-function regionLabel(r,cx,cy,taken,overview){
+function regionLabel(r,cx,cy,taken,overview,positions){
  const x=sx(cx),y=sy(cy-80);
  if(x<-100||x>size.w+100||y<-30||y>size.h+20)return '';
  const n=regions[r],active=model.scope===r,fs=small()?13:17;
  const label=overview?`${n} · ${quests.filter(q=>hasRegion(q,r)).length}`:n;
  const w=Math.ceil(textWidth(label,fs)+label.length*fs*.12)+8,h=overview?26:23;
- const b=place(x,y,w,h,taken,true);
+ const b=place(x,y,w,h,taken,true);positions.set(`r${r}`,b);
  const skin=overview?' area-count':'';
  return `<g class="area-label${skin}${active?' area-current':''}" role="button" tabindex="0" data-r="${r}" aria-label="放大${n}" aria-pressed="${active}"><title>查看${n}的任务</title><rect x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="${overview?5:0}"/><text x="${b.x+4}" y="${b.y+(overview?18:17)}" style="font-size:${fs}px">${label}</text></g>`;
 }
-function draw(){const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r'].includes(a.name));
+function wirePath(points,matrix){
+ const [start,control,mid,end]=matrix?points.map(([x,y])=>[matrix.x+matrix.f*x,matrix.y+matrix.f*y]):points;
+ return `M${start} Q${control} ${mid}${end?' T'+end:''}`;
+}
+let positions=new Map();
+function easeLayout(previous,matrix){
+ if(reducedMotion.matches)return;
+ const {x,y,f}=matrix, timing={duration:160,easing:'cubic-bezier(.2,.7,.3,1)'};
+ const slide=(el,key)=>{
+  const a=previous.get(key),b=positions.get(key);if(!a||!b||b.x+b.w<0||b.y+b.h<0||b.x>size.w||b.y>size.h)return;
+  const dx=x+(a.x-b.x)*f,dy=y+(a.y-b.y)*f;
+  el.animate([{transform:`matrix(${f},0,0,${f},${dx},${dy})`},{transform:'none'}],timing);
+  // 引线的地图端不动，另一端随标牌一起归位。
+  if(b.lead&&a.lead){const [px,py,ex,ey]=b.lead, line=el.parentNode.querySelector('.lead');
+   line.animate([{d:`path('M${px} ${py}L${x+a.lead[2]*f} ${y+a.lead[3]*f}')`},{d:`path('M${px} ${py}L${ex} ${ey}')`}],timing);
+  }
+ };
+ for(const el of $('areas').children)slide(el,`r${el.dataset.r}`);
+ for(const el of $('labels').children)slide(el.querySelector('.plate'),el.dataset.pick);
+ for(const el of $('lines').querySelectorAll('.wire')){
+  const key=`w${el.dataset.edge??el.dataset.main}`,a=previous.get(key),b=positions.get(key);
+  if(!a||!b)continue;
+  const frames=[{d:`path('${wirePath(a.points,matrix)}')`},{d:`path('${wirePath(b.points)}')`}];
+  for(const path of el.querySelectorAll('path'))path.animate(frames,timing);
+  const badge=el.querySelector('.wire-label');if(badge)slide(badge,key);
+ }
+}
+function draw(settled=false){const matrix=sceneMatrix(),previous=positions;positions=new Map();
+ scene.style.removeProperty('transform');if(!target&&inputQuiet)scene.style.removeProperty('will-change');layoutCam={...cam};
+ const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r'].includes(a.name));
  $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${cam.k})`);$('ink').removeAttribute('transform');
  const taken=obstacles(),overview=regionalOverview();
  const baseQs=overview?[]:baseVisible(),baseSet=new Set(baseQs.map(q=>q.id));
@@ -152,9 +223,10 @@ function draw(){const active=document.activeElement,restore=active?.closest?.('#
  const guestQs=selected&&!overview?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(q.id===selected||nearIds.has(q.id))):[];
  const pts=new Map();
  for(const q of baseQs){const [x,y]=mapPoint(baseAnchor(q)[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
- $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview)).join('');
+ $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview,positions)).join('');
  const ns=[],boxes=new Map();
  const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id);const name=(q.kind==='主线'?q.num+' ':'')+q.name,w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);boxes.set(q.id,b);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
+  positions.set(q.id,{...b,lead:[x,y,tx,ty]});
   const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
   const halo=selected===q.id?`<circle class="halo" cx="${x}" cy="${y}" r="11"/>`:'';
   const plate=q.kind==='主线'
@@ -163,7 +235,7 @@ function draw(){const active=document.activeElement,restore=active?.closest?.('#
    ?`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24"/><polygon class="plate-shape" points="${b.x+5},${b.y} ${b.x+w-5},${b.y} ${b.x+w},${b.y+5} ${b.x+w},${b.y+19} ${b.x+w-5},${b.y+24} ${b.x+5},${b.y+24} ${b.x},${b.y+19} ${b.x},${b.y+5}"/>`
    :`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="2"/><line class="scroll-rod" x1="${b.x+1}" y1="${b.y-1.5}" x2="${b.x+1}" y2="${b.y+25.5}"/><line class="scroll-rod" x1="${b.x+w-1}" y1="${b.y-1.5}" x2="${b.x+w-1}" y2="${b.y+25.5}"/>`;
   const nodeIco=`<use class="node-ico" href="#ico-${isDone?'check':KIND_ICO[q.kind]}" x="${b.x+7}" y="${b.y+5.5}" width="13" height="13"/>`;
-  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${selected&&q.id!==selected&&!nearIds.has(q.id)?'unrelated':''}" aria-label="${q.kind}：${q.name}${isDone?'（已完成）':''}${guest?'，跨类关联':''}"><title>${q.kind} · ${q.name} · ${esc(anchor(q)[1])}</title><path class="lead" d="M${x} ${y}L${tx} ${ty}"/>${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g>${plate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g>`);
+  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${selected&&q.id!==selected&&!nearIds.has(q.id)?'unrelated':''}" aria-label="${q.kind}：${q.name}${isDone?'（已完成）':''}${guest?'，跨类关联':''}"><title>${q.kind} · ${q.name} · ${esc(anchor(q)[1])}</title><path class="lead" d="M${x} ${y}L${tx} ${ty}"/>${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g><g class="plate">${plate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
  };
  for(const q of baseQs)renderNode(q,false);
  for(const q of guestQs){const [x,y]=mapPoint(guestAnchor(q)[0]);pts.set(q.id,[sx(x),sy(y)]);renderNode(q,true)}
@@ -179,18 +251,20 @@ function draw(){const active=document.activeElement,restore=active?.closest?.('#
    const meta=LINK_META[type],activeCls=model.edge===i?'active':'';
    if(type==='main'){
     const mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2-8;
-    lines.push(`<g class="wire wire-main"><path class="visible" d="M${start} Q${mx},${my} ${end}" marker-end="${meta.marker}"/></g>`);
+    const points=[start,[mx,my],end];positions.set(`w${i}`,{points});
+    lines.push(`<g class="wire wire-main" data-main="${i}"><path class="visible" d="${wirePath(points)}" marker-end="${meta.marker}"/></g>`);
     continue;
    }
    const hasIco=Boolean(meta.box&&meta.ico);
    const lw=Math.ceil(textWidth(badge,11))+(meta.box?(hasIco?26:14):6),lh=20;
    const k=(i%3-1)*14,mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2+k;
    const lb=place(mx,my,lw,lh,taken,true),lx=lb.x+lb.w/2,ly=lb.y+lh/2;
-   const path=`M${start} Q${(start[0]+lx)/2},${ly} ${lx},${ly} T${end}`;
+   const points=[start,[(start[0]+lx)/2,ly],[lx,ly],end],path=wirePath(points);
+   positions.set(`w${i}`,{...lb,points});
    const badgeEl=meta.box
     ?`<rect class="badge-bg" x="${lb.x}" y="${lb.y}" width="${lw}" height="${lh}" rx="${meta.rx}"/>${hasIco?`<use class="wire-ico" href="#ico-${meta.ico}" x="${lb.x+6}" y="${lb.y+4}" width="12" height="12"/><text x="${lb.x+21}" y="${ly+3.8}">${esc(badge)}</text>`:`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`}`
     :`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`;
-   lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls}" data-edge="${i}" aria-label="${meta.name}：${esc(badge)}，${esc(why)}"><title>${meta.name} · ${esc(badge)}：${esc(why)}</title><path class="line-hit" d="${path}"/><path class="visible" d="${path}" ${meta.marker?`marker-end="${meta.marker}"`:''}/>${badgeEl}</g>`);
+   lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls}" data-edge="${i}" aria-label="${meta.name}：${esc(badge)}，${esc(why)}"><title>${meta.name} · ${esc(badge)}：${esc(why)}</title><path class="line-hit" d="${path}"/><path class="visible" d="${path}" ${meta.marker?`marker-end="${meta.marker}"`:''}/><g class="wire-label">${badgeEl}</g></g>`);
   }
  }else if(model.kind==='主线'){
   for(let i=1;i<9;i++){const A=pts.get('m'+i),B=pts.get('m'+(i+1));if(A&&B)lines.push(`<path d="M${A}L${B}" stroke="rgba(207,169,104,.38)" stroke-width="1.2" fill="none"/>`)}
@@ -201,7 +275,7 @@ function draw(){const active=document.activeElement,restore=active?.closest?.('#
   const tag=model.spot.label,tw=Math.ceil(textWidth(tag,11.5))+28,tx=clamp(x-tw/2,6,Math.max(6,size.w-tw-6)),ty=Math.max(6,y-36);
   $('spot').innerHTML=`<circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text>`;
  }else{$('spot').innerHTML=''}
- $('plus').disabled=cam.k>=maxZoom()-1e-4;$('minus').disabled=cam.k<=minZoom()+1e-4;
+ zoomButtons(target?.k??cam.k);if(settled)easeLayout(previous,matrix);
  if(restoreAttr){const next=$('map').querySelector(`[${restoreAttr.name}="${restoreAttr.value}"]`);if(next)next.focus({preventScroll:true})}
 }
 function update(){document.querySelectorAll('#filters button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===model.kind)));renderPopup();draw()}
@@ -248,14 +322,37 @@ let sheetY=null;
 $('popup').addEventListener('pointerdown',e=>{if(e.target.closest('#grab')){sheetY=e.clientY}});
 window.addEventListener('pointerup',e=>{if(sheetY===null)return;const dy=e.clientY-sheetY;sheetY=null;if(dy>48){if($('popup').classList.contains('expanded'))$('popup').classList.remove('expanded');else clear()}else if(dy<-36)$('popup').classList.add('expanded')});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&model.open){e.preventDefault();clear()}});
-$('map').addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('[role="button"]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}if(!['+','=','-','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','Escape'].includes(e.key))return;e.preventDefault();if(e.key==='Escape')clear();else if(e.key==='Home')home();else if('+=-'.includes(e.key))zoom(e.key==='-'?.8:1.25);else{cam.cx+=({ArrowLeft:-55,ArrowRight:55}[e.key]||0)/cam.k;cam.cy+=({ArrowUp:-55,ArrowDown:55}[e.key]||0)/cam.k;draw()}});
-const map=$('map'),fingers=new Map();let baseline,raf=0;
+$('map').addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('[role="button"]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}if(!['+','=','-','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','Escape'].includes(e.key))return;e.preventDefault();if(e.key==='Escape')clear();else if(e.key==='Home')home();else if('+=-'.includes(e.key))zoom(e.key==='-'?.8:1.25);else{const from=target||cam;setTarget({...from,cx:from.cx+({ArrowLeft:-55,ArrowRight:55}[e.key]||0)/from.k,cy:from.cy+({ArrowUp:-55,ArrowDown:55}[e.key]||0)/from.k})}});
+const map=$('map'),fingers=new Map();let baseline,mapOrigin;
 function gesture(){const a=[...fingers.values()],b=a[1]||a[0];return {x:(a[0].x+b.x)/2,y:(a[0].y+b.y)/2,d:Math.hypot(a[0].x-b.x,a[0].y-b.y)}}
 function start(){baseline={...gesture(),...cam};}
-function fastCamera(){const f=cam.k/baseline.k;const x=size.w/2*(1-f)+(baseline.cx-cam.cx)*cam.k,y=size.h/2*(1-f)+(baseline.cy-cam.cy)*cam.k;$('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${cam.k})`);$('ink').setAttribute('transform',`translate(${x} ${y}) scale(${f})`)}
-map.onpointerdown=e=>{if(e.button!==0)return;if(fingers.size){cancelAnimationFrame(raf);draw()}const rect=map.getBoundingClientRect();fingers.set(e.pointerId,{x:e.clientX-rect.left,y:e.clientY-rect.top});start();if(fingers.size===2)skipClick=true};
-map.onpointermove=e=>{if(!fingers.has(e.pointerId))return;const r=map.getBoundingClientRect();fingers.set(e.pointerId,{x:e.clientX-r.left,y:e.clientY-r.top});const g=gesture();if(!skipClick&&fingers.size===1&&Math.hypot(g.x-baseline.x,g.y-baseline.y)<4)return;skipClick=true;map.setPointerCapture(e.pointerId);cam.k=clamp(baseline.k*(baseline.d>1&&g.d>1?g.d/baseline.d:1),minZoom(),maxZoom());cam.cx=baseline.cx+(baseline.x-size.w/2)/baseline.k-(g.x-size.w/2)/cam.k;cam.cy=baseline.cy+(baseline.y-size.h/2)/baseline.k-(g.y-size.h/2)/cam.k;cancelAnimationFrame(raf);raf=requestAnimationFrame(fastCamera)};
-function end(e){if(!fingers.delete(e.pointerId))return;cancelAnimationFrame(raf);if(skipClick)draw();if(fingers.size)start();else setTimeout(()=>skipClick=false,0)}
-window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);map.addEventListener('wheel',e=>{e.preventDefault();const r=map.getBoundingClientRect();zoom(Math.exp(-clamp(e.deltaY,-150,150)*.002),e.clientX-r.left,e.clientY-r.top)},{passive:false});
-function layout(){const h=window.self===window.top?innerHeight:(innerWidth<650?685:720);$('atlas').style.setProperty('--screen',h+'px');const r=$('atlas').getBoundingClientRect();size.w=r.width;size.h=r.height;if(model.scope)fitRegion(model.scope);else fit(FULL_BOUNDS);update()}
+function localPoint(e){return {x:e.clientX-mapOrigin.x,y:e.clientY-mapOrigin.y}}
+window.addEventListener('scroll',()=>{mapOrigin=map.getBoundingClientRect()},{passive:true});
+map.onpointerdown=e=>{
+ if(e.button!==0)return;
+ cancelMotion();zoomButtons(cam.k);if(!scene.style.transform)scene.style.removeProperty('will-change');fingers.set(e.pointerId,localPoint(e));start();if(fingers.size>=2)skipClick=true;
+};
+map.onpointermove=e=>{
+ if(!fingers.has(e.pointerId))return;
+ fingers.set(e.pointerId,localPoint(e));const g=gesture();
+ if(!skipClick&&fingers.size===1&&Math.hypot(g.x-baseline.x,g.y-baseline.y)<4)return;
+ skipClick=true;if(!map.hasPointerCapture(e.pointerId))map.setPointerCapture(e.pointerId);
+ cam.k=clamp(baseline.k*(baseline.d>1&&g.d>1?g.d/baseline.d:1),minZoom(),maxZoom());
+ cam.cx=baseline.cx+(baseline.x-size.w/2)/baseline.k-(g.x-size.w/2)/cam.k;
+ cam.cy=baseline.cy+(baseline.y-size.h/2)/baseline.k-(g.y-size.h/2)/cam.k;
+ requestPaint();
+};
+function end(e){
+ if(!fingers.delete(e.pointerId))return;
+ if(fingers.size){start();requestPaint();return}
+ if(skipClick||scene.style.transform)requestPaint();
+ setTimeout(()=>skipClick=false,0);
+}
+window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
+map.addEventListener('wheel',e=>{
+ e.preventDefault();if(fingers.size)return;
+ const {x,y}=localPoint(e),unit=e.deltaMode===1?16:e.deltaMode===2?size.h:1;
+ zoom(Math.exp(-clamp(e.deltaY*unit,-150,150)*.002),x,y);
+},{passive:false});
+function layout(){const h=window.self===window.top?innerHeight:(innerWidth<650?685:720);$('atlas').style.setProperty('--screen',h+'px');const r=$('atlas').getBoundingClientRect();mapOrigin=r;size.w=r.width;size.h=r.height;if(model.scope)fitRegion(model.scope);else fit(FULL_BOUNDS);update()}
 formTerrain();layout();window.addEventListener('resize',layout);

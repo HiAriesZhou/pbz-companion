@@ -47,6 +47,78 @@ def check_cross_region_spot(page):
     assert not page.locator('#popup').is_visible()
 
 
+def check_zoom_motion(page):
+    page.locator('[data-k="全部"]').click()
+    result = page.evaluate('''async () => {
+        const tick=()=>new Promise(requestAnimationFrame), map=$('map'), labels=$('labels');
+        const first=labels.firstElementChild, k=cam.k, x=520, y=435;
+        const point=new DOMPoint(cam.cx+(x-size.w/2)/k,cam.cy+(y-size.h/2)/k);
+        let rebuilds=0, drift=0, stable=true;
+        const obs=new MutationObserver(rs=>rebuilds+=rs.length);obs.observe(labels,{childList:true});
+        const expected=k*Math.exp(.48), scales=new Set();
+        for(let i=0;i<24;i++){
+            map.dispatchEvent(new WheelEvent('wheel',{deltaY:-10,clientX:x,clientY:y,cancelable:true}));
+            await tick();stable &&= labels.firstElementChild===first;
+            const matrix=$('terrain').getScreenCTM(), p=point.matrixTransform(matrix);
+            scales.add(matrix.a);drift=Math.max(drift,Math.hypot(p.x-x,p.y-y));
+        }
+        const trailing=cam.k<expected;
+        for(let i=0;i<120&&!rebuilds;i++)await tick();
+        obs.disconnect();return {stable,drift,trailing,rebuilds,steps:scales.size,error:Math.abs(cam.k-expected)};
+    }''')
+    assert result['stable'] and result['trailing'] and result['rebuilds'] == 1, result
+    assert result['steps'] > 1 and result['drift'] < .1 and result['error'] < 1e-6, result
+    # 图层切换不丢失已接收的滚轮输入。
+    end_scale = page.evaluate('''()=>{const k=cam.k/1.2;zoom(1/1.2);changeFilter('异闻');return k}''')
+    page.wait_for_function('k=>Math.abs(cam.k-k)<1e-6', arg=end_scale)
+    # 中途复位，旧动画不能再改写相机。
+    page.evaluate('''()=>{zoom(.8);home()}''')
+    initial = page.evaluate('[cam.cx,cam.cy,cam.k]')
+    page.wait_for_timeout(200)
+    assert page.evaluate('[cam.cx,cam.cy,cam.k]') == initial
+    page.emulate_media(reduced_motion='reduce')
+    page.locator('#map').focus()
+    page.keyboard.press('=')
+    page.wait_for_function('k=>Math.abs(cam.k-k)<1e-6', arg=initial[2]*1.25)
+    assert page.evaluate('target===null')
+    page.emulate_media(reduced_motion='no-preference')
+    page.locator('#home').click()
+    page.locator('[data-k="主线"]').click()
+
+
+def check_pan_and_pinch(page):
+    page.locator('#map').focus()
+    start_x = page.evaluate('cam.cx')
+    page.mouse.move(230, 300)
+    page.mouse.down()
+    page.mouse.move(265, 300)
+    page.keyboard.press('=')
+    page.mouse.move(330, 300)
+    page.mouse.up()
+    page.wait_for_function("!$('scene').style.transform")
+    assert page.evaluate('x=>Math.abs((x-cam.cx)*cam.k-100)<.1', arg=start_x)
+
+    # 用 Chrome 的触屏输入重放双指、抬一指后继续拖动和松手。
+    session = page.context.new_cdp_session(page)
+    session.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 2})
+    def touch(kind, *points):
+        session.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [
+            {'id': i, 'x': x, 'y': y} for i, x, y in points]})
+    k = page.evaluate('cam.k')
+    touch('touchStart', (1, 250, 350), (2, 350, 350))
+    touch('touchMove', (1, 225, 350), (2, 375, 350))
+    page.wait_for_function('k=>Math.abs(cam.k-k*1.5)<.001', arg=k)
+    touch('touchEnd', (2, 375, 350))
+    before = page.evaluate('cam.cx')
+    touch('touchMove', (1, 255, 350))
+    touch('touchEnd')
+    page.wait_for_function("!$('scene').style.transform")
+    assert page.evaluate('x=>Math.abs((x-cam.cx)*cam.k-30)<.1', arg=before)
+    session.send('Emulation.setTouchEmulationEnabled', {'enabled': False})
+    session.detach()
+    page.locator('#home').click()
+
+
 def run(output: Path) -> None:
     with sync_playwright() as engine:
         browser = engine.chromium.launch(channel='chrome', headless=True)
@@ -72,8 +144,10 @@ def run(output: Path) -> None:
                 ['fist-heart','use-against-them'].every(id=>marks[byId.get(id).pins[0][0]][0]===252);
         }''')
 
+        check_zoom_motion(page)
+        check_pan_and_pinch(page)
         # 主线视图单击《05 死镇》：验证所有已有主线节点与区域名坐标零偏移（即使出现跨类关联节点《机关船》）
-        snap_fn = '()=>Object.fromEntries([...document.querySelectorAll(".qnode:not(.guest) .nameplate")].map(r=>[r.parentElement.dataset.pick,[r.x.baseVal.value,r.y.baseVal.value]]))'
+        snap_fn = '()=>Object.fromEntries([...document.querySelectorAll(".qnode:not(.guest) .nameplate")].map(r=>[r.closest(".qnode").dataset.pick,[r.x.baseVal.value,r.y.baseVal.value]]))'
         area_fn = '()=>[...document.querySelectorAll(".area-label text")].map(t=>[t.textContent,t.getAttribute("x"),t.getAttribute("y")])'
         main_before = page.evaluate(snap_fn)
         areas_before = page.evaluate(area_fn)
@@ -238,14 +312,14 @@ def run(output: Path) -> None:
         page.locator('#home').click()
         k = page.evaluate('cam.k')
         page.locator('#plus').click()
-        assert page.evaluate('cam.k') > k
+        page.wait_for_function('k=>cam.k>k', arg=k)
         for _ in range(12):
             page.evaluate('zoom(2)')
-        assert page.evaluate('Math.abs(cam.k - maxZoom()) < 1e-6')
+        page.wait_for_function('Math.abs(cam.k - maxZoom()) < 1e-6')
         assert page.locator('#plus').is_disabled()
         for _ in range(12):
             page.evaluate('zoom(0.5)')
-        assert page.evaluate('Math.abs(cam.k - minZoom()) < 1e-6')
+        page.wait_for_function('Math.abs(cam.k - minZoom()) < 1e-6')
         assert page.evaluate('Math.abs(fitScale(FULL_BOUNDS) / cam.k - 1.2) < 1e-6')
         assert page.locator('#minus').is_disabled()
         page.locator('#home').click()
