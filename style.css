@@ -77,13 +77,13 @@ h1,h2,h3,p{margin:0}
 .lg-grid .f-kind .ico{width:11px;height:11px}
 
 .ico{width:13.5px;height:13.5px;flex-shrink:0;vertical-align:-2px}
-.ico-k-main{color:#e05c45}.ico-k-mystery{color:#b08be6}.ico-k-tale{color:#c9ae7a}
+.ico-k-main{color:#e05c45}.ico-k-mystery{color:#b08be6}.ico-k-tale{color:#c9ae7a}.ico-k-collect{color:#83c9bc}
 
 /* 中屏模态遮罩（仅 651px–1023px 启用） */
 #scrim{position:absolute;inset:0;z-index:19;background:rgba(5,7,9,.56);backdrop-filter:blur(2.5px)}
 
 /* 宽屏桌面（>=1024px）：右侧独立暗漆浮窗（z-index: 20），位于图例卡下方 */
-#popup{z-index:20;top:132px;right:16px;width:372px;max-width:calc(100% - 32px);max-height:calc(100% - 196px);background:var(--surface);backdrop-filter:blur(16px);border:1px solid rgba(207,169,104,.24);border-radius:10px;box-shadow:0 20px 54px rgba(0,0,0,.68),inset 0 1px 0 rgba(232,203,146,.1);display:flex;flex-direction:column;overflow:hidden}
+#popup{z-index:20;top:160px;right:16px;width:372px;max-width:calc(100% - 32px);max-height:calc(100% - 224px);background:var(--surface);backdrop-filter:blur(16px);border:1px solid rgba(207,169,104,.24);border-radius:10px;box-shadow:0 20px 54px rgba(0,0,0,.68),inset 0 1px 0 rgba(232,203,146,.1);display:flex;flex-direction:column;overflow:hidden}
 #popup[hidden]{display:none}
 .p-grab{display:none}
 .p-head{display:flex;align-items:flex-start;gap:8px;padding:13px 12px 11px 16px;border-bottom:1px solid var(--edge);background:linear-gradient(180deg,rgba(207,169,104,.07),rgba(207,169,104,.01));flex-shrink:0}
@@ -145,6 +145,9 @@ h1,h2,h3,p{margin:0}
 .f-kind.k-主线{background:rgba(201,74,53,.2);color:#f28974;border:1px solid rgba(201,74,53,.35)}
 .f-kind.k-迷局{background:rgba(156,122,214,.18);color:#cdb2f5;border:1px solid rgba(156,122,214,.34)}
 .f-kind.k-异闻{background:rgba(201,174,122,.16);color:#dec592;border:1px solid rgba(201,174,122,.3)}
+.f-kind.k-收集{background:rgba(85,156,141,.18);color:#a4ded2;border:1px solid rgba(85,156,141,.34)}
+.f-kind.t-pin{background:rgba(219,105,81,.14);color:#f4a08e;border:1px solid rgba(219,105,81,.28)}
+.f-kind.t-done{background:rgba(52,140,104,.24);color:#8ce2be;border:1px solid rgba(86,194,148,.35)}
 .f-kind.t-item{background:rgba(212,149,66,.16);color:#efc07d;border:1px solid rgba(212,149,66,.3)}
 .f-kind.t-mat{background:rgba(70,179,157,.16);color:#7fd9c6;border:1px solid rgba(70,179,157,.3)}
 .f-kind.t-clue{background:rgba(116,154,214,.16);color:#a6c4f0;border:1px solid rgba(116,154,214,.3)}
@@ -158,7 +161,8 @@ h1,h2,h3,p{margin:0}
 
 /* 中屏 / 窄桌面 / 平板（651px–1023px）：居中暗漆浮层对话框 + 遮罩 */
 @media(max-width:1023px) and (min-width:651px){
-  #legend{top:60px;right:16px;width:236px}
+  #filters{left:auto;right:16px;transform:none}
+  #legend{top:64px;right:16px;width:236px}
   #popup{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(520px,calc(100% - 40px));max-width:none;max-height:calc(100% - 72px);border-radius:12px;box-shadow:0 24px 64px rgba(0,0,0,.78),inset 0 1px 0 rgba(232,203,146,.12)}
 }
 
@@ -171,9 +175,11 @@ h1,h2,h3,p{margin:0}
   .brand-copy{gap:3px}
   .brand-copy small{font-size:10px}
   #filters{top:60px}
+  #filters button{padding-inline:8px}
   #legend{top:104px;right:10px;width:228px;padding:6px 8px 7px;gap:5px}
   #tools{right:10px;bottom:max(10px,env(safe-area-inset-bottom))}
-  #popup{top:auto;bottom:0;left:0;right:0;width:100%;max-width:none;max-height:46%;border-radius:14px 14px 0 0;border-bottom:0;border-left:0;border-right:0;box-shadow:0 -12px 36px rgba(0,0,0,.72);padding-bottom:env(safe-area-inset-bottom);transition:max-height .2s ease}
+  #atlas{--drawer-share:46%}
+  #popup{top:auto;bottom:0;left:0;right:0;width:100%;max-width:none;max-height:var(--drawer-share);border-radius:14px 14px 0 0;border-bottom:0;border-left:0;border-right:0;box-shadow:0 -12px 36px rgba(0,0,0,.72);padding-bottom:env(safe-area-inset-bottom);transition:max-height .2s ease}
   #popup.expanded{max-height:78%}
   .p-grab{display:flex;justify-content:center;align-items:center;width:100%;min-height:22px;padding:7px 0 3px;background:rgba(24,28,31,.96);cursor:pointer;touch-action:none;flex-shrink:0}
   .p-grab:hover{background:rgba(24,28,31,.96)}

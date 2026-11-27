@@ -2,8 +2,13 @@
 .contour-0{fill:#141b1a;stroke:#293734}.contour-1{fill:#192321;stroke:#31423e}.contour-2{fill:#202d2a;stroke:#3b4f4a}.contour-3{fill:#283834;stroke:#475f59}#terrain path{stroke-width:.75}
 .passage{stroke:rgba(202,175,122,.24);stroke-width:1.05;stroke-dasharray:4 6;fill:none}
 .area-label,.qnode,.wire{cursor:pointer}
+.area-label rect{fill:transparent}
 .area-label text{font:700 17px var(--serif);letter-spacing:.12em;fill:#c9b489;paint-order:stroke;stroke:#0b0e10;stroke-width:4.5px;stroke-linejoin:round;opacity:.88;transition:opacity .15s,fill .15s}
-.area-label:hover text{opacity:1;fill:#e8d5ac}
+.area-count rect{fill:#191b1b;stroke:#766246;stroke-width:1}
+.area-count text{stroke:none;letter-spacing:.05em}
+.area-count:hover rect,.area-count:focus-visible rect{stroke:#d4b475}
+.area-label:hover text,.area-current text{opacity:1;fill:#e8d5ac}
+.area-current text{text-decoration:underline;text-underline-offset:4px}
 
 /* 任务节点三层漆牌造型（玄墨朱金精磨版） */
 .qnode{transition:opacity .18s ease;filter:drop-shadow(0 2px 5px rgba(0,0,0,.52))}
@@ -26,6 +31,10 @@
 .qnode.k-异闻 .scroll-rod{stroke:#a38759;stroke-width:1.5;stroke-linecap:round}
 .qnode.k-异闻 .node-ico{color:#c9ae7a}
 .qnode.k-异闻 text{fill:#dfd3bc}
+/* 收集：松绿漆牌与记忆碎片标记 */
+.qnode.k-收集 .nameplate{fill:#12211f;stroke:#476f67;stroke-width:1.05}
+.qnode.k-收集 .node-ico{color:#83c9bc}
+.qnode.k-收集 text{fill:#d1e7e0}
 
 .qnode.guest .nameplate,.qnode.guest .plate-shape{stroke-dasharray:3 2}
 .qnode:hover .nameplate,.qnode:focus-visible .nameplate,

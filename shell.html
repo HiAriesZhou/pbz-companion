@@ -16,6 +16,10 @@
     <path d="M4.5 2.5H12a1.5 1.5 0 0 1 0 3H4.5V12a1.5 1.5 0 0 1-3 0V4a1.5 1.5 0 0 1 3 0Z"/>
     <path d="M4.5 13.5H11a1.5 1.5 0 0 0 1.5-1.5V5.5"/><path d="M6.8 7.5H10.2M6.8 10H9.5"/>
   </symbol>
+  <!-- 收集：三枚并列记忆碎片 -->
+  <symbol id="ico-collect" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M8 2l3 4-3 4-3-4ZM4 8l2.5 3L4 14l-2.5-3Zm8 0 2.5 3-2.5 3-2.5-3Z"/>
+  </symbol>
   <!-- 道具：钥匙 -->
   <symbol id="ico-item" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="5.5" cy="8" r="3"/><path d="M8.5 8H14.5M12 8V10.5M14 8V9.8"/>
@@ -71,13 +75,16 @@
     <small>《影之刃零》玩家手册</small>
   </div>
 </header>
-<div id="filters" role="group" aria-label="地图任务图层"><button data-k="主线"><svg class="ico ico-k-main"><use href="#ico-main"/></svg>主线</button><button data-k="迷局"><svg class="ico ico-k-mystery"><use href="#ico-mystery"/></svg>迷局</button><button data-k="异闻"><svg class="ico ico-k-tale"><use href="#ico-tale"/></svg>异闻</button><button data-k="全部">全部</button></div>
+<div id="filters" role="group" aria-label="地图任务图层"><button data-k="主线"><svg class="ico ico-k-main" aria-hidden="true"><use href="#ico-main"/></svg>主线</button><button data-k="迷局"><svg class="ico ico-k-mystery" aria-hidden="true"><use href="#ico-mystery"/></svg>迷局</button><button data-k="异闻"><svg class="ico ico-k-tale" aria-hidden="true"><use href="#ico-tale"/></svg>异闻</button><button data-k="收集"><svg class="ico ico-k-collect" aria-hidden="true"><use href="#ico-collect"/></svg>收集</button><button data-k="全部">全部</button></div>
 <section id="legend" aria-label="地图图例">
   <div class="lg-head"><span class="lg-title">图例</span><span class="lg-compass" aria-hidden="true">▴ 北</span></div>
   <div class="lg-grid">
     <span class="f-kind k-主线" title="主线剧情，按章节推进"><svg class="ico" aria-hidden="true"><use href="#ico-main"/></svg>主线</span>
     <span class="f-kind k-迷局" title="紫色支线与解谜，部分影响结局"><svg class="ico" aria-hidden="true"><use href="#ico-mystery"/></svg>迷局</span>
     <span class="f-kind k-异闻" title="卷轴传闻与人物委托"><svg class="ico" aria-hidden="true"><use href="#ico-tale"/></svg>异闻</span>
+    <span class="f-kind k-收集"><svg class="ico" aria-hidden="true"><use href="#ico-collect"/></svg>收集</span>
+    <span class="f-kind t-pin"><svg class="ico" aria-hidden="true"><use href="#ico-pin"/></svg>定位</span>
+    <span class="f-kind t-done"><svg class="ico" aria-hidden="true"><use href="#ico-check"/></svg>已完成</span>
     <span class="f-kind t-item"><svg class="ico" aria-hidden="true"><use href="#ico-item"/></svg>道具</span>
     <span class="f-kind t-mat"><svg class="ico" aria-hidden="true"><use href="#ico-mat"/></svg>材料</span>
     <span class="f-kind t-clue"><svg class="ico" aria-hidden="true"><use href="#ico-clue"/></svg>线索</span>

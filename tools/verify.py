@@ -4,6 +4,47 @@ import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+LAYER_TOTALS = [('全部', 62), ('异闻', 33), ('迷局', 11), ('收集', 9), ('主线', 9)]
+
+
+def check_regions(page):
+    page.locator('[data-k="全部"]').click()
+    compact = page.viewport_size['width'] <= 650
+    assert page.locator('.area-count').count() == (8 if compact else 0)
+    for region in range(251, 259):
+        area = page.locator(f'.area-label[data-r="{region}"]')
+        if region == 251:
+            area.focus()
+            page.keyboard.press('Enter')
+            assert area.evaluate('(el) => el === document.activeElement')
+        else:
+            area.locator('text').click()
+        assert area.get_attribute('aria-pressed') == 'true'
+        expected = page.evaluate('r=>quests.filter(q=>q.pins.some(([p])=>marks[p][0]===r)).map(q=>q.id)', region)
+        actual = page.locator('.qnode').evaluate_all('xs=>xs.map(x=>x.dataset.pick)')
+        assert expected and actual == expected, (region, actual, expected)
+        assert page.evaluate('r=>baseVisible().every(q=>marks[baseAnchor(q)[0]][0]===r)', region)
+        page.locator('#home').click()
+    assert page.evaluate('model.scope') == 0
+
+
+def check_cross_region_spot(page):
+    page.set_viewport_size({'width': 320, 'height': 568})
+    page.reload()
+    page.locator('[data-k="全部"]').click()
+    page.locator('.area-count[data-r="252"] text').click()
+    page.locator('.qnode[data-pick="m7"] text').click()
+    assert page.evaluate('''() => [...document.querySelectorAll('.qnode')].every(el=>
+        hasRegion(byId.get(el.dataset.pick),252))''')
+    assert page.locator('#popup .p-loc').inner_text().startswith('血色森林')
+    page.locator('#popup [data-spot="913587"][data-slabel="白色蛇眼"]').click()
+    assert page.locator('#popup .p-loc').inner_text().startswith('梅谷湖')
+    assert page.evaluate('''() => model.scope===256 && model.pin===913587 &&
+        $('spot').querySelector('.spot-dot').getBoundingClientRect().bottom < $('popup').getBoundingClientRect().top''')
+    page.locator('#map').focus()
+    page.keyboard.press('Home')
+    assert page.locator('.area-count').count() == 8 and page.locator('.qnode').count() == 0
+    assert not page.locator('#popup').is_visible()
 
 
 def run(output: Path) -> None:
@@ -17,9 +58,19 @@ def run(output: Path) -> None:
         url = sys.argv[2] if len(sys.argv) > 2 else (ROOT / 'dist' / 'index.html').as_uri()
         page.goto(url)
         assert page.locator('nav,aside,select,#list,#relations,#hint').count() == 0
-        for kind, count in [('全部', 23), ('异闻', 3), ('迷局', 11), ('主线', 9)]:
+        for kind, count in LAYER_TOTALS:
             page.locator(f'[data-k="{kind}"]').click()
             assert page.locator('.qnode').count() == count
+        assert page.evaluate('''() => quests.length === byId.size && quests.every(q =>
+            q.pins.length && q.pins.every(([id]) => marks[id] && regions[marks[id][0]]) &&
+            q.refs.every(([area, row]) => GEO[2][area]?.[row])) &&
+            LINKS.every(([a,b,type]) => byId.has(a) && byId.has(b) && LINK_META[type])''')
+        assert page.evaluate('''() => {
+            const q=byId.get('resonant-strings');
+            return q.pins.length===6 && ['banyan','zhang-dens','zhang-treasures'].every(id=>
+                new Set(byId.get(id).pins.map(([p])=>marks[p][0])).size>=4) &&
+                ['fist-heart','use-against-them'].every(id=>marks[byId.get(id).pins[0][0]][0]===252);
+        }''')
 
         # 主线视图单击《05 死镇》：验证所有已有主线节点与区域名坐标零偏移（即使出现跨类关联节点《机关船》）
         snap_fn = '()=>Object.fromEntries([...document.querySelectorAll(".qnode:not(.guest) .nameplate")].map(r=>[r.parentElement.dataset.pick,[r.x.baseVal.value,r.y.baseVal.value]]))'
@@ -89,28 +140,32 @@ def run(output: Path) -> None:
         assert page.locator('#spot .spot-dot').count() == 0
         page.locator('#home').click()
 
-        # 逐一单击验证 23 个任务 Popup 内容完整（含物品/线索/人物位置，且零外链）
+        # 逐一打开任务并验证每个实际地点按钮都定位到已核对的地标。
         assert page.evaluate('Object.values(QUEST_DETAILS).every(d=>d.loot.every(x=>!x[3]||marks[x[3]])&&d.npcs.every(x=>!x[2]||marks[x[2]]))')
         ids = page.locator('.qnode').evaluate_all('(xs)=>xs.map(x=>x.dataset.pick)')
         pins = page.evaluate('quests.flatMap(q=>q.pins.map(([id])=>[q.id,id]))')
-        for quest in ids:
-            page.locator(f'.qnode[data-pick="{quest}"] text').click()
-            assert page.locator('#popup').is_visible()
-            assert page.locator('#popup a').count() == 0
-            assert page.locator('#popup .p-steps li').count() >= 1
-            assert page.locator('#popup [data-spot]').count() >= 1
-        page.locator('#clear').click()
-
-        # 验证 69 处步骤定位（多步骤任务在 Popup 内直接定位且保持 Popup 打开）
-        for quest, mark in pins:
-            page.evaluate('id=>{if(model.picked!==id)pick(id)}', quest)
-            loc_btn = page.locator(f'#popup [data-locate="{mark}"]')
-            if loc_btn.count():
-                loc_btn.click()
-                assert page.locator('#popup').is_visible()
-                assert page.evaluate('([q,id])=>model.pin===id && anchor(byId.get(q))[0]===id', [quest, mark])
-        page.locator('#clear').click()
+        coverage = page.evaluate('''() => {
+            const checked = {quests: 0, pins: 0};
+            for (const q of quests) {
+                document.querySelector(`.qnode[data-pick="${q.id}"]`).dispatchEvent(new MouseEvent('click', {bubbles:true}));
+                const panel = $('popup');
+                const steps = panel.querySelectorAll('.p-steps li');
+                if (panel.hidden || panel.querySelector('a') || !steps.length || $('poptitle').textContent !== q.name) break;
+                const buttons = [...panel.querySelectorAll('[data-locate]')];
+                if (buttons.length !== q.pins.length) break;
+                checked.quests++;
+                for (const [id] of q.pins) {
+                    panel.querySelector(`[data-locate="${id}"]`).click();
+                    if (!panel.hidden && model.pin === id && anchor(q)[0] === id && $('spot').querySelector('.spot-dot')) checked.pins++;
+                }
+                $('clear').click();
+            }
+            return checked;
+        }''')
+        assert coverage == {'quests': 62, 'pins': len(pins)}, coverage
         assert page.evaluate('Object.entries(SCENES).every(([k,id])=>byId.get(k.split(":")[1]).pins.some(p=>p[0]===id))')
+        page.locator('#home').click()
+        check_regions(page)
 
         # 4 种屏宽无横向溢出、全图层标签无碰撞
         for width in [1280, 728, 390, 320]:
@@ -123,8 +178,18 @@ def run(output: Path) -> None:
                 const style = getComputedStyle(x);
                 return {width, height, radius: style.borderRadius, fits: x.scrollWidth <= x.clientWidth};
             })''')
-            assert len(pills) == 9 and all(p['fits'] for p in pills), (width, pills)
+            assert len(pills) == 12 and all(p['fits'] for p in pills), (width, pills)
             assert len({(round(p['width']), p['height'], p['radius']) for p in pills}) == 1, (width, pills)
+            if width <= 650:
+                assert page.locator('.nameplate').count() == 0
+                check_regions(page)
+                page.screenshot(path=output / f'quest-overview-{width}.png')
+                page.locator('.area-count[data-r="253"] text').click()
+                page.screenshot(path=output / f'quest-region-{width}.png')
+            else:
+                assert page.locator('.nameplate').count() == 62
+                if width == 1280:
+                    page.screenshot(path=output / 'quest-overview-1280.png')
             rects = page.locator('.nameplate').evaluate_all('(rs)=>rs.map(r=>[r.x.baseVal.value,r.y.baseVal.value,r.width.baseVal.value,r.height.baseVal.value])')
             for i, (x, y, w, h) in enumerate(rects):
                 for a, b, c, d in rects[i + 1:]:
@@ -186,6 +251,9 @@ def run(output: Path) -> None:
         page.locator('#home').click()
         assert not page.locator('#plus').is_disabled() and not page.locator('#minus').is_disabled()
 
+        # 短屏跨区定位仍能看见标记，返回全图后只显示地区计数。
+        check_cross_region_spot(page)
+
         # 常驻图例卡片与键盘操作
         page.locator('#map').focus()
         page.keyboard.press('Home')
@@ -194,7 +262,7 @@ def run(output: Path) -> None:
         assert page.locator('#legend').is_visible()
         assert page.locator('#legend a').count() == 0
         legend_text = page.locator('#legend').inner_text()
-        for label in ('图例', '主线', '迷局', '异闻', '道具', '材料', '线索', '通路', '剧情关联', '结局'):
+        for label in ('图例', '主线', '迷局', '异闻', '收集', '定位', '已完成', '道具', '材料', '线索', '通路', '剧情关联', '结局'):
             assert label in legend_text, label
         assert not errors and not external, (errors, external)
         print(f'通过：玩家速查卡片（物品/材料/线索/人物位置直达/进度勾选/零外链），零偏移，三档响应式，{len(ids)} 个任务，{len(pins)} 处点位。外部请求 0，页面错误 0。')

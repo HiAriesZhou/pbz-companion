@@ -6,7 +6,7 @@ const sheet={251:[195,550],252:[490,480],253:[590,340],254:[305,340],255:[879,23
 const passages=[[251,252],[252,253],[253,254],[253,255],[254,256],[256,257],[254,258]];
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const counts={},quests=QUESTS.map(([id,name,kind,intro,tasks,cast,pins,refs,warning])=>({id,name,kind,intro,tasks,cast,pins,refs,warning,num:String(counts[kind]=(counts[kind]||0)+1).padStart(2,'0')}));
-const byId=new Map(quests.map(q=>[q.id,q])),colors={'主线':'#c94a35','迷局':'#9c7ad6','异闻':'#b89b66'},KIND_ICO={'主线':'main','迷局':'mystery','异闻':'tale'};
+const byId=new Map(quests.map(q=>[q.id,q])),colors={'主线':'#c94a35','迷局':'#9c7ad6','异闻':'#b89b66','收集':'#70b5a7'},KIND_ICO={'主线':'main','迷局':'mystery','异闻':'tale','收集':'collect'};
 const ico=(id,cls='')=>`<svg class="ico ${cls}" aria-hidden="true"><use href="#ico-${id}"/></svg>`;
 const pinNames=new Map();for(const q of quests)for(const [id,l] of q.pins)if(!pinNames.has(id))pinNames.set(id,l);
 const pinPlace=id=>`${regions[marks[id][0]]} · ${pinNames.get(id)||marks[id][3]}`;
@@ -24,12 +24,16 @@ const done=new Set((()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||
 function saveDone(){try{localStorage.setItem(STORE_KEY,JSON.stringify([...done]))}catch{}}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const textWidth=(s,fs)=>[...s].reduce((w,ch)=>w+(/[\x00-\x7f·]/.test(ch)?fs*.56:fs),0);
-const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,spot:null},cam={cx:500,cy:310,k:1},size={w:0,h:0};
+const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null},cam={cx:500,cy:310,k:1},size={w:0,h:0};
 const neighbors=id=>LINKS.flatMap(([a,b],i)=>a===id||b===id?[{id:a===id?b:a,i}]:[]);
-function baseVisible(){return quests.filter(q=>model.kind==='全部'||q.kind===model.kind)}
-function baseAnchor(q){return q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>marks[id][0]===model.region)||q.pins[0]}
-function guestAnchor(q){return q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>SCENES[model.picked+':'+q.id]===id)||q.pins.find(([id])=>marks[id][0]===model.region)||q.pins[0]}
-function anchor(q){const inBase=model.kind==='全部'||q.kind===model.kind;return inBase?baseAnchor(q):guestAnchor(q)}
+const hasRegion=(q,r)=>!r||q.pins.some(([id])=>marks[id][0]===r);
+const inLayer=q=>model.kind==='全部'||q.kind===model.kind;
+const inScope=q=>inLayer(q)&&hasRegion(q,model.scope);
+function baseVisible(){return quests.filter(inScope)}
+function baseAnchor(q){return q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>marks[id][0]===(model.scope||model.region))||q.pins[0]}
+function guestAnchor(q){return q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>SCENES[model.picked+':'+q.id]===id&&(!model.scope||marks[id][0]===model.scope))||q.pins.find(([id])=>marks[id][0]===(model.scope||model.region))||q.pins[0]}
+const regionalOverview=()=>small()&&!model.scope&&model.kind==='全部';
+function anchor(q){return !regionalOverview()&&inScope(q)?baseAnchor(q):guestAnchor(q)}
 function mapPoint(id){const [r,x,y]=marks[id],[cx,cy]=sheet[r];return [cx+(x-128)*.88,cy+(y-128)*.88]}
 const sx=x=>(x-cam.cx)*cam.k+size.w/2,sy=y=>(y-cam.cy)*cam.k+size.h/2;
 const small=()=>size.w<=650,isModal=()=>size.w>650&&size.w<1024;
@@ -37,14 +41,37 @@ const FULL_BOUNDS=[-8,-28,1008,668],REGION_BOX=[-132,-126,132,126];
 function safe(){return {l:small()?12:30,r:size.w-(small()?12:30),t:small()?114:82,b:size.h-(small()?62:56)}}
 function fitScale(bounds,box=safe()){const [l,t,r,d]=bounds;return Math.min((box.r-box.l)/Math.max(1,r-l),(box.b-box.t)/Math.max(1,d-t))}
 const minZoom=()=>fitScale(FULL_BOUNDS)/1.2,maxZoom=()=>Math.max(minZoom(),fitScale(REGION_BOX));
-function fit(bounds,limit=Infinity){const b=safe(),[l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.b+b.t-size.h)/2/cam.k;}
-function home(){model.region=0;model.pin=0;model.spot=null;fit(FULL_BOUNDS);renderPinbar();draw()}
-function seekRegion(r){model.region=r;const [x,y]=sheet[r];fit([x+REGION_BOX[0],y+REGION_BOX[1],x+REGION_BOX[2],y+REGION_BOX[3]]);draw()}
+function fit(bounds,limit=Infinity,b=safe()){const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;}
+function fitRegion(r){const [x,y]=sheet[r];fit([x+REGION_BOX[0],y+REGION_BOX[1],x+REGION_BOX[2],y+REGION_BOX[3]])}
+function home(){model.scope=0;model.region=0;fit(FULL_BOUNDS);clear()}
+function seekRegion(r){model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';fitRegion(r);clear()}
 function zoom(f,x=size.w/2,y=size.h/2){const old=cam.k;cam.k=clamp(old*f,minZoom(),maxZoom());cam.cx+=(x-size.w/2)*(1/old-1/cam.k);cam.cy+=(y-size.h/2)*(1/old-1/cam.k);draw()}
 function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
 const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
-function place(x,y,w,h,taken,center=false){const bounded=x>=0&&x<=size.w&&y>=0&&y<=size.h;let best,score=Infinity;
- for(let gap=0;gap<=360;gap+=10){for(const dy of gap?[0,-gap,gap]:[0])for(const side of [1,-1]){let left=center?x-w/2+(dy===0?gap*side:0):side===1?x+8+(dy===0?gap:0):x-8-w-(dy===0?gap:0);let top=y-h/2+dy;if(bounded){left=clamp(left,3,Math.max(3,size.w-w-3));top=clamp(top,2,size.h-h-2)}const box={x:left,y:top,w,h};const collisions=taken.reduce((n,b)=>n+Number(hit(box,b)),0);if(!collisions){taken.push(box);return box}if(collisions<score){best=box;score=collisions}}}taken.push(best);return best}
+function place(x,y,w,h,taken,center=false){ const bounded=x>=0&&x<=size.w&&y>=0&&y<=size.h;
+ let best,score=Infinity;
+ const evaluate=(left,top)=>{
+  const box={x:bounded?clamp(left,3,Math.max(3,size.w-w-3)):left,y:bounded?clamp(top,2,size.h-h-2):top,w,h};
+  const collisions=taken.reduce((n,b)=>n+Number(hit(box,b)),0);
+  if(collisions<score){best=box;score=collisions}
+  return collisions===0;
+ };
+ search: for(let gap=0;gap<=360;gap+=10){
+  for(const dy of gap?[0,-gap,gap]:[0])for(const side of [1,-1]){
+   const left=center?x-w/2+(dy===0?gap*side:0):side===1?x+8+(dy===0?gap:0):x-8-w-(dy===0?gap:0);
+   if(evaluate(left,y-h/2+dy))break search;
+  }
+ }
+ if(score&&bounded){
+  // 常用位置排满后再找其它空位，避免密集区域的任务签互相挡住。
+  let distance=Infinity;
+  for(let top=2;top+h<=size.h-2;top+=h+3)for(let left=3;left+w<=size.w-3;left+=8){
+   const d=(left+w/2-x)**2+(top+h/2-y)**2,box={x:left,y:top,w,h};
+   if(d<distance&&!taken.some(b=>hit(box,b))){distance=d;best=box}
+  }
+ }
+ taken.push(best);return best;
+}
 function obstacles(){const base=$('atlas').getBoundingClientRect();return ['filters','tools','legend'].filter(id=>!$(id).hidden).concat(['header']).map(id=>(id==='header'?document.querySelector('header'):$(id)).getBoundingClientRect()).map(b=>({x:b.x-base.x,y:b.y-base.y,w:b.width,h:b.height}))}
 function renderRelGroup(title,items){
  if(!items.length)return '';
@@ -94,31 +121,41 @@ function renderPopup(){
  const pins=q.pins.map(([id,l])=>`<button class="chip ${(model.spot?model.spot.id===id:id===activePin)?'active':''}" data-locate="${id}" data-slabel="${esc(l)}" data-owner="${q.id}">${ico('pin')}${esc(l)}</button>`).join('');
  pop.innerHTML=`<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(KIND_ICO[q.kind])}${q.kind}${q.kind==='主线'?' '+q.num:''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(anchor(q)[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone?'on':''}" data-done="${q.id}" aria-pressed="${isDone}">${isDone?ico('check')+' 已完成':'标为完成'}</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
  +`<div class="p-body">`
- +`<p class="p-intro">${q.intro}</p>`
- +(q.warning?`<p class="warning">注意：${q.warning}</p>`:'')
+ +`<p class="p-intro">${esc(q.intro)}</p>`
+ +(q.warning?`<p class="warning">注意：${esc(q.warning)}</p>`:'')
  +renderRelGroup('前置条件',prereqs)
  +renderLoot(q)
- +renderNpcs(q)
- +`<div class="p-sec"><h3>任务流程</h3><ol class="p-steps">${q.tasks.split('|').map(t=>`<li>${t}</li>`).join('')}</ol></div>`
- +(q.pins.length>1?`<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div></div>`:'')
+ +(renderNpcs(q)||`<div class="p-sec"><h3>相关线索</h3><p class="p-card-desc">${esc(q.cast.replaceAll('|',' '))}</p></div>`)
+ +`<div class="p-sec"><h3>任务流程</h3><ol class="p-steps">${q.tasks.split('|').map(t=>`<li>${esc(t)}</li>`).join('')}</ol></div>`
+ +`<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div></div>`
  +(q.id==='m9'?`<div class="p-sec"><h3>结局条件</h3><div class="p-cards"><div class="p-card"><span class="p-card-desc">结局分支在与冷荼开战前锁定：未完成《湖心秘密》→「湮灭」；完成《湖心秘密》但五龙柱不足五胜→「龙吟」；《湖心秘密》完成且龙柱五胜→「决战」（迎战左殇：真龙之躯）。六十六天模式耗尽天数为「饮恨」。</span></div></div></div>`:'')
  +renderRelGroup('后续影响',unlocks)
  +renderRelGroup('相关剧情（不影响推进）',stories)
  +`</div>`;
  if(model.edge>=0){const el=pop.querySelector(`[data-rel-idx="${model.edge}"]`);if(el)el.scrollIntoView({block:'nearest',behavior:'smooth'})}
 }
+function regionLabel(r,cx,cy,taken,overview){
+ const x=sx(cx),y=sy(cy-80);
+ if(x<-100||x>size.w+100||y<-30||y>size.h+20)return '';
+ const n=regions[r],active=model.scope===r,fs=small()?13:17;
+ const label=overview?`${n} · ${quests.filter(q=>hasRegion(q,r)).length}`:n;
+ const w=Math.ceil(textWidth(label,fs)+label.length*fs*.12)+8,h=overview?26:23;
+ const b=place(x,y,w,h,taken,true);
+ const skin=overview?' area-count':'';
+ return `<g class="area-label${skin}${active?' area-current':''}" role="button" tabindex="0" data-r="${r}" aria-label="放大${n}" aria-pressed="${active}"><title>查看${n}的任务</title><rect x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="${overview?5:0}"/><text x="${b.x+4}" y="${b.y+(overview?18:17)}" style="font-size:${fs}px">${label}</text></g>`;
+}
 function draw(){const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r'].includes(a.name));
  $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${cam.k})`);$('ink').removeAttribute('transform');
- const taken=obstacles(),regionsSvg=[];
- const baseQs=baseVisible(),baseSet=new Set(baseQs.map(q=>q.id));
+ const taken=obstacles(),overview=regionalOverview();
+ const baseQs=overview?[]:baseVisible(),baseSet=new Set(baseQs.map(q=>q.id));
  const selected=model.picked,near=neighbors(selected),nearIds=new Set(near.map(e=>e.id));
- const guestQs=selected?quests.filter(q=>!baseSet.has(q.id)&&(q.id===selected||nearIds.has(q.id))):[];
+ const guestQs=selected&&!overview?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(q.id===selected||nearIds.has(q.id))):[];
  const pts=new Map();
  for(const q of baseQs){const [x,y]=mapPoint(baseAnchor(q)[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
- for(const [r,[cx,cy]] of Object.entries(sheet)){let x=sx(cx),y=sy(cy-80);if(x<-100||x>size.w+100||y<-30||y>size.h+20)continue;const n=regions[r],fs=small()?13:17,w=Math.ceil(textWidth(n,fs))+8,b=place(x,y,w,23,taken,true);regionsSvg.push(`<g class="area-label" role="button" tabindex="0" data-r="${r}" aria-label="放大${n}"><title>放大${n}</title><rect x="${b.x}" y="${b.y}" width="${w}" height="23" fill="transparent"/><text x="${b.x+3}" y="${b.y+17}" style="font-size:${fs}px">${n}</text></g>`)}$('areas').innerHTML=regionsSvg.join('');
+ $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview)).join('');
  const ns=[],boxes=new Map();
  const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id);const name=(q.kind==='主线'?q.num+' ':'')+q.name,w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);boxes.set(q.id,b);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
-  const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
+  const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
   const halo=selected===q.id?`<circle class="halo" cx="${x}" cy="${y}" r="11"/>`:'';
   const plate=q.kind==='主线'
    ?`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="4"/><rect class="plate-accent" x="${b.x}" y="${b.y}" width="3" height="24" rx="1.5"/>`
@@ -165,21 +202,35 @@ function draw(){const active=document.activeElement,restore=active?.closest?.('#
   $('spot').innerHTML=`<circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text>`;
  }else{$('spot').innerHTML=''}
  $('plus').disabled=cam.k>=maxZoom()-1e-4;$('minus').disabled=cam.k<=minZoom()+1e-4;
- if(restoreAttr&&document.activeElement!==document.body){const next=$('map').querySelector(`[${restoreAttr.name}="${restoreAttr.value}"]`);if(next)next.focus({preventScroll:true})}
+ if(restoreAttr){const next=$('map').querySelector(`[${restoreAttr.name}="${restoreAttr.value}"]`);if(next)next.focus({preventScroll:true})}
 }
 function update(){document.querySelectorAll('#filters button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===model.kind)));renderPopup();draw()}
 function pick(id){
  if(model.picked===id&&model.open&&model.edge===-1){clear();return}
- const q=byId.get(id),here=anchor(q)[0];model.picked=id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;$('popup').classList.remove('expanded');update();
+ const q=byId.get(id);
+ if(model.scope&&!hasRegion(q,model.scope)){model.scope=marks[q.pins[0][0]][0];model.region=model.scope;fitRegion(model.scope)}
+ const here=anchor(q)[0];model.picked=id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;$('popup').classList.remove('expanded');update();
 }
 function clear(){model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;$('popup').classList.remove('expanded');update()}
+function visibleSpotBox(){
+ const box=safe();
+ if(small()&&model.open){
+  const atlas=$('atlas'),share=parseFloat(getComputedStyle(atlas).getPropertyValue('--drawer-share'))/100;
+  box.b=Math.min(box.b,size.h*(1-share)-8);
+  const belowLegend=$('legend').getBoundingClientRect().bottom-atlas.getBoundingClientRect().top+28;
+  box.t=Math.min(box.b-36,Math.max(box.t,belowLegend));
+ }
+ return box;
+}
 function focusSpot(pinId,label,ownerId,moveAnchor=false){
  model.picked=ownerId;model.edge=-1;model.region=marks[pinId][0];
- if(moveAnchor)model.pin=pinId;
+ if(model.scope)model.scope=model.region;
+ if(moveAnchor||byId.get(ownerId).pins.some(([p])=>p===pinId))model.pin=pinId;
+ else if(marks[model.pin]?.[0]!==model.region)model.pin=0;
  model.spot={id:pinId,label,quest:ownerId};
  if(isModal())model.open=false;
  if(small())$('popup').classList.remove('expanded');
- const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom());update();
+ const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom(),visibleSpotBox());update();
 }
 function toggleDone(id){if(done.has(id))done.delete(id);else done.add(id);saveDone();update()}
 function changeFilter(k){model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
@@ -206,5 +257,5 @@ map.onpointerdown=e=>{if(e.button!==0)return;if(fingers.size){cancelAnimationFra
 map.onpointermove=e=>{if(!fingers.has(e.pointerId))return;const r=map.getBoundingClientRect();fingers.set(e.pointerId,{x:e.clientX-r.left,y:e.clientY-r.top});const g=gesture();if(!skipClick&&fingers.size===1&&Math.hypot(g.x-baseline.x,g.y-baseline.y)<4)return;skipClick=true;map.setPointerCapture(e.pointerId);cam.k=clamp(baseline.k*(baseline.d>1&&g.d>1?g.d/baseline.d:1),minZoom(),maxZoom());cam.cx=baseline.cx+(baseline.x-size.w/2)/baseline.k-(g.x-size.w/2)/cam.k;cam.cy=baseline.cy+(baseline.y-size.h/2)/baseline.k-(g.y-size.h/2)/cam.k;cancelAnimationFrame(raf);raf=requestAnimationFrame(fastCamera)};
 function end(e){if(!fingers.delete(e.pointerId))return;cancelAnimationFrame(raf);if(skipClick)draw();if(fingers.size)start();else setTimeout(()=>skipClick=false,0)}
 window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);map.addEventListener('wheel',e=>{e.preventDefault();const r=map.getBoundingClientRect();zoom(Math.exp(-clamp(e.deltaY,-150,150)*.002),e.clientX-r.left,e.clientY-r.top)},{passive:false});
-function layout(){const h=window.self===window.top?innerHeight:(innerWidth<650?685:720);$('atlas').style.setProperty('--screen',h+'px');const r=$('atlas').getBoundingClientRect();size.w=r.width;size.h=r.height;fit(FULL_BOUNDS);update()}
+function layout(){const h=window.self===window.top?innerHeight:(innerWidth<650?685:720);$('atlas').style.setProperty('--screen',h+'px');const r=$('atlas').getBoundingClientRect();size.w=r.width;size.h=r.height;if(model.scope)fitRegion(model.scope);else fit(FULL_BOUNDS);update()}
 formTerrain();layout();window.addEventListener('resize',layout);

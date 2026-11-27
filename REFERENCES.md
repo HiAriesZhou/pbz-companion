@@ -1,6 +1,6 @@
 # 影之刃零 · 江湖任务图志 参考资料与地标索引
 
-本文件收录交互地图所依据的公开攻略资料、结局条件与地图地标编号，供核对与查证使用（不展示在交互界面中）。核对日期：2026-11-26。
+本文件收录交互地图所依据的公开攻略资料、结局条件与地图地标编号，供核对与查证使用（不展示在交互界面中）。核对日期：2026-11-27。
 
 ## 综合参考资料
 
@@ -10,6 +10,32 @@
 - [易错过支线与进度截断点（游民星空）](https://www.gamersky.com/handbook/202611/2240840.shtml)
 - [《逆流而上》日志目标（BWIKI）](https://wiki.biligame.com/yingzhiren/%E9%80%86%E6%B5%81%E8%80%8C%E4%B8%8A)
 - [《湖心秘密》日志目标（BWIKI）](https://wiki.biligame.com/yingzhiren/%E6%B9%96%E5%BF%83%E7%A7%98%E5%AF%86)
+
+## 任务收录口径
+
+- 以中文任务表的 9 项主线、11 项迷局、33 项异闻、9 项收集为基准。英语互动地图的数据目录有时把「龙柱」单列为第 10 项收集；本站在《血脉觉醒》下展示全部五根龙柱，不另算一个任务。[英文任务数据目录](https://phantombladezero.th.gl/db/quests)
+- 下表按接取或首次拾取地点编排，不按解锁章节。中文表把《拳心》和《以彼之道》列在戏梦山庄章节；实玩图文与地标都指向落雪后的血色森林杀气塔。庞镇与戏梦山庄在地标数据中同属地图 254。
+- 主线和迷局的路书索引见下文。异闻以中文任务表的名称为准；《白山秘闻》也见作《白山密闻》，《兰家大少》也见作《兰家公子》。「任务」后缀仅用于目录消歧，不是标题的一部分。
+- 触发和交付参照[游民星空原作者分任务攻略](https://www.gamersky.com/handbook/202610/2236093.shtml)，并用 [PowerPyx 实玩攻略](https://www.powerpyx.com/phantom-blade-zero-all-side-quests-guide/)和[武侠朋克任务对照](https://wuxiapunk.com/zh/story/phantom-blade-zero-side-quests/)核对。PowerPyx 正文收录 32 项异闻，但中文实玩攻略及该页评论都有《入梦祈子》，本站列为第 33 项。
+- 《白雪儿》的交战路线有实玩记录；宽恕路线能否继续，各攻略说法不一。本站推荐已核实可触发的交战路线。对于《再会兄长》《方块》《相煎何急》这类湖区后续，界面提示在入山庄前交付，不把通用建议写成每条任务已经证实的失败判定。
+- 《狡兔三窟》确认以找到五处藏身点为完成条件。中文路书记为获得「养护机油」，PowerPyx 记为无额外奖励，地图不据此保证奖励。
+- `quests.js` 保存逐步地标编号及路书引用。可以在 [原始区域地图](https://www.gamersky.com/tools/map/pb0/?mapId=251)用 `mapId` 和 `landmarkId` 核对。附近的铃铛只用作路标，不冒充人物或物品的精确位置。
+
+### 新补异闻的实玩攻略索引
+
+| 首次触发地区 | 图文攻略 |
+| --- | --- |
+| 悲泣溪谷 | [凶斧](https://www.gamersky.com/handbook/202610/2236093_4.shtml)、[清理门户](https://www.gamersky.com/handbook/202610/2236093_5.shtml)、[难言之隐](https://www.gamersky.com/handbook/202610/2236093_3.shtml)、[见习医师](https://www.gamersky.com/handbook/202610/2236093_6.shtml)、[隔绝楔子](https://www.gamersky.com/handbook/202610/2236093_7.shtml) |
+| 血色森林 | [盗亦有道](https://www.gamersky.com/handbook/202610/2236093_9.shtml)、[白山秘闻](https://www.gamersky.com/handbook/202610/2236093_10.shtml)、[救死扶伤](https://www.gamersky.com/handbook/202610/2236093_11.shtml)、[拳心](https://www.gamersky.com/handbook/202610/2236093_37.shtml)、[以彼之道](https://www.gamersky.com/handbook/202610/2236093_38.shtml) |
+| 陆家村 | [归途](https://www.gamersky.com/handbook/202610/2236093_13.shtml)、[一个不留](https://www.gamersky.com/handbook/202610/2236093_12.shtml)、[兰家大少](https://www.gamersky.com/handbook/202610/2236093_14.shtml)、[入梦祈子](https://www.gamersky.com/handbook/202610/2236093_16.shtml)、[人偶木心](https://www.gamersky.com/handbook/202610/2236093_15.shtml)、[大黄](https://www.gamersky.com/handbook/202610/2236093_17.shtml) |
+| 庞镇 | [再会兄长](https://www.gamersky.com/handbook/202610/2236093_21.shtml)、[道剑佛心](https://www.gamersky.com/handbook/202610/2236093_19.shtml)、[头牌花旦](https://www.gamersky.com/handbook/202610/2236093_22.shtml)、[方块](https://www.gamersky.com/handbook/202610/2236093_23.shtml)、[不灭侠胆](https://www.gamersky.com/handbook/202610/2236093_20.shtml)、[相煎何急](https://www.gamersky.com/handbook/202610/2236093_32.shtml)、[慈母心](https://www.gamersky.com/handbook/202610/2236093_24.shtml)、[勿相忘](https://www.gamersky.com/handbook/202610/2236093_31.shtml) |
+| 正道大营 | [崇拜大侠的小雪](https://www.gamersky.com/handbook/202610/2236093_25.shtml)、[魔教之女](https://www.gamersky.com/handbook/202610/2236093_26.shtml) |
+| 枷笼山 | [横刀](https://www.gamersky.com/handbook/202610/2236093_33.shtml)、[英雄悲歌](https://www.gamersky.com/handbook/202610/2236093_34.shtml)、[赎罪名单](https://www.gamersky.com/handbook/202610/2236093_35.shtml)、[白雪儿](https://www.gamersky.com/handbook/202610/2236093_36.shtml) |
+
+### 收集任务的对照出处
+
+- [狡兔三窟](https://www.gamersky.com/handbook/202610/2236093_8.shtml)、[妙手空空](https://www.gamersky.com/handbook/202610/2236093_27.shtml)、[弦音](https://www.gamersky.com/handbook/202610/2236093_28.shtml)、[少主](https://www.gamersky.com/handbook/202610/2236093_29.shtml)、[舞狮尊主](https://www.gamersky.com/handbook/202610/2236093_30.shtml)。五区的 16 件珍宝与月雷华灯另核对[珍宝清单](https://wuxiapunk.com/zh/library/quick-hand-zhangs-relic-list/)和[物品条目](https://wiki.biligame.com/yingzhiren/%E6%9C%88%E9%9B%B7%E5%8D%8E%E7%81%AF)。
+- 榕树之心：采用 PowerPyx 的五地试炼清单，与路书的大榕树地点核对。七星剑阵、白影、正义蒙尘：采用[任务与收集目录](https://thephantombladezero.wiki/quests/)区分花组，并按原始互动地图的「七星弟子」「风雪刀客」「荒行子」记忆之花编号定位。没有把同区域的其他人物记忆之花算入。
 
 ## 各任务地标编号与路书索引
 
