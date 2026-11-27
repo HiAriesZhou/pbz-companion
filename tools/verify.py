@@ -1,4 +1,5 @@
 """用 Chrome 验证单击即出非模态 Popup、前置关联、分层交互、缩放约束与响应式布局。"""
+from base64 import b64encode
 from pathlib import Path
 import sys
 from playwright.sync_api import sync_playwright
@@ -121,6 +122,48 @@ def check_zoom_motion(page):
     page.locator('[data-k="主线"]').click()
 
 
+def check_drag_pixels(page):
+    # 几何坐标不能反映文字切换绘制图层时的模糊。比较同一任务签在整数位移前后的截图。
+    page.locator('[data-k="全部"]').click()
+    label = page.locator('.qnode[data-pick="m5"] .nameplate')
+    compare = '''async ({images,x,y,w,h}) => {
+        const pixels=await Promise.all(images.map(async (src,i)=>{
+            const img=new Image(); img.src='data:image/png;base64,'+src; await img.decode();
+            const ctx=new OffscreenCanvas(img.width,img.height).getContext('2d');ctx.drawImage(img,0,0);
+            return ctx.getImageData(x+40*i,y+20*i,w,h).data;
+        }));
+        const [a,b]=pixels;let count=0,changed=0;
+        for(let i=0;i<a.length;i+=4){
+            if(Math.max(a[i],a[i+1],a[i+2])<=100)continue;
+            count++;if([0,1,2].some(c=>Math.abs(a[i+c]-b[i+c])>24))changed++;
+        }
+        return {count,changed};
+    }'''
+    def sample():
+        return b64encode(page.screenshot(scale='css')).decode('ascii')
+    for zoomed in (False, True):
+        if zoomed:
+            page.locator('#plus').click()
+            page.wait_for_function('!target && !frame && inputQuiet')
+        page.mouse.move(230, 300)
+        box = label.bounding_box()
+        before = sample()
+        page.mouse.down()
+        try:
+            page.mouse.move(270, 320, steps=5)
+            page.wait_for_function('!frame')
+            assert page.locator('#scene').evaluate("el=>getComputedStyle(el).willChange") == 'auto', '纯平移不应切换到缩放缓存层'
+            after = label.bounding_box()
+            assert abs(after['x']-box['x']-40)<.01 and abs(after['y']-box['y']-20)<.01
+            result = page.evaluate(compare, dict(images=[before, sample()], x=int(box['x'])+2,
+                                                 y=int(box['y'])+2, w=int(box['width'])-4, h=int(box['height'])-4))
+            assert result['count']>100 and result['changed']<result['count']*.05, (zoomed,result)
+        finally:
+            page.mouse.up()
+        page.locator('#home').click()
+    page.locator('[data-k="主线"]').click()
+
+
 def check_pan_and_pinch(page):
     page.locator('#map').focus()
     start_x = page.evaluate('cam.cx')
@@ -181,6 +224,7 @@ def run(output: Path) -> None:
 
         check_label_anchors(page)
         check_zoom_motion(page)
+        check_drag_pixels(page)
         check_pan_and_pinch(page)
         # 主线视图单击《05 死镇》：验证所有已有主线节点与区域名坐标零偏移（即使出现跨类关联节点《机关船》）
         snap_fn = '()=>Object.fromEntries([...document.querySelectorAll(".qnode:not(.guest) .nameplate")].map(r=>[r.closest(".qnode").dataset.pick,[r.x.baseVal.value,r.y.baseVal.value]]))'

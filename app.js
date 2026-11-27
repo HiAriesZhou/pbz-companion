@@ -70,13 +70,13 @@ function cancelMotion(){
  cancelAnimationFrame(frame);clearTimeout(idle);frame=idle=lastFrame=0;target=null;inputQuiet=true;
 }
 function requestPaint(){
- if(frame)return;
- // 只在移动期间缓存这一整层，静止时释放，不给 62 枚标牌分别建层。
- scene.style.willChange='transform';frame=requestAnimationFrame(paintCamera);
+ if(!frame)frame=requestAnimationFrame(paintCamera);
 }
 function zoomButtons(k){$('plus').disabled=k>=maxZoom()-1e-4;$('minus').disabled=k<=minZoom()+1e-4}
 function setTarget(next){
  if(fingers.size)return;
+ // 只有倍率变化才使用临时位图；纯平移保持文字与静止时相同的绘制方式。
+ if(next.k!==cam.k)scene.style.willChange='transform';
  target=next;inputQuiet=false;zoomButtons(next.k);
  clearTimeout(idle);idle=setTimeout(()=>{inputQuiet=true;requestPaint()},INPUT_IDLE_MS);
  requestPaint();
@@ -311,21 +311,30 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&model.open){e.prevent
 $('map').addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('[role="button"]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}if(!['+','=','-','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','Escape'].includes(e.key))return;e.preventDefault();if(e.key==='Escape')clear();else if(e.key==='Home')home();else if('+=-'.includes(e.key))zoom(e.key==='-'?.8:1.25);else{const from=target||cam;setTarget({...from,cx:from.cx+({ArrowLeft:-55,ArrowRight:55}[e.key]||0)/from.k,cy:from.cy+({ArrowUp:-55,ArrowDown:55}[e.key]||0)/from.k})}});
 const map=$('map'),fingers=new Map();let baseline,mapOrigin;
 function gesture(){const a=[...fingers.values()],b=a[1]||a[0];return {x:(a[0].x+b.x)/2,y:(a[0].y+b.y)/2,d:Math.hypot(a[0].x-b.x,a[0].y-b.y)}}
-function start(){baseline={...gesture(),...cam};}
+function start(){baseline={...gesture(),...cam};if(fingers.size===1)scene.style.removeProperty('will-change')}
 function localPoint(e){return {x:e.clientX-mapOrigin.x,y:e.clientY-mapOrigin.y}}
 window.addEventListener('scroll',()=>{mapOrigin=map.getBoundingClientRect()},{passive:true});
 map.onpointerdown=e=>{
  if(e.button!==0)return;
- cancelMotion();zoomButtons(cam.k);if(!scene.style.transform)scene.style.removeProperty('will-change');fingers.set(e.pointerId,localPoint(e));start();if(fingers.size>=2)skipClick=true;
+ cancelMotion();zoomButtons(cam.k);fingers.set(e.pointerId,localPoint(e));start();if(fingers.size>=2)skipClick=true;
 };
 map.onpointermove=e=>{
  if(!fingers.has(e.pointerId))return;
  fingers.set(e.pointerId,localPoint(e));const g=gesture();
  if(!skipClick&&fingers.size===1&&Math.hypot(g.x-baseline.x,g.y-baseline.y)<4)return;
  skipClick=true;if(!map.hasPointerCapture(e.pointerId))map.setPointerCapture(e.pointerId);
- cam.k=clamp(baseline.k*(baseline.d>1&&g.d>1?g.d/baseline.d:1),minZoom(),maxZoom());
- cam.cx=baseline.cx+(baseline.x-size.w/2)/baseline.k-(g.x-size.w/2)/cam.k;
- cam.cy=baseline.cy+(baseline.y-size.h/2)/baseline.k-(g.y-size.h/2)/cam.k;
+ if(fingers.size===1){
+  // 从按下位置计算总位移，整层共用一个物理像素步长，不逐个让文字取整。
+  const dpr=window.devicePixelRatio||1;
+  cam.cx=baseline.cx-Math.round((g.x-baseline.x)*dpr)/(dpr*baseline.k);
+  cam.cy=baseline.cy-Math.round((g.y-baseline.y)*dpr)/(dpr*baseline.k);
+ }else{
+  const k=clamp(baseline.k*(baseline.d>1&&g.d>1?g.d/baseline.d:1),minZoom(),maxZoom());
+  if(k!==cam.k)scene.style.willChange='transform';
+  cam.k=k;
+  cam.cx=baseline.cx+(baseline.x-size.w/2)/baseline.k-(g.x-size.w/2)/k;
+  cam.cy=baseline.cy+(baseline.y-size.h/2)/baseline.k-(g.y-size.h/2)/k;
+ }
  requestPaint();
 };
 function end(e){
