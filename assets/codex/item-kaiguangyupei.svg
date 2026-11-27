@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" fill="none">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="48%" r="58%">
+      <stop offset="0%" stop-color="#222d26"/><stop offset="65%" stop-color="#121617"/><stop offset="100%" stop-color="#0a0c0d"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="240" fill="url(#g)"/>
+  <!-- 开光玉佩：双环古玉与朱砂穗 -->
+  <path d="M180 28v26" stroke="#d94b38" stroke-width="2.2"/>
+  <circle cx="180" cy="116" r="56" fill="rgba(128,188,166,.14)" stroke="#92d4be" stroke-width="2.2"/>
+  <circle cx="180" cy="116" r="22" fill="#101516" stroke="#cfa968" stroke-width="1.8"/>
+  <path d="M180 68v22M180 142v22M132 116h22M206 116h22" stroke="rgba(232,203,146,.55)" stroke-width="1.4"/>
+  <path d="M180 172v14m-10 22 10-22 10 22M180 186v24" stroke="#e05c45" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

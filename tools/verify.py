@@ -2,6 +2,7 @@
 from base64 import b64encode
 from pathlib import Path
 import sys
+from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -197,15 +198,96 @@ def check_pan_and_pinch(page):
     page.locator('#home').click()
 
 
+def check_modes_and_codex(page, output: Path, codex_requests: list):
+    page.set_viewport_size({'width': 1280, 'height': 860})
+    page.reload()
+    page.wait_for_timeout(100)
+    # 地图首屏不请求任何图鉴立绘资源
+    assert len(codex_requests) == 0, ('地图首屏不应加载图鉴大图', codex_requests)
+
+    # 1. 速通视图：进入庞镇·戏梦山庄切片，默认收起可选分支（5 步）
+    page.locator('#modes [data-mode="speedrun"]').click()
+    assert page.evaluate('PBZModes.state.mode === "speedrun" && model.scope === 254')
+    assert page.locator('.sr-step').count() == 5
+    assert page.locator('.sr-node').count() == 5
+    page.locator('[data-sr-nav="1"]').click()
+    page.wait_for_function('!target && !frame')
+    assert page.evaluate('PBZModes.state.stepIndex === 1')
+    page.locator('[data-sr-opt]').click()
+    assert page.locator('.sr-step').count() == 6
+    page.screenshot(path=output / 'slice-speedrun-1280.png')
+
+    # 从速通步骤进入图鉴，按需加载立绘，关闭后原位返回（相机、模式、步骤完全不变）
+    before_codex = page.evaluate('[cam.cx, cam.cy, cam.k, PBZModes.state.mode, PBZModes.state.stepIndex]')
+    page.locator('#mode-panel [data-open-codex="npc-huangui"]').first.click()
+    assert page.locator('#codex').is_visible()
+    page.wait_for_function("() => { const img = document.querySelector('.cx-art-img'); return img && img.complete && img.naturalWidth > 0; }")
+    assert any('assets/codex/npc-huangui.svg' in u for u in codex_requests), codex_requests
+    page.screenshot(path=output / 'slice-codex-1280.png')
+    page.locator('#cx-close').click()
+    assert not page.locator('#codex').is_visible()
+    after_codex = page.evaluate('[cam.cx, cam.cy, cam.k, PBZModes.state.mode, PBZModes.state.stepIndex]')
+    assert after_codex == before_codex, (before_codex, after_codex)
+
+    # 2. 同一区域内切换模式不复位相机
+    page.locator('#minus').click()
+    page.wait_for_function('!target && !frame && inputQuiet')
+    cam_before_switch = page.evaluate('[cam.cx, cam.cy, cam.k]')
+    page.locator('#modes [data-mode="collect"]').click()
+    assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_before_switch
+    assert page.locator('.cl-item').count() == 17
+
+    # 逐件勾选收集品（《妙手空空》虎型镇纸），跨区不重复计数
+    page.locator('[data-cl-toggle="c-pz-paperweight"]').click()
+    assert '1 / 17' in page.locator('#modebar').inner_text()
+    assert '本区已勾 1/7' in page.locator('#mode-panel').inner_text()
+    page.locator('[data-cl-cat="珍宝"]').click()
+    assert page.locator('.cl-item').count() == 7
+    page.locator('[data-cl-missing]').click()
+    assert page.locator('.cl-item').count() == 6
+    page.locator('[data-cl-missing]').click()
+    page.screenshot(path=output / 'slice-collect-1280.png')
+
+    # 从收集条目跳转图鉴并原位返回
+    cam_cl = page.evaluate('[cam.cx, cam.cy, cam.k]')
+    page.locator('#mode-panel [data-open-codex="item-huxingzhenzhi"]').click()
+    page.wait_for_function("() => { const img = document.querySelector('.cx-art-img'); return img && img.complete && img.naturalWidth > 0; }")
+    page.locator('#cx-close').click()
+    assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_cl
+
+    # 切回任务模式同样保持当前区域与相机
+    page.locator('#modes [data-mode="quest"]').click()
+    assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_cl
+
+    # 3. 手机端（390px）速通 / 图鉴无横向溢出
+    page.set_viewport_size({'width': 390, 'height': 800})
+    page.reload()
+    page.locator('#modes [data-mode="speedrun"]').click()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.screenshot(path=output / 'slice-speedrun-390.png')
+    page.locator('#modes [data-open-codex]').click()
+    assert page.locator('#codex').is_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.screenshot(path=output / 'slice-codex-390.png')
+    page.locator('#cx-close').click()
+    page.locator('#modes [data-mode="quest"]').click()
+
+
 def run(output: Path) -> None:
     with sync_playwright() as engine:
         browser = engine.chromium.launch(channel='chrome', headless=True)
         page = browser.new_page(viewport={'width': 1280, 'height': 860})
         page.set_default_timeout(4000)
-        errors, external = [], []
-        page.on('pageerror', lambda e: errors.append(str(e)))
-        page.on('request', lambda r: external.append(r.url) if r.url.startswith(('https:', 'http:')) and r.url != url else None)
+        errors, external, codex_requests = [], [], []
         url = sys.argv[2] if len(sys.argv) > 2 else (ROOT / 'dist' / 'index.html').as_uri()
+        origin = f"{urlparse(url).scheme}://{urlparse(url).netloc}" if url.startswith(('http:', 'https:')) else 'file://'
+        def on_req(r):
+            if '/assets/codex/' in r.url:
+                codex_requests.append(r.url)
+            if r.url.startswith(('https:', 'http:')) and not r.url.startswith(origin):
+                external.append(r.url)
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.on('request', on_req)
         page.goto(url)
         assert page.locator('nav,aside,select,#list,#relations,#hint').count() == 0
         for kind, count in LAYER_TOTALS:
@@ -407,6 +489,9 @@ def run(output: Path) -> None:
 
         # 短屏跨区定位仍能看见标记，返回全图后只显示地区计数。
         check_cross_region_spot(page)
+
+        # 玩法视图切片（速通 / 全收集）与图鉴按需加载、原位返回验证
+        check_modes_and_codex(page, output, codex_requests)
 
         # 常驻图例卡片与键盘操作
         page.locator('#map').focus()

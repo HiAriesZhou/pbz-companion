@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" fill="none">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="48%" r="58%">
+      <stop offset="0%" stop-color="#1a2c3a"/><stop offset="65%" stop-color="#11161c"/><stop offset="100%" stop-color="#090c10"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="240" fill="url(#g)"/>
+  <circle cx="180" cy="122" r="76" stroke="rgba(116,184,230,.24)" stroke-width="1"/>
+  <!-- 月雷华灯：八角宫灯 + 雷电冷蓝弧光 -->
+  <path d="M180 28v24" stroke="#cfa968" stroke-width="2"/>
+  <path d="M150 52h60l-10 14h-40l-10-14Z" fill="#202830" stroke="#cfa968" stroke-width="1.6"/>
+  <path d="M142 66h76l12 52-12 52h-76l-12-52 12-52Z" fill="rgba(108,170,214,.14)" stroke="#7cc2eb" stroke-width="1.8"/>
+  <path d="M162 66v104M198 66v104" stroke="rgba(207,169,104,.55)" stroke-width="1.2"/>
+  <path d="M184 84l-16 32h14l-10 34 26-40h-14l10-26Z" fill="#a8dcff" opacity=".88"/>
+  <path d="M158 170h44l-8 14h-28l-8-14ZM180 184v24" stroke="#cfa968" stroke-width="1.6"/>
+</svg>

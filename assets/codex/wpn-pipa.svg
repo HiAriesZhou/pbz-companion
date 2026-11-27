@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" fill="none">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#261c36"/><stop offset="65%" stop-color="#13151b"/><stop offset="100%" stop-color="#0a0c10"/>
+    </radialGradient>
+  </defs>
+  <rect width="360" height="240" fill="url(#g)"/>
+  <circle cx="180" cy="120" r="82" stroke="rgba(176,139,230,.24)" stroke-width="1" stroke-dasharray="5 5"/>
+  <!-- 修复的幻术琵琶 -->
+  <g transform="rotate(-24 180 120)">
+    <path d="M174 34h12l-3 54h-6l-3-54Z" fill="#231c2e" stroke="#cfa968" stroke-width="1.6"/>
+    <path d="M172 88c-28 20-38 56-28 84 8 22 22 32 36 32s28-10 36-32c10-28 0-64-28-84h-16Z" fill="#1a1524" stroke="#b08be6" stroke-width="2"/>
+    <ellipse cx="180" cy="148" rx="18" ry="26" stroke="#cfa968" stroke-width="1.3" fill="rgba(176,139,230,.12)"/>
+    <path d="M175 44v144M178.5 44v144M181.5 44v144M185 44v144" stroke="#e8cb92" stroke-width=".9" opacity=".85"/>
+    <rect x="166" y="178" width="28" height="6" rx="2" fill="#cfa968"/>
+  </g>
+</svg>
