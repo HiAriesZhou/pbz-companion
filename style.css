@@ -29,11 +29,13 @@ button:focus-visible,a:focus-visible{box-shadow:0 0 0 2px rgba(214,186,130,.45)}
 
 header,.north,#filters,#tools,#popup,#notes{position:absolute}
 header,.north,#filters,#tools,#notes{z-index:10}
-header{pointer-events:none;top:18px;left:22px;display:flex;gap:11px;align-items:center}
-header small{display:block;font-size:10.5px;letter-spacing:.14em;color:var(--gold);opacity:.85;margin-bottom:1px}
 h1,h2,h3,p{margin:0}
-h1{font:700 22px/1.2 var(--serif);letter-spacing:.08em;color:#f4ede0;text-shadow:0 2px 10px rgba(0,0,0,.6)}
-.seal{width:34px;height:34px;display:grid;place-items:center;font:700 18px var(--serif);background:linear-gradient(150deg,#9c3121,#6e1f14);color:#f7ead3;border:1px solid rgba(232,203,146,.42);border-radius:3px;box-shadow:0 4px 14px rgba(0,0,0,.55),inset 0 0 0 2px rgba(232,203,146,.14)}
+.site-brand{pointer-events:none;top:18px;left:22px;display:flex;gap:10px;align-items:center}
+.brand-mark{display:block;width:43px;height:43px;flex:none}
+.brand-copy{display:grid;gap:4px}
+.brand-title{color:#efe3cc;line-height:0}
+.brand-wordmark{display:block;width:116px;height:auto;overflow:visible}
+.brand-copy small{display:block;font-size:10.5px;line-height:1.25;color:var(--gold);white-space:nowrap}
 .north{right:28px;top:74px;font:11.5px/1.15 var(--serif);letter-spacing:.08em;text-align:center;pointer-events:none;color:rgba(207,169,104,.65)}
 
 #filters,#tools,#notes{background:rgba(16,20,23,.84);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,225,.05)}
@@ -151,7 +153,11 @@ h1{font:700 22px/1.2 var(--serif);letter-spacing:.08em;color:#f4ede0;text-shadow
 /* 手机响应式（<=650px）：暗漆底部抽屉（Bottom Sheet），支持半屏/展开切换 */
 @media(max-width:650px){
   #scrim{display:none!important}
-  header{left:12px;top:10px}header small{font-size:10px}h1{font-size:18px}.seal{width:28px;height:28px;font-size:15px}
+  .site-brand{left:12px;top:9px;gap:8px}
+  .brand-mark{width:36px;height:36px}
+  .brand-wordmark{width:101px}
+  .brand-copy{gap:3px}
+  .brand-copy small{font-size:10px}
   #filters{top:60px}#notes{top:10px;right:12px}.north{top:112px;right:12px}
   #tools{right:10px;bottom:max(10px,env(safe-area-inset-bottom))}
   #popup{top:auto;bottom:0;left:0;right:0;width:100%;max-width:none;max-height:46%;border-radius:14px 14px 0 0;border-bottom:0;border-left:0;border-right:0;box-shadow:0 -12px 36px rgba(0,0,0,.72);padding-bottom:env(safe-area-inset-bottom);transition:max-height .2s ease}
