@@ -250,9 +250,8 @@ window.PBZModes = (() => {
         const active = idx === index, isDone = srDone.has(s.id);
         return `<g tabindex="0" role="button" data-sr-step="${idx}" class="sr-node ${active ? 'active' : ''} ${isDone ? 'done' : ''} ${!s.required ? 'opt' : ''}" aria-label="速通第${idx + 1}步：${esc(s.title)}">
           <path class="lead" d="M${x} ${y}L${tx} ${ty}"/>
-          <circle cx="${x}" cy="${y}" r="${active ? 6 : 4.5}" fill="${active ? '#e05c45' : isDone ? '#52b88d' : '#cfa968'}" stroke="#121619" stroke-width="1.6"/>
-          <rect class="sr-badge-bg" x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="5"/>
-          <text x="${b.x + 10}" y="${b.y + 16}">${esc(label)}</text>
+          <g class="node-mark inv-s" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y}" r="${active ? 6 : 4.5}" fill="${active ? '#e05c45' : isDone ? '#52b88d' : '#cfa968'}" stroke="#121619" stroke-width="1.6"/></g>
+          <g class="plate inv-s" style="transform-origin:${tx}px ${ty}px"><rect class="sr-badge-bg" x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="5"/><text x="${b.x + 10}" y="${b.y + 16}">${esc(label)}</text></g>
         </g>`;
       });
       renderNodes(nodes);
@@ -275,9 +274,8 @@ window.PBZModes = (() => {
         if (!visible.has(c.id)) return '';
         return `<g tabindex="0" role="button" data-cl-focus="${c.id}" class="cl-node ${active ? 'active' : ''} ${isDone ? 'done' : ''}" aria-label="${esc(c.name)}${isDone ? '（已收集）' : '（未收集）'}">
           <path class="lead" d="M${x} ${y}L${tx} ${ty}"/>
-          <circle cx="${x}" cy="${y}" r="${active ? 5.5 : 4}" fill="${isDone ? '#52b88d' : '#62ccb7'}" stroke="#121619" stroke-width="1.5"/>
-          <rect class="cl-pill" x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="11"/>
-          <text x="${b.x + 8}" y="${b.y + 15}">${esc(label)}</text>
+          <g class="node-mark inv-s" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y}" r="${active ? 5.5 : 4}" fill="${isDone ? '#52b88d' : '#62ccb7'}" stroke="#121619" stroke-width="1.5"/></g>
+          <g class="plate inv-s" style="transform-origin:${tx}px ${ty}px"><rect class="cl-pill" x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="11"/><text x="${b.x + 8}" y="${b.y + 15}">${esc(label)}</text></g>
         </g>`;
       });
       renderNodes(nodes);

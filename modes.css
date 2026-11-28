@@ -169,8 +169,8 @@
 .cl-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
 
 /* 地图上的速通与收集覆盖物 */
-.sr-route-line{fill:none;stroke:rgba(207,169,104,.46);stroke-width:2.2;stroke-dasharray:6 5}
-.sr-route-active{fill:none;stroke:#e05c45;stroke-width:3;filter:drop-shadow(0 0 6px rgba(224,92,69,.55))}
+.sr-route-line{fill:none;stroke:rgba(207,169,104,.46);stroke-width:2.2;stroke-dasharray:6 5;vector-effect:non-scaling-stroke}
+.sr-route-active{fill:none;stroke:#e05c45;stroke-width:3;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 6px rgba(224,92,69,.55))}
 .sr-node{cursor:pointer;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
 .sr-node .sr-badge-bg{fill:#1a1514;stroke:#c94a35;stroke-width:1.4}
 .sr-node.active .sr-badge-bg{fill:#2c1714;stroke:#f0745d;stroke-width:2}

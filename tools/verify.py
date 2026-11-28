@@ -49,18 +49,20 @@ def check_cross_region_spot(page):
     assert not page.locator('#popup').is_visible()
 
 
-def check_label_anchors(page):
+def check_label_anchors(page, output=None):
     page.locator('[data-k="全部"]').click()
-    # 用实际绘制矩阵把每枚标牌左上角换回地图坐标，而不是检查排版函数的内部变量。
-    sample = '''() => Object.fromEntries([...document.querySelectorAll('.qnode .nameplate,.area-label rect')].map(el=>{
+    # 用实际绘制矩阵把每枚标牌的挂载点（任务标牌为引线端点，地名为中心）换回地图坐标，
+    # 同时记录屏幕视觉高度，确保放大时标牌锚定不动且视觉尺寸保持稳定。
+    sample = '''() => Object.fromEntries([...document.querySelectorAll('.qnode .plate,.area-label > .inv-s')].map(el=>{
         const node=el.closest('[data-pick],[data-r]'), key=node.dataset.pick||node.dataset.r;
-        const p=new DOMPoint(el.x.baseVal.value,el.y.baseVal.value).matrixTransform(el.getScreenCTM())
+        const p=new DOMPoint(+el.dataset.ax,+el.dataset.ay).matrixTransform(el.getScreenCTM())
             .matrixTransform($('terrain').getScreenCTM().inverse());
-        return [key,[p.x,p.y]];
+        const rect=(el.querySelector('.nameplate')||el.querySelector('rect')).getBoundingClientRect();
+        return [key,[p.x,p.y,rect.height]];
     }))'''
     before = page.evaluate(sample)
     assert len(before) == 70
-    for delta in [-140, -140, 140, 140]:
+    for idx, delta in enumerate([-140, -140, 140, 140]):
         page.mouse.move(520, 435)
         scale = page.evaluate('cam.k')
         page.mouse.wheel(0, delta)
@@ -70,10 +72,15 @@ def check_label_anchors(page):
         page.evaluate('() => Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished))')
         after = page.evaluate(sample)
         drift = {key: round(((x-before[key][0])**2+(y-before[key][1])**2)**.5, 3)
-                 for key, (x, y) in after.items() if key in before}
+                 for key, (x, y, _) in after.items() if key in before}
         assert max(drift.values()) < .01, sorted(drift.items(), key=lambda p:-p[1])[:3]
         assert after.keys() == before.keys()
         if delta < 0:
+            height_drift = {key: round(abs(h - before[key][2]), 2)
+                            for key, (_, _, h) in after.items() if key in before}
+            assert max(height_drift.values()) < .6, sorted(height_drift.items(), key=lambda p:-p[1])[:3]
+            if idx == 1 and output is not None:
+                page.screenshot(path=output / 'zoomed-stable-1280.png')
             page.locator('#map').evaluate("map => map.querySelector('[data-pick=\"m5\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))")
             assert page.evaluate(sample) == after  # 打开详情不能触发第二次让位。
             page.locator('#clear').click()
@@ -255,9 +262,11 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     page.locator('#cx-close').click()
     assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_cl
 
-    # 切回任务模式同样保持当前区域与相机
+    # 切回任务模式保持当前相机，且自动恢复全图任务覆盖（不把其他地区藏掉）
     page.locator('#modes [data-mode="quest"]').click()
     assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_cl
+    assert page.evaluate('model.scope === 0')
+    assert page.locator('.qnode[data-pick="m3"]').count() == 1  # 血色森林任务正常显示
 
     # 跨区路线、分区收集和全图统计使用同一选区；未覆盖地区不冒用庞镇数据。
     page.locator('[data-mode="speedrun"]').click()
@@ -390,7 +399,7 @@ def run(output: Path) -> None:
                 ['fist-heart','use-against-them'].every(id=>marks[byId.get(id).pins[0][0]][0]===252);
         }''')
 
-        check_label_anchors(page)
+        check_label_anchors(page, output)
         check_zoom_motion(page)
         check_drag_pixels(page)
         check_pan_and_pinch(page)

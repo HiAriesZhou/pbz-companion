@@ -1,6 +1,7 @@
 /* 玄墨石雕地形与等高线 */
-.contour-0{fill:#141b1a;stroke:#293734}.contour-1{fill:#192321;stroke:#31423e}.contour-2{fill:#202d2a;stroke:#3b4f4a}.contour-3{fill:#283834;stroke:#475f59}#terrain path{stroke-width:.75}
-.passage{stroke:rgba(202,175,122,.24);stroke-width:1.05;stroke-dasharray:4 6;fill:none}
+.contour-0{fill:#141b1a;stroke:#293734}.contour-1{fill:#192321;stroke:#31423e}.contour-2{fill:#202d2a;stroke:#3b4f4a}.contour-3{fill:#283834;stroke:#475f59}#terrain path{stroke-width:.75;vector-effect:non-scaling-stroke}
+.passage{stroke:rgba(202,175,122,.24);stroke-width:1.05;stroke-dasharray:4 6;fill:none;vector-effect:non-scaling-stroke}
+.inv-s{transform-box:view-box;transform:scale(var(--inv-s,1))}
 .area-label,.qnode,.wire{cursor:pointer}
 .area-label rect{fill:transparent}
 .area-label text{font:700 17px var(--serif);letter-spacing:.12em;fill:#c9b489;paint-order:stroke;stroke:#0b0e10;stroke-width:4.5px;stroke-linejoin:round;opacity:.88;transition:opacity .15s,fill .15s}
@@ -48,7 +49,7 @@
 .qnode.picked .node-ico{color:#eccd8d}
 .qnode.picked text{fill:#fffaf0;font-weight:600}
 .halo{fill:#d6b676;fill-opacity:.14;stroke:#d6b676;stroke-opacity:.5;stroke-width:1.1}
-.lead{stroke:rgba(205,184,138,.42);stroke-width:.85;fill:none}
+.lead{stroke:rgba(205,184,138,.42);stroke-width:.85;fill:none;vector-effect:non-scaling-stroke}
 .qnode.picked .lead{stroke:#d6b676;stroke-width:1.25}
 .unrelated{opacity:.26}
 .unrelated:hover{opacity:.78}
@@ -56,8 +57,8 @@
 .wire.wire-dim{opacity:.15}
 
 /* 关联连线与深色玻璃胶囊标签 */
-.line-hit{stroke:transparent;stroke-width:14;fill:none}
-.wire path.visible{fill:none;transition:stroke-width .15s ease,opacity .15s ease}
+.line-hit{stroke:transparent;stroke-width:14;fill:none;vector-effect:non-scaling-stroke}
+.wire path.visible{fill:none;vector-effect:non-scaling-stroke;transition:stroke-width .15s ease,opacity .15s ease}
 .wire:hover path.visible,.wire.active path.visible{stroke-width:2.5}
 
 .wire-item path.visible{stroke:#d49542;stroke-width:1.65}
