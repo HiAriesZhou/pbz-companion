@@ -79,21 +79,44 @@
 </header>
 <div id="filters" role="group" aria-label="地图任务图层"><button data-k="主线"><svg class="ico ico-k-main" aria-hidden="true"><use href="#ico-main"/></svg>主线</button><button data-k="迷局"><svg class="ico ico-k-mystery" aria-hidden="true"><use href="#ico-mystery"/></svg>迷局</button><button data-k="异闻"><svg class="ico ico-k-tale" aria-hidden="true"><use href="#ico-tale"/></svg>异闻</button><button data-k="收集"><svg class="ico ico-k-collect" aria-hidden="true"><use href="#ico-collect"/></svg>收集</button><button data-k="全部">全部</button></div>
 <div id="modebar" role="region" aria-label="当前玩法视图" hidden></div>
-<section id="legend" aria-label="地图图例">
-  <div class="lg-head"><span class="lg-title">图例</span><span class="lg-compass" aria-hidden="true">▴ 北</span></div>
-  <div class="lg-grid">
-    <span class="f-kind k-主线" title="主线剧情，按章节推进"><svg class="ico" aria-hidden="true"><use href="#ico-main"/></svg>主线</span>
-    <span class="f-kind k-迷局" title="紫色支线与解谜，部分影响结局"><svg class="ico" aria-hidden="true"><use href="#ico-mystery"/></svg>迷局</span>
-    <span class="f-kind k-异闻" title="卷轴传闻与人物委托"><svg class="ico" aria-hidden="true"><use href="#ico-tale"/></svg>异闻</span>
-    <span class="f-kind k-收集"><svg class="ico" aria-hidden="true"><use href="#ico-collect"/></svg>收集</span>
-    <span class="f-kind t-pin"><svg class="ico" aria-hidden="true"><use href="#ico-pin"/></svg>定位</span>
-    <span class="f-kind t-done"><svg class="ico" aria-hidden="true"><use href="#ico-check"/></svg>已完成</span>
-    <span class="f-kind t-item"><svg class="ico" aria-hidden="true"><use href="#ico-item"/></svg>道具</span>
-    <span class="f-kind t-mat"><svg class="ico" aria-hidden="true"><use href="#ico-mat"/></svg>材料</span>
-    <span class="f-kind t-clue"><svg class="ico" aria-hidden="true"><use href="#ico-clue"/></svg>线索</span>
-    <span class="f-kind t-path"><svg class="ico" aria-hidden="true"><use href="#ico-path"/></svg>通路</span>
-    <span class="f-kind t-story"><svg class="ico" aria-hidden="true" viewBox="0 0 16 16"><path d="M1 8H15" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2.5"/></svg>剧情关联</span>
-    <span class="f-kind t-end"><svg class="ico" aria-hidden="true"><use href="#ico-end"/></svg>结局</span>
+<section id="legend" aria-label="地图图例与快速筛选">
+  <div class="lg-head">
+    <span class="lg-title">图例</span>
+    <span class="lg-head-right">
+      <span id="lg-badge" class="lg-badge" hidden></span>
+      <span class="lg-compass" aria-hidden="true">▴ 北</span>
+      <button type="button" class="lg-toggle" data-lg-toggle aria-expanded="true" aria-controls="lg-body" aria-label="收起图例" title="收起或展开图例">收起</button>
+    </span>
+  </div>
+  <div id="lg-body" class="lg-body">
+    <div class="lg-group">
+      <span class="lg-glabel">任务</span>
+      <div class="lg-grid">
+        <button type="button" class="f-kind k-主线" data-lg-kind="主线" aria-pressed="false" title="主线剧情：点击切换图层，再点查看全部"><svg class="ico" aria-hidden="true"><use href="#ico-main"/></svg>主线</button>
+        <button type="button" class="f-kind k-迷局" data-lg-kind="迷局" aria-pressed="false" title="紫色支线与解谜：点击切换图层"><svg class="ico" aria-hidden="true"><use href="#ico-mystery"/></svg>迷局</button>
+        <button type="button" class="f-kind k-异闻" data-lg-kind="异闻" aria-pressed="false" title="卷轴传闻与委托：点击切换图层"><svg class="ico" aria-hidden="true"><use href="#ico-tale"/></svg>异闻</button>
+        <button type="button" class="f-kind k-收集" data-lg-kind="收集" aria-pressed="false" title="记忆碎片与收集：点击切换图层"><svg class="ico" aria-hidden="true"><use href="#ico-collect"/></svg>收集</button>
+      </div>
+    </div>
+    <div class="lg-group">
+      <span class="lg-glabel">关系</span>
+      <div class="lg-grid">
+        <button type="button" class="f-kind t-item" data-lg-rel="item" aria-pressed="false" title="道具关联：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-item"/></svg>道具</button>
+        <button type="button" class="f-kind t-mat" data-lg-rel="mat" aria-pressed="false" title="材料/部件关联：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-mat"/></svg>材料</button>
+        <button type="button" class="f-kind t-clue" data-lg-rel="clue" aria-pressed="false" title="线索关联：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-clue"/></svg>线索</button>
+        <button type="button" class="f-kind t-path" data-lg-rel="path" aria-pressed="false" title="通路关联：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-path"/></svg>通路</button>
+        <button type="button" class="f-kind t-story" data-lg-rel="story" aria-pressed="false" title="剧情呼应：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true" viewBox="0 0 16 16"><path d="M1 8H15" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2.5"/></svg>剧情关联</button>
+        <button type="button" class="f-kind t-end" data-lg-rel="end" aria-pressed="false" title="结局分支：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-end"/></svg>结局</button>
+      </div>
+    </div>
+    <div class="lg-group">
+      <span class="lg-glabel">状态</span>
+      <div class="lg-grid">
+        <button type="button" class="f-kind t-done" data-lg-done aria-pressed="false" title="点击切换隐藏或显示已完成任务"><svg class="ico" aria-hidden="true"><use href="#ico-check"/></svg>已完成</button>
+        <button type="button" class="f-kind t-pin" data-lg-spot aria-disabled="true" title="有定位点时点击居中回看"><svg class="ico" aria-hidden="true"><use href="#ico-pin"/></svg>定位</button>
+      </div>
+    </div>
+    <div id="lg-status" class="lg-status" hidden></div>
   </div>
 </section>
 <div id="pinbar" role="status" aria-live="polite" hidden></div>

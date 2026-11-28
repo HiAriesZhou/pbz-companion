@@ -24,12 +24,18 @@ const done=new Set((()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||
 function saveDone(){try{localStorage.setItem(STORE_KEY,JSON.stringify([...done]))}catch{}}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const textWidth=(s,fs)=>[...s].reduce((w,ch)=>w+(/[\x00-\x7f·]/.test(ch)?fs*.56:fs),0);
-const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null},cam={cx:500,cy:310,k:1},size={w:0,h:0};
+const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null,relFilter:null,relHover:null,hideDone:false},cam={cx:500,cy:310,k:1},size={w:0,h:0};
+const LEGEND_KEY='pbz-legend-collapsed-v1';
+let legendCollapsed=(()=>{try{return localStorage.getItem(LEGEND_KEY)==='1'}catch{return false}})();
+let legendModeExpanded=false;
+const isLegendCollapsed=()=>small()&&PBZModes.state.mode!=='quest'?!legendModeExpanded:legendCollapsed;
+const activeRel=()=>model.relHover||model.relFilter;
+const relQuestSet=type=>{const s=new Set();for(const [a,b,t] of LINKS)if(t===type){s.add(a);s.add(b)}return s};
 const neighbors=id=>LINKS.flatMap(([a,b],i)=>a===id||b===id?[{id:a===id?b:a,i}]:[]);
 const hasRegion=(q,r)=>!r||q.pins.some(([id])=>marks[id][0]===r);
 const inLayer=q=>model.kind==='全部'||q.kind===model.kind;
 const inScope=q=>inLayer(q)&&hasRegion(q,model.scope);
-function baseVisible(){return quests.filter(inScope)}
+function baseVisible(){return quests.filter(q=>inScope(q)&&(!model.hideDone||!done.has(q.id)))}
 function baseAnchor(q){return q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>marks[id][0]===(model.scope||model.region))||q.pins[0]}
 function guestAnchor(q){return q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>SCENES[model.picked+':'+q.id]===id&&(!model.scope||marks[id][0]===model.scope))||q.pins.find(([id])=>marks[id][0]===(model.scope||model.region))||q.pins[0]}
 const regionalOverview=()=>small()&&!model.scope&&model.kind==='全部';
@@ -224,8 +230,33 @@ function draw(view=modeView()){
  zoomButtons(target?.k??cam.k);
  if(restoreAttr)$('map').querySelector(`[${restoreAttr.name}="${CSS.escape(restoreAttr.value)}"]`)?.focus({preventScroll:true});
 }
+function drawWireEntry(i,boxes,taken,lines,dim=false,forceActive=false){
+ const [a,b,type,badge,why]=LINKS[i],A=boxes.get(a),B=boxes.get(b);if(!A||!B)return;
+ const ax=A.x+A.w/2,ay=A.y+A.h/2,bx=B.x+B.w/2,by=B.y+B.h/2,dx=bx-ax,dy=by-ay;
+ const crop=(w,h)=>Math.min(w/2/(Math.abs(dx)||.01),h/2/(Math.abs(dy)||.01));
+ const u=crop(A.w,A.h),v=crop(B.w,B.h);
+ const start=[ax+dx*u,ay+dy*u],end=[bx-dx*v,by-dy*v];
+ const meta=LINK_META[type],activeCls=(model.edge===i||forceActive)?'active':'',dimCls=dim?'wire-dim':'';
+ if(type==='main'){
+  const mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2-8;
+  const points=[start,[mx,my],end];
+  lines.push(`<g class="wire wire-main ${dimCls}" data-main="${i}"><path class="visible" d="${wirePath(points)}" marker-end="${meta.marker}"/></g>`);
+  return;
+ }
+ const hasIco=Boolean(meta.box&&meta.ico);
+ const lw=Math.ceil(textWidth(badge,11))+(meta.box?(hasIco?26:14):6),lh=20;
+ const k=(i%3-1)*14,mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2+k;
+ const lb=place(mx,my,lw,lh,taken,true),lx=lb.x+lb.w/2,ly=lb.y+lh/2;
+ const points=[start,[(start[0]+lx)/2,ly],[lx,ly],end],path=wirePath(points);
+ const badgeEl=meta.box
+  ?`<rect class="badge-bg" x="${lb.x}" y="${lb.y}" width="${lw}" height="${lh}" rx="${meta.rx}"/>${hasIco?`<use class="wire-ico" href="#ico-${meta.ico}" x="${lb.x+6}" y="${lb.y+4}" width="12" height="12"/><text x="${lb.x+21}" y="${ly+3.8}">${esc(badge)}</text>`:`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`}`
+  :`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`;
+ lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls} ${dimCls}" data-edge="${i}" aria-label="${meta.name}：${esc(badge)}，${esc(why)}"><title>${meta.name} · ${esc(badge)}：${esc(why)}</title><path class="line-hit" d="${path}"/><path class="visible" d="${path}" ${meta.marker?`marker-end="${meta.marker}"`:''}/><g class="wire-label">${badgeEl}</g></g>`);
+}
 function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds}){
  const ns=[],boxes=new Map();
+ const rel=activeRel(),relIds=rel?relQuestSet(rel):null;
+ const relNearIds=selected&&rel?new Set(near.filter(({i})=>LINKS[i][2]===rel).map(e=>e.id)):null;
  const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id);const name=(q.kind==='主线'?q.num+' ':'')+q.name,w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);boxes.set(q.id,b);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
   const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
   const halo=selected===q.id?`<circle class="halo" cx="${x}" cy="${y}" r="11"/>`:'';
@@ -235,7 +266,9 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds}){
    ?`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24"/><polygon class="plate-shape" points="${b.x+5},${b.y} ${b.x+w-5},${b.y} ${b.x+w},${b.y+5} ${b.x+w},${b.y+19} ${b.x+w-5},${b.y+24} ${b.x+5},${b.y+24} ${b.x},${b.y+19} ${b.x},${b.y+5}"/>`
    :`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="2"/><line class="scroll-rod" x1="${b.x+1}" y1="${b.y-1.5}" x2="${b.x+1}" y2="${b.y+25.5}"/><line class="scroll-rod" x1="${b.x+w-1}" y1="${b.y-1.5}" x2="${b.x+w-1}" y2="${b.y+25.5}"/>`;
   const nodeIco=`<use class="node-ico" href="#ico-${isDone?'check':KIND_ICO[q.kind]}" x="${b.x+7}" y="${b.y+5.5}" width="13" height="13"/>`;
-  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${selected&&q.id!==selected&&!nearIds.has(q.id)?'unrelated':''}" aria-label="${q.kind}：${q.name}${isDone?'（已完成）':''}${guest?'，跨类关联':''}"><title>${q.kind} · ${q.name} · ${esc(anchor(q)[1])}</title><path class="lead" d="M${x} ${y}L${tx} ${ty}"/>${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g><g class="plate">${plate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
+  const dimmed=selected?(q.id!==selected&&(relNearIds?!relNearIds.has(q.id):!nearIds.has(q.id))):(relIds?!relIds.has(q.id):false);
+  const relMatch=!selected&&relIds&&relIds.has(q.id);
+  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${relMatch?'rel-match':''} ${dimmed?'unrelated':''}" aria-label="${q.kind}：${q.name}${isDone?'（已完成）':''}${guest?'，跨类关联':''}"><title>${q.kind} · ${q.name} · ${esc(anchor(q)[1])}</title><path class="lead" d="M${x} ${y}L${tx} ${ty}"/>${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g><g class="plate">${plate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
  };
  for(const q of baseQs)renderNode(q,false);
  for(const q of guestQs){const [x,y]=mapPoint(guestAnchor(q)[0]);pts.set(q.id,[sx(x),sy(y)]);renderNode(q,true)}
@@ -243,28 +276,11 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds}){
  const lines=[];
  if(selected){
   for(const {i} of near){
-   const [a,b,type,badge,why]=LINKS[i],A=boxes.get(a),B=boxes.get(b);if(!A||!B)continue;
-   const ax=A.x+A.w/2,ay=A.y+A.h/2,bx=B.x+B.w/2,by=B.y+B.h/2,dx=bx-ax,dy=by-ay;
-   const crop=(w,h)=>Math.min(w/2/(Math.abs(dx)||.01),h/2/(Math.abs(dy)||.01));
-   const u=crop(A.w,A.h),v=crop(B.w,B.h);
-   const start=[ax+dx*u,ay+dy*u],end=[bx-dx*v,by-dy*v];
-   const meta=LINK_META[type],activeCls=model.edge===i?'active':'';
-   if(type==='main'){
-    const mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2-8;
-    const points=[start,[mx,my],end];
-    lines.push(`<g class="wire wire-main" data-main="${i}"><path class="visible" d="${wirePath(points)}" marker-end="${meta.marker}"/></g>`);
-    continue;
-   }
-   const hasIco=Boolean(meta.box&&meta.ico);
-   const lw=Math.ceil(textWidth(badge,11))+(meta.box?(hasIco?26:14):6),lh=20;
-   const k=(i%3-1)*14,mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2+k;
-   const lb=place(mx,my,lw,lh,taken,true),lx=lb.x+lb.w/2,ly=lb.y+lh/2;
-   const points=[start,[(start[0]+lx)/2,ly],[lx,ly],end],path=wirePath(points);
-   const badgeEl=meta.box
-    ?`<rect class="badge-bg" x="${lb.x}" y="${lb.y}" width="${lw}" height="${lh}" rx="${meta.rx}"/>${hasIco?`<use class="wire-ico" href="#ico-${meta.ico}" x="${lb.x+6}" y="${lb.y+4}" width="12" height="12"/><text x="${lb.x+21}" y="${ly+3.8}">${esc(badge)}</text>`:`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`}`
-    :`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`;
-   lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls}" data-edge="${i}" aria-label="${meta.name}：${esc(badge)}，${esc(why)}"><title>${meta.name} · ${esc(badge)}：${esc(why)}</title><path class="line-hit" d="${path}"/><path class="visible" d="${path}" ${meta.marker?`marker-end="${meta.marker}"`:''}/><g class="wire-label">${badgeEl}</g></g>`);
+   const type=LINKS[i][2];
+   drawWireEntry(i,boxes,taken,lines,Boolean(rel&&type!==rel),Boolean(rel&&type===rel));
   }
+ }else if(rel){
+  for(let i=0;i<LINKS.length;i++)if(LINKS[i][2]===rel)drawWireEntry(i,boxes,taken,lines,false,true);
  }else if(model.kind==='主线'){
   for(let i=1;i<9;i++){const A=pts.get('m'+i),B=pts.get('m'+(i+1));if(A&&B)lines.push(`<path d="M${A}L${B}" stroke="rgba(207,169,104,.38)" stroke-width="1.2" fill="none"/>`)}
  }
@@ -277,6 +293,41 @@ function drawSpot(){
   $('spot').innerHTML=`<circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text>`;
  }else{$('spot').innerHTML=''}
 }
+function syncLegend(){
+ const lg=$('legend'),body=$('lg-body'),toggle=lg.querySelector('[data-lg-toggle]'),badge=$('lg-badge'),status=$('lg-status');
+ const collapsed=isLegendCollapsed();
+ lg.classList.toggle('collapsed',collapsed);
+ body.hidden=collapsed;
+ toggle.setAttribute('aria-expanded',String(!collapsed));
+ toggle.setAttribute('aria-label',collapsed?'展开图例':'收起图例');
+ toggle.textContent=collapsed?'展开':'收起';
+ const isQuest=PBZModes.state.mode==='quest';
+ lg.querySelectorAll('[data-lg-kind]').forEach(b=>b.setAttribute('aria-pressed',String(isQuest&&b.dataset.lgKind===model.kind)));
+ lg.querySelectorAll('[data-lg-rel]').forEach(b=>b.setAttribute('aria-pressed',String(isQuest&&b.dataset.lgRel===model.relFilter)));
+ const doneBtn=lg.querySelector('[data-lg-done]');
+ doneBtn.setAttribute('aria-pressed',String(isQuest&&model.hideDone));
+ const spotBtn=lg.querySelector('[data-lg-spot]'),hasSpot=Boolean(model.spot&&marks[model.spot.id]);
+ spotBtn.setAttribute('aria-disabled',String(!hasSpot));
+ spotBtn.classList.toggle('lg-ready',hasSpot);
+ spotBtn.title=hasSpot?`点击回看定位：${model.spot.label}`:'有定位点时点击居中回看';
+ const tags=[];
+ let emptyRel=false;
+ if(isQuest&&model.relFilter){
+  const relIds=relQuestSet(model.relFilter),matched=baseVisible().filter(q=>relIds.has(q.id)).length;
+  emptyRel=matched===0&&model.kind!=='全部';
+  tags.push(`${LINK_META[model.relFilter].name}·${matched}项`);
+ }
+ if(isQuest&&model.hideDone){
+  const hiddenCount=quests.filter(q=>inScope(q)&&done.has(q.id)).length;
+  tags.push(`隐已完成(${hiddenCount})`);
+ }
+ badge.hidden=!collapsed||!tags.length;
+ badge.textContent=tags.join(' / ');
+ status.hidden=!tags.length;
+ status.innerHTML=tags.length?`<span>${esc(tags.join(' · '))}</span><span class="lg-status-acts">${emptyRel?'<button type="button" class="lg-clear" data-lg-all>看全部</button>':''}<button type="button" class="lg-clear" data-lg-clear>复位</button></span>`:'';
+ const base=$('atlas').getBoundingClientRect(),box=lg.getBoundingClientRect();
+ if(box.height)$('atlas').style.setProperty('--legend-bottom',Math.ceil(box.bottom-base.top+12)+'px');
+}
 function modeView(){return PBZModes.view(model.scope,regions,marks)}
 function update(beforeDraw){
  const view=modeView();
@@ -284,6 +335,7 @@ function update(beforeDraw){
  document.querySelectorAll('#modes [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===PBZModes.state.mode)));
  $('atlas').dataset.mode=PBZModes.state.mode;
  PBZModes.renderModeBar(view);PBZModes.renderModePanel(view);
+ syncLegend();
  beforeDraw?.();renderPopup();draw(view);
 }
 function setMode(nextMode){
@@ -369,7 +421,22 @@ $('mode-panel').addEventListener('change', e=>{
  focusSpeedrunStep(0);
 });
 let skipClick=false;
-document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-k],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
+$('legend').addEventListener('pointerover',e=>{
+ if(e.pointerType==='touch'||PBZModes.state.mode!=='quest')return;
+ const rel=e.target.closest('[data-lg-rel]')?.dataset.lgRel||null;
+ if(rel!==model.relHover){model.relHover=rel;draw()}
+});
+$('legend').addEventListener('pointerleave',()=>{
+ if(model.relHover){model.relHover=null;draw()}
+});
+document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-k],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-lg-toggle],[data-lg-kind],[data-lg-rel],[data-lg-done],[data-lg-spot],[data-lg-clear],[data-lg-all],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
+ if(d.lgToggle!==undefined){if(small()&&PBZModes.state.mode!=='quest')legendModeExpanded=!legendModeExpanded;else{legendCollapsed=!legendCollapsed;try{localStorage.setItem(LEGEND_KEY,legendCollapsed?'1':'0')}catch{}}syncLegend();draw();return}
+ if(d.lgKind){if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';changeFilter(model.kind===d.lgKind?'全部':d.lgKind);return}
+ if(d.lgRel){if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';model.relFilter=model.relFilter===d.lgRel?null:d.lgRel;model.relHover=null;update();return}
+ if(d.lgDone!==undefined){if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';model.hideDone=!model.hideDone;update();return}
+ if(d.lgSpot!==undefined){if(model.spot&&marks[model.spot.id]){const [x,y]=mapPoint(model.spot.id),box=PBZModes.state.mode==='quest'?visibleSpotBox():modeBox();const k=clamp(Math.max(cam.k,fitScale([x-115,y-92,x+115,y+92],box)),minZoom(),maxZoom());setTarget({k,cx:x-(box.l+box.r-size.w)/2/k,cy:y-(box.t+box.b-size.h)/2/k})}return}
+ if(d.lgClear!==undefined){model.relFilter=null;model.relHover=null;model.hideDone=false;update();return}
+ if(d.lgAll!==undefined){if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';layoutCam={...cam};applyCamera();model.kind='全部';update();return}
  if(d.mode){setMode(d.mode);return}
  if(d.openCodex!==undefined){window.PBZCodex.open(d.openCodex||null,b);return}
  if(d.srStep!==undefined){focusSpeedrunStep(+d.srStep);return}
@@ -382,7 +449,7 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.clToggle){PBZModes.toggleCollectible(d.clToggle);update();return}
  if(d.clFocus){focusCollectItem(d.clFocus);return}
  if(d.pick){pick(d.pick);return}
- if(d.edge!==undefined){model.edge=+d.edge;update();return}
+ if(d.edge!==undefined){const idx=+d.edge;if(!model.picked){const qid=LINKS[idx]?.[0];if(qid)pick(qid)}model.edge=idx;update();return}
  if(d.r){seekRegion(+d.r);return}
  if(d.k){changeFilter(d.k);return}
  if(d.done){toggleDone(d.done);return}

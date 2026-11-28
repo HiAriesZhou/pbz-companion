@@ -1,4 +1,5 @@
 """将红绿灯玩家手册构建为模块化高性能静态站点（零外部依赖，支持本地与静态托管）。"""
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -64,12 +65,26 @@ def read_modes():
     return {name: f"const {key} = {json.dumps(data[name], ensure_ascii=False, separators=(',', ':'))};\n" for name, key in names.items()}
 
 
+def asset_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
+
+def version_html(html: str, dist: Path) -> str:
+    pattern = re.compile(r'((?:href|src)=")((?:styles|data|js)/[^"?]+)(")')
+
+    def replace(match: re.Match) -> str:
+        prefix, rel, suffix = match.groups()
+        target = dist / rel
+        if not target.is_file():
+            raise ValueError(f'入口 HTML 引用了不存在的产物文件：{rel}')
+        return f'{prefix}{rel}?v={asset_hash(target)}{suffix}'
+
+    return pattern.sub(replace, html)
+
+
 def build() -> None:
     modes = read_modes()
     DIST.mkdir(parents=True, exist_ok=True)
-
-    # 入口 HTML
-    copy_file(ROOT / 'shell.html', DIST / 'index.html')
 
     # 分层样式
     copy_file(ROOT / 'style.css', DIST / 'styles' / 'base.css')
@@ -94,6 +109,10 @@ def build() -> None:
         for asset in sorted(codex_dir.iterdir()):
             if asset.is_file():
                 copy_file(asset, DIST / 'assets' / 'codex' / asset.name)
+
+    # 入口 HTML（附加静态资源内容哈希，防止跨版本缓存混搭）
+    shell_html = (ROOT / 'shell.html').read_text(encoding='utf-8')
+    (DIST / 'index.html').write_text(version_html(shell_html, DIST), encoding='utf-8')
 
 
 if __name__ == '__main__':

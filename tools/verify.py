@@ -580,7 +580,10 @@ def run(output: Path) -> None:
         check_modes_and_codex(page, output, codex_requests)
         check_regional_modes(page)
 
-        # 常驻图例卡片与键盘操作
+        # 常驻图例卡片、交互筛选、折叠与键盘操作
+        page.set_viewport_size({'width': 1280, 'height': 800})
+        page.locator('#modes [data-mode="quest"]').click()
+        page.locator('#home').click()
         page.locator('#map').focus()
         page.keyboard.press('Home')
         page.keyboard.press('ArrowLeft')
@@ -588,8 +591,48 @@ def run(output: Path) -> None:
         assert page.locator('#legend').is_visible()
         assert page.locator('#legend a').count() == 0
         legend_text = page.locator('#legend').inner_text()
-        for label in ('图例', '主线', '迷局', '异闻', '收集', '定位', '已完成', '道具', '材料', '线索', '通路', '剧情关联', '结局'):
+        for label in ('图例', '任务', '关系', '状态', '主线', '迷局', '异闻', '收集', '定位', '已完成', '道具', '材料', '线索', '通路', '剧情关联', '结局'):
             assert label in legend_text, label
+
+        # 1) 图例点击任务分类切图层，再点回全部
+        page.locator('#legend [data-lg-kind="迷局"]').click()
+        assert page.locator('#filters [data-k="迷局"]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('#legend [data-lg-kind="迷局"]').get_attribute('aria-pressed') == 'true'
+        page.locator('#legend [data-lg-kind="迷局"]').click()
+        assert page.locator('#filters [data-k="全部"]').get_attribute('aria-pressed') == 'true'
+
+        # 2) 图例点击关系锁定高亮相关任务与连线
+        page.locator('#legend [data-lg-rel="end"]').click()
+        assert page.locator('#legend [data-lg-rel="end"]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('.qnode.rel-match').count() >= 2
+        assert page.locator('.wire.wire-end').count() >= 1
+        assert page.locator('#lg-status').is_visible()
+        page.screenshot(path=output / 'legend-rel-end-1280.png')
+        page.locator('#legend [data-lg-clear]').click()
+        assert page.locator('.qnode.rel-match').count() == 0
+
+        # 3) 图例点击「已完成」隐藏已勾选任务
+        before_nodes = page.locator('.qnode').count()
+        page.locator('.qnode[data-pick="m1"] text').click()
+        if page.locator('[data-done="m1"]').get_attribute('aria-pressed') != 'true':
+            page.locator('[data-done="m1"]').click()
+        page.locator('#clear').click()
+        page.locator('#legend [data-lg-done]').click()
+        assert page.locator('#legend [data-lg-done]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('.qnode').count() < before_nodes
+        page.locator('#legend [data-lg-done]').click()
+        assert page.locator('.qnode').count() == before_nodes
+
+        # 4) 图例收起与展开，且收起时详情窗顶距自动上移
+        expanded_bottom = page.evaluate("parseInt(getComputedStyle(document.getElementById('atlas')).getPropertyValue('--legend-bottom'))")
+        page.locator('#legend [data-lg-toggle]').click()
+        assert page.locator('#lg-body').is_hidden()
+        collapsed_bottom = page.evaluate("parseInt(getComputedStyle(document.getElementById('atlas')).getPropertyValue('--legend-bottom'))")
+        assert collapsed_bottom < expanded_bottom - 80, (expanded_bottom, collapsed_bottom)
+        page.screenshot(path=output / 'legend-collapsed-1280.png')
+        page.locator('#legend [data-lg-toggle]').click()
+        assert page.locator('#lg-body').is_visible()
+
         assert not errors and not external, (errors, external)
         print(f'通过：玩家速查卡片（物品/材料/线索/人物位置直达/进度勾选/零外链），零偏移，三档响应式，{len(ids)} 个任务，{len(pins)} 处点位。外部请求 0，页面错误 0。')
         browser.close()

@@ -52,6 +52,8 @@
 .qnode.picked .lead{stroke:#d6b676;stroke-width:1.25}
 .unrelated{opacity:.26}
 .unrelated:hover{opacity:.78}
+.qnode.rel-match .nameplate,.qnode.rel-match .plate-shape{stroke:#d6b676;stroke-width:1.35}
+.wire.wire-dim{opacity:.15}
 
 /* 关联连线与深色玻璃胶囊标签 */
 .line-hit{stroke:transparent;stroke-width:14;fill:none}
