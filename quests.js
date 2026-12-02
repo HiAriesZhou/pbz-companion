@@ -200,3 +200,16 @@ const QUEST_DETAILS = {
   }
 };
 for(let i=1;i<9;i++)LINKS.push(['m'+i,'m'+(i+1),'main','','主线章节顺序']);
+
+// 按已有事实分组。共享的任务不等于同一脉络；未分组的关系以原短标单独展示。
+const THREAD_GROUPS = [
+ ['chapters','主线章节',LINKS.filter(e=>e[2]==='main').map(([a,b])=>`${a}:${b}`)],
+ ['yuer','玉儿', ['m1:flower','flower:m8']],
+ ['pillars','龙柱与结局', ['m8:blood','lake:blood','lake:m9','blood:m9']],
+ ['lake','湖心与琵琶', ['m3:pipa','music:pipa','lake:pipa','pipa:dream','dream:lake','dream:red','red:lake']],
+ ['cui','小翠与陆解元', ['m4:cui','cui:m9']],
+ ['tower','追命锁镰与营地', ['m2:val','m2:festering-secret','festering-secret:four-axes']],
+ ['boat','机关船与梅谷湖', ['m5:boat','boat:m7','boat:music','boat:cube']],
+ ['memory','镜林助战', ['void:m3','m3:resonant-strings']],
+ ['snow','落雪后的杀气塔', ['m8:fist-heart','m8:use-against-them','young-mistress:use-against-them']]
+];

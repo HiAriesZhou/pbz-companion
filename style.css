@@ -179,6 +179,24 @@ h1,h2,h3,p{margin:0}
 
 .warning{background:rgba(201,126,46,.12);border:1px solid rgba(212,149,66,.26);border-left:3px solid #d49542;padding:7px 10px;font-size:12px;line-height:1.58;border-radius:0 6px 6px 0;color:#ebd0a2}
 
+/* 脉络使用现有任务卡，线型与地图一致。 */
+.p-thread{min-height:28px;padding:0 7px;border:1px solid var(--edge);border-radius:4px;color:var(--gold-hi);font-size:11.5px;white-space:nowrap}
+.p-thread[aria-pressed=true],.thread-tabs [aria-pressed=true]{background:#382d20;border-color:#b38d55;color:#f3dfb7}
+.thread-tabs{display:flex;gap:5px;flex-wrap:wrap}
+.thread-tabs svg{width:18px;height:8px;flex:none}
+.thread-tabs path{fill:none;stroke:var(--thread-color);stroke-width:2;stroke-dasharray:var(--thread-dash)}
+.thread-note{color:var(--gold-hi);font-size:11.5px;line-height:1.5}
+.thread-list h3{color:var(--thread-color)}
+.thread-list ul{margin:0;padding:0;list-style:none}
+.thread-list li{padding:4px 6px;border-bottom:1px solid var(--edge-soft)}
+.thread-list li.active{background:#362b1e}
+.thread-list button{min-height:28px;color:var(--ink);font-size:12.5px;text-align:left;padding:0 2px}
+.thread-list button[aria-current=true]{color:var(--gold-hi);text-decoration:underline;text-underline-offset:3px}
+.thread-list small{display:block;color:#b9b4a8;font-size:11.5px;line-height:1.45;padding-bottom:4px}
+@media (min-width:651px) and (max-width:1023px){
+ .thread-open #popup{left:auto;right:16px;top:var(--legend-bottom,226px);transform:none;width:42%;max-height:calc(100% - var(--legend-bottom,226px) - 64px)}
+}
+
 [hidden]{display:none!important}
 
 /* 中屏 / 窄桌面 / 平板（651px–1023px）：居中暗漆浮层对话框 + 遮罩 */

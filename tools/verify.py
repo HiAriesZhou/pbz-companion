@@ -368,6 +368,103 @@ def check_regional_modes(page):
     assert page.locator('.cl-node').count() == 8
 
 
+def check_threads(page, output):
+    for width, height in [(1280, 860), (728, 800), (390, 800), (320, 568)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.reload()
+        toggle = page.locator('#legend [data-thread-toggle]')
+        toggle.click()
+        assert '选一个任务' in page.locator('#lg-status').inner_text()
+        # 先锁定庞镇，并保留「主线」筛选：脉络仍应包含其他区域和任务类别。
+        page.locator('[data-r="254"] text').click()
+        before = page.evaluate('[model.scope,model.kind,cam.cx,cam.cy,cam.k]')
+        page.locator('.qnode[data-pick="m8"] text').click()
+        if width >= 1024:
+            toggle.click()
+        else:
+            page.locator('#popup [data-thread-toggle]').press('Enter')
+        tabs = page.locator('#popup .thread-tabs')
+        assert {'玉儿', '龙柱与结局', '主线章节'} <= set(tabs.locator('button').all_text_contents())
+        assert page.locator('.qnode[data-pick="m8"] .thread-junction').count() == 1
+        assert page.locator('.qnode[data-pick="flower"]').count() == 1
+        assert page.locator('.qnode[data-pick="blood"]').count() == 1
+        assert page.evaluate('''() => {
+            const wires=[...document.querySelectorAll('.thread-wire')];
+            return wires.length===new Set(wires.map(e=>e.dataset.edge)).size &&
+                new Set(wires.map(e=>getComputedStyle(e.querySelector('.visible')).strokeDasharray)).size>=3;
+        }''')
+        assert page.evaluate('''() => [...document.querySelectorAll('.thread-wire')].every(el=>{
+            const path=el.querySelector('.visible'), length=path.getTotalLength();
+            return length>0 && !el.querySelector('.wire-label') && LINKS[el.dataset.edge].slice(0,2).every((id,i)=>{
+                const dot=document.querySelector(`.qnode[data-pick="${id}"] .thread-point`);
+                const center=new DOMPoint(dot.cx.baseVal.value,dot.cy.baseVal.value).matrixTransform(dot.getScreenCTM());
+                const tip=path.getPointAtLength(i?length:0).matrixTransform(path.getScreenCTM());
+                return Math.hypot(tip.x-center.x,tip.y-center.y)<.05;
+            });
+        })'''), width
+        page.screenshot(path=output / f'threads-{width}.png')
+        tabs.get_by_role('button', name='玉儿', exact=True).click()
+        assert set(page.locator('.qnode').evaluate_all('xs=>xs.map(e=>e.dataset.pick)')) == {'m1', 'flower', 'm8'}
+        assert page.locator('.thread-wire').count() == 2
+        assert page.evaluate('''() => [...document.querySelectorAll('.qnode .node-mark')].every(el=>{
+            const r=el.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+            return Boolean(document.elementFromPoint(x,y)?.closest('#map'));
+        })'''), width
+        assert page.locator('#filters [data-k="主线"]').get_attribute('aria-pressed') == 'true'
+        tabs.get_by_role('button', name='龙柱与结局').click()
+        wire = page.locator('.thread-wire').filter(has_text='左殇二阶段')
+        if width == 1280:
+            point = wire.evaluate('''el=>{
+                const p=el.querySelector('.visible'), n=p.getTotalLength();
+                for(let i=1;i<20;i++){
+                    const {x,y}=p.getPointAtLength(n*i/20).matrixTransform(p.getScreenCTM());
+                    if(document.elementFromPoint(x,y)?.closest('.thread-wire')===el)return [x,y];
+                }
+                return null;
+            }''')
+            assert point is not None
+            page.mouse.click(*point)
+        else:
+            wire.press('Enter')
+        assert '龙柱五胜' in page.locator('.thread-list li.active').inner_text()
+        if width == 320:
+            page.keyboard.press('Escape')
+        else:
+            page.locator('#popup [data-thread-toggle]').click()
+        assert page.evaluate('[model.scope,model.kind,cam.cx,cam.cy,cam.k]') == before
+        assert page.locator('#poptitle').inner_text() == '破局'
+        assert page.locator('.thread-wire').count() == 0
+    page.set_viewport_size({'width': 1280, 'height': 860})
+    page.reload()
+    assert page.evaluate('''() => {
+        const groups=threadGroups.flatMap(g=>g.edges);
+        return edgeIndices.size===LINKS.length && groups.every(i=>Number.isInteger(i) && LINKS[i]) &&
+            new Set(groups).size===LINKS.length && new Set(threadGroups.map(g=>g.id)).size===threadGroups.length;
+    }''')
+    page.locator('[data-k="全部"]').click()
+    page.locator('[data-pick="four-axes"]').dispatch_event('click')
+    page.locator('#popup [data-thread-toggle]').click()
+    assert {'m2','festering-secret','four-axes'} <= set(page.locator('.qnode').evaluate_all('xs=>xs.map(e=>e.dataset.pick)'))
+    page.locator('#home').click()
+    page.locator('.qnode[data-pick="lake"]').dispatch_event('click')
+    page.locator('#popup [data-thread-toggle]').click()
+    page.locator('#popup [data-thread-group="lake"]').click()
+    assert page.locator('.thread-wire').count() == 7
+    assert '无须先完成仪式' in page.locator('.thread-list').inner_text()
+    page.locator('#home').click()
+    page.locator('.qnode[data-pick="young-lan"]').dispatch_event('click')
+    page.locator('#popup [data-thread-toggle]').click()
+    assert page.locator('.thread-wire').count() == 1
+    assert '回报兰公子' in page.locator('.thread-list').inner_text()
+    page.locator('#home').click()
+    unlinked = page.evaluate('quests.find(q=>!LINKS.some(e=>e.slice(0,2).includes(q.id))).id')
+    page.locator(f'.qnode[data-pick="{unlinked}"]').dispatch_event('click')
+    page.locator('#popup [data-thread-toggle]').click()
+    assert '暂无已收录' in page.locator('#popup .p-body').inner_text()
+    page.locator('[data-mode="collect"]').click()
+    assert not page.locator('#atlas').evaluate('el=>el.classList.contains("thread-open")')
+
+
 def run(output: Path) -> None:
     with sync_playwright() as engine:
         browser = engine.chromium.launch(channel='chrome', headless=True)
@@ -600,7 +697,7 @@ def run(output: Path) -> None:
         assert page.locator('#legend').is_visible()
         assert page.locator('#legend a').count() == 0
         legend_text = page.locator('#legend').inner_text()
-        for label in ('图例', '任务', '关系', '状态', '主线', '迷局', '异闻', '收集', '定位', '已完成', '道具', '材料', '线索', '通路', '剧情关联', '结局'):
+        for label in ('图例', '任务', '关系', '状态', '主线', '迷局', '异闻', '收集', '定位', '已完成', '道具', '材料', '线索', '通路', '脉络', '结局'):
             assert label in legend_text, label
 
         # 1) 图例点击任务分类切图层，再点回全部
@@ -642,6 +739,7 @@ def run(output: Path) -> None:
         page.locator('#legend [data-lg-toggle]').click()
         assert page.locator('#lg-body').is_visible()
 
+        check_threads(page, output)
         assert not errors and not external, (errors, external)
         print(f'通过：玩家速查卡片（物品/材料/线索/人物位置直达/进度勾选/零外链），零偏移，三档响应式，{len(ids)} 个任务，{len(pins)} 处点位。外部请求 0，页面错误 0。')
         browser.close()

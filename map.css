@@ -102,3 +102,24 @@
 .spot-tag{fill:#1a1e20;stroke:#d6b676;stroke-width:1.15}
 .spot-ico{color:#eccd8d}
 .spot-text{font:600 11.5px var(--sans);fill:#f5eee0}
+
+/* 脉络：按点位接线，细线压在暗色衬线之上。 */
+.thread-wire path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.thread-hit,.thread-casing{vector-effect:non-scaling-stroke}
+.thread-hit{stroke:transparent;stroke-width:12}
+.thread-casing{stroke:#101416;stroke-width:4;pointer-events:none}
+.thread-wire path.visible{stroke:var(--thread-color);stroke-dasharray:var(--thread-dash);stroke-width:1.45;opacity:.88;pointer-events:none}
+.thread-wire:is(:hover,:focus-visible,.active) path.visible{stroke-width:2.35;opacity:1}
+.thread-arrow{stroke:var(--thread-color);stroke-width:1.55;paint-order:stroke;pointer-events:none}
+.thread-open .qnode{filter:none;color:#dec592}
+.thread-open .qnode.k-主线{color:#ef9a84}
+.thread-open .qnode.k-迷局{color:#cab5e9}
+.thread-open .qnode.k-收集{color:#9ccec1}
+.thread-open .thread-point{fill:#131a1b;stroke:currentColor;stroke-width:1.6}
+.thread-open .picked .thread-point{fill:#dbb97e;stroke:#161a1a}
+.thread-junction{fill:none;stroke:#dfc18e;stroke-width:1.15}
+.thread-open .qnode .thread-plate{fill:#151b1c;stroke:#48504d;stroke-width:1;stroke-dasharray:none}
+.thread-open .qnode:is(.picked,:hover,:focus-visible) .thread-plate{fill:#25231d;stroke:#d6b676}
+.thread-open .qnode .lead{stroke:#9c9581;stroke-width:.85;stroke-opacity:.65}
+.thread-open .qnode .node-ico{color:inherit}
+.thread-open .qnode.done .node-ico{color:#82c2a5}
