@@ -126,6 +126,7 @@
 
 /* 收集地点的细线表示归属，不表示路线或顺序。 */
 .collect-site-line{fill:none;stroke:#76ae9f;stroke-width:1;stroke-opacity:.45;vector-effect:non-scaling-stroke;pointer-events:none}
+.collect-site-line.active{stroke:#e6c486;stroke-width:1.6;stroke-opacity:.9}
 .collect-site{cursor:pointer}
 .collect-site .site-hit{fill:transparent}
 .collect-site .site-dot{fill:#111b1b;stroke:#d1b68a;stroke-width:1.5}

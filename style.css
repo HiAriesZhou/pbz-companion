@@ -110,6 +110,8 @@ h1,h2,h3,p{margin:0}
 .p-grab{display:none}
 .p-head{display:flex;align-items:flex-start;gap:8px;padding:13px 12px 11px 16px;border-bottom:1px solid var(--edge);background:linear-gradient(180deg,rgba(207,169,104,.07),rgba(207,169,104,.01));flex-shrink:0}
 .p-head-info{min-width:0;flex:1}
+.p-site-status{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;padding:3px 12px;border-bottom:1px solid var(--edge-soft);font-size:11.5px;color:var(--gold-hi)}
+.p-site-status button{flex:none;min-height:27px;padding:0 5px;border-radius:4px;color:var(--ink);font-size:11.5px}
 .p-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .p-head h2{font:700 18px/1.25 var(--serif);letter-spacing:.04em;color:#f5eee0}
 .p-loc{display:block;font-size:11.5px;color:var(--mute);margin-top:3px}

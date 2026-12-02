@@ -470,7 +470,7 @@ def check_collect_sites(page, output):
     page.reload()
     page.locator('#legend [data-lg-kind="收集"]').click()
     quests_to_check = page.evaluate("quests.filter(q=>q.kind==='收集').map(q=>[q.id,q.pins.map(p=>p[0])])")
-    assert len(quests_to_check) == 9
+    assert len(quests_to_check) == 9 and sum(len(pins)-1 for _,pins in quests_to_check) == 57
     for quest, pins in quests_to_check:
         page.locator(f'.qnode[data-pick="{quest}"]').dispatch_event('click')
         assert page.locator(f'.qnode[data-pick="{quest}"]').get_attribute('data-anchor-pin') == str(pins[0])
@@ -485,11 +485,62 @@ def check_collect_sites(page, output):
                 return Math.hypot(a.x-sx(wx),a.y-sy(wy))<.01&&Math.hypot(b.x-sx(x),b.y-sy(y))<.01;
             });
         }''', pins[0])
+        assert page.evaluate('''pins=>{
+            const nodes=[...$('collect-sites').children], base=layoutCam, scale=cam.k;
+            const plate=document.querySelector('.qnode.picked .nameplate');
+            return pins.every(id=>{
+                $('popup').querySelector(`[data-locate="${id}"]`).click();
+                return model.spot?.id===id && layoutCam===base && cam.k===scale &&
+                    document.querySelector('.qnode.picked .nameplate')===plate &&
+                    nodes.every((el,i)=>el===$('collect-sites').children[i]);
+            });
+        }''', pins), quest
         if quest == 'zhang-treasures':
             assert page.locator('.collect-site.is-item').count() == 16
             page.screenshot(path=output / 'collection-sites-1280.png')
         page.locator('#clear').click()
         assert page.locator('[data-collect-site]').count() == 0
+
+    for width,height in [(1280,860),(728,800),(390,800),(320,568)]:
+        page.set_viewport_size({'width':width,'height':height})
+        page.reload()
+        page.locator('#legend [data-lg-kind="收集"]').click()
+        page.locator('.area-label[data-r="254"] text').click()
+        quest=page.locator('.qnode[data-pick="zhang-treasures"]')
+        assert '本区地点' in quest.locator('text').text_content()
+        quest.locator('text').click()
+        assert quest.get_attribute('data-anchor-pin') == '912421'
+        snapshot=page.evaluate('''() => {
+            window.collectionNodes=[...$('collect-sites').children];
+            return [cam.k,model.scope,{...layoutCam},[...PBZModes.clDone]];
+        }''')
+        treasure = page.locator('[data-locate="911864"]')
+        for step,pin in enumerate(['911864','914534','911864']):
+            if step==2 and width==1280:
+                page.locator(f'[data-collect-site="{pin}"]').press('Enter')
+            else:
+                page.locator(f'[data-locate="{pin}"]').click()
+            page.wait_for_function('!frame && !target')
+            assert page.evaluate('''() => {
+                const tag=document.querySelector('.spot-tag').getBoundingClientRect(), dot=document.querySelector('.spot-dot').getBoundingClientRect();
+                return [[tag.left+2,tag.top+2],[tag.right-2,tag.bottom-2],[(dot.left+dot.right)/2,(dot.top+dot.bottom)/2]].every(([x,y])=>document.elementFromPoint(x,y)?.closest('#map'));
+            }'''), (width,pin)
+            assert page.locator(f'[data-collect-site="{pin}"]').get_attribute('aria-pressed') == 'true'
+            assert page.evaluate('''() => [cam.k,model.scope,{...layoutCam},[...PBZModes.clDone]]''') == snapshot
+            assert page.evaluate('collectionNodes.every((el,i)=>el===$("collect-sites").children[i])')
+            if page.locator('#reopen').is_visible():
+                page.locator('#reopen').press('Enter')
+                assert page.locator(f'[data-locate="{pin}"]').evaluate('e=>e===document.activeElement')
+        assert treasure.get_attribute('aria-pressed') == 'true'
+        page.screenshot(path=output / f'collect-focus-{width}.png')
+        page.locator('[data-clear-collect-site]').click()
+        assert page.locator('.spot-tag').count() == 0
+        assert page.locator('.collect-site-line').count() == 20
+        assert page.evaluate('collectionNodes.every((el,i)=>el===$("collect-sites").children[i])')
+        page.locator('#popup [data-thread-toggle]').click()
+        assert page.locator('.collect-site-line').count() == 0
+        page.keyboard.press('Escape')
+        assert page.locator('.collect-site-line').count() == 20
 
 
 def run(output: Path) -> None:

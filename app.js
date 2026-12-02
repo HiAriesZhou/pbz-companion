@@ -28,7 +28,8 @@ const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0
 const LEGEND_KEY='pbz-legend-collapsed-v1';
 let legendCollapsed=(()=>{try{return localStorage.getItem(LEGEND_KEY)==='1'}catch{return false}})();
 let legendModeExpanded=false;
-const isLegendCollapsed=()=>small()&&thread?!thread.legendExpanded:small()&&PBZModes.state.mode!=='quest'?!legendModeExpanded:legendCollapsed;
+const compactCollectLegend=()=>small()&&Boolean(activeCollectQuest()&&model.spot)&&size.h<=600;
+const isLegendCollapsed=()=>compactCollectLegend()|| (small()&&thread?!thread.legendExpanded:small()&&PBZModes.state.mode!=='quest'?!legendModeExpanded:legendCollapsed);
 const activeRel=()=>model.relHover||model.relFilter;
 const relQuestSet=type=>{const s=new Set();for(const [a,b,t] of LINKS)if(t===type){s.add(a);s.add(b)}return s};
 const neighbors=id=>LINKS.flatMap(([a,b],i)=>a===id||b===id?[{id:a===id?b:a,i}]:[]);
@@ -263,6 +264,7 @@ function renderPopup(){
  const qAnchor=thread?threadAnchor(q):anchor(q),activePin=qAnchor[0],isDone=done.has(q.id);
  const pins=q.pins.map(([id,l])=>`<button class="chip ${(model.spot?model.spot.id===id:id===activePin)?'active':''}" data-locate="${id}" data-slabel="${esc(l)}" data-owner="${q.id}">${ico('pin')}${esc(l)}</button>`).join('');
  pop.innerHTML=`<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(KIND_ICO[q.kind])}${q.kind}${q.kind==='主线'?' '+q.num:''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(qAnchor[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone?'on':''}" data-done="${q.id}" aria-pressed="${isDone}">${isDone?ico('check')+' 已完成':'标为完成'}</button><button class="p-thread" data-thread-toggle aria-pressed="${Boolean(thread)}">脉络</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
+ + (isCollectQuest(q)&&!thread?'<div class="p-site-status" hidden><span role="status"></span><button type="button" data-clear-collect-site>清除定位</button></div>':'')
  +`<div class="p-body">`
  +(thread?renderThreads(threadView()):`<p class="p-intro">${esc(q.intro)}</p>`
  +(q.warning?`<p class="warning">注意：${esc(q.warning)}</p>`:'')
@@ -275,6 +277,7 @@ function renderPopup(){
  +renderRelGroup('后续影响',unlocks)
  +renderRelGroup('相关剧情（不影响推进）',stories))
  +`</div>`;
+ if(isCollectQuest(q)&&!thread)syncCollectPopup();
  if(model.edge>=0){const el=pop.querySelector(`[data-rel-idx="${model.edge}"]`);if(el)el.scrollIntoView({block:'nearest',behavior:thread?'instant':'smooth'})}
 }
 function regionLabel(r,cx,cy,taken,overview,counts){
@@ -404,12 +407,27 @@ function drawCollectSites(){
  syncCollectSites();
 }
 function syncCollectSites(){
- for(const el of $('collect-sites').querySelectorAll('[data-collect-site]'))el.setAttribute('aria-pressed',String(+el.dataset.collectSite===model.spot?.id));
+ const pin=model.spot?.id;
+ for(const el of $('collect-sites').querySelectorAll('[data-collect-site]'))el.setAttribute('aria-pressed',String(+el.dataset.collectSite===pin));
+ for(const el of $('collect-sites').querySelectorAll('[data-site-edge]'))el.classList.toggle('active',+el.dataset.siteEdge===pin);
+}
+function syncCollectPopup(){
+ const q=activeCollectQuest(),pop=$('popup'),status=pop.querySelector('.p-site-status');
+ if(!q||!status||pop.hidden)return;
+ const spot=model.spot;
+ status.hidden=!spot;
+ status.querySelector('span').textContent=spot?`当前地点：${regions[marks[spot.id][0]]} · ${spot.label}`:'';
+ for(const button of pop.querySelectorAll('[data-locate],[data-spot]')){
+  const id=+(button.dataset.locate||button.dataset.spot);
+  const active=spot?id===spot.id&&(button.dataset.locate||button.dataset.slabel===spot.label):Boolean(button.dataset.locate)&&id===collectOrigin(q)[0];
+  button.classList.toggle('active',Boolean(active));
+  button.setAttribute('aria-pressed',String(Boolean(active)));
+ }
 }
 function drawSpot(){
  if(model.spot&&marks[model.spot.id]){
   const [wx,wy]=mapPoint(model.spot.id),x=sx(wx),y=sy(wy);
-  const tag=model.spot.label,tw=Math.ceil(textWidth(tag,11.5))+28,tx=clamp(x-tw/2,6,Math.max(6,size.w-tw-6)),ty=Math.max(6,y-36);
+  const tag=model.spot.label,tw=Math.ceil(textWidth(tag,11.5))+28,collect=activeCollectQuest(),tx=collect?x-tw/2:clamp(x-tw/2,6,Math.max(6,size.w-tw-6)),ty=collect?y-36:Math.max(6,y-36);
   $('spot').innerHTML=`<g class="inv-s" style="transform-origin:${x}px ${y}px"><circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text></g>`;
  }else{$('spot').innerHTML=''}
 }
@@ -421,6 +439,8 @@ function syncLegend(){
  toggle.setAttribute('aria-expanded',String(!collapsed));
  toggle.setAttribute('aria-label',collapsed?'展开图例':'收起图例');
  toggle.textContent=collapsed?'展开':'收起';
+ toggle.disabled=compactCollectLegend();
+ toggle.title=toggle.disabled?'清除定位后可展开图例':'收起或展开图例';
  const isQuest=PBZModes.state.mode==='quest';
  lg.querySelector('[data-thread-toggle]').setAttribute('aria-pressed',String(Boolean(thread)));
  lg.querySelectorAll('[data-lg-kind]').forEach(b=>b.setAttribute('aria-pressed',String(isQuest&&b.dataset.lgKind===model.kind)));
@@ -531,9 +551,65 @@ function visibleSpotBox(){
  }
  return box;
 }
+let collectPopupScroll=0;
+function collectSpotBox(){
+ const box=safe(),pop=$('popup');
+ if(small()){
+  box.t=$('legend').offsetTop+$('legend').offsetHeight+8;
+  box.b=pop.hidden?size.h-52:Math.max(pop.offsetTop,size.h*.54)-8;
+ }else if(!pop.hidden&&!isModal())box.r=Math.min(box.r,pop.offsetLeft-10);
+ const bar=$('pinbar');
+ if(!bar.hidden)box.b=Math.min(box.b,bar.offsetTop-8);
+ return box;
+}
+function panToCollectSpot(){
+ const box=collectSpotBox(),atlas=$('atlas').getBoundingClientRect(),spot=$('spot');
+ const tag=spot.querySelector('.spot-tag')?.getBoundingClientRect(),dot=spot.querySelector('.spot-dot')?.getBoundingClientRect();
+ if(!tag||!dot)return;
+ const shift=(lo,hi,min,max)=>hi-lo>max-min?(min+max-lo-hi)/2:Math.min(0,max-hi)+Math.max(0,min-lo);
+ const legend=$('legend'),boxes=small()?[box]:[
+  {...box,r:Math.min(box.r,legend.offsetLeft-8)},
+  {...box,t:Math.max(box.t,legend.offsetTop+legend.offsetHeight+8)}
+ ];
+ const candidates=boxes.filter(b=>b.r-b.l>=tag.width&&b.b-b.t>=dot.bottom-tag.top);
+ const moves=(candidates.length?candidates:[box]).map(b=>[
+  shift(tag.left-atlas.left,tag.right-atlas.left,b.l,b.r),
+  shift(tag.top-atlas.top,dot.bottom-atlas.top,b.t,b.b)
+ ]);
+ const [dx,dy]=moves.reduce((a,b)=>Math.hypot(...a)<=Math.hypot(...b)?a:b);
+ cancelMotion();applyCamera();zoomButtons(cam.k);
+ if(Math.abs(dx)>.25||Math.abs(dy)>.25)setTarget({k:cam.k,cx:cam.cx-dx/cam.k,cy:cam.cy-dy/cam.k});
+}
+function focusCollectSite(pinId,label,quest){
+ model.spot={id:pinId,label,quest:quest.id};
+ const pop=$('popup');
+ pop.classList.remove('expanded');
+ syncLegend();syncCollectPopup();
+ if(model.open&&(isModal()||small()&&collectSpotBox().b-collectSpotBox().t<48)){
+  collectPopupScroll=pop.querySelector('.p-body')?.scrollTop||0;
+  model.open=false;renderPopup();$('reopen')?.focus({preventScroll:true});
+ }else if(!model.open)renderPinbar();
+ syncCollectPopup();syncCollectSites();drawSpot();panToCollectSpot();
+}
+function clearCollectSpot(){
+ model.spot=null;syncLegend();syncCollectPopup();syncCollectSites();renderPinbar();drawSpot();
+ ($('popup').hidden?$('map'):$('popup').querySelector('[data-locate].active'))?.focus({preventScroll:true});
+}
+function reopenSpot(){
+ const q=byId.get(model.spot?.quest);
+ if(!q)return;
+ const sameQuestView=activeCollectQuest()===q;
+ PBZModes.state.mode='quest';model.picked=q.id;model.open=true;
+ model.pin=isCollectQuest(q)?collectOrigin(q)[0]:q.pins.some(([id])=>id===model.spot.id)?model.spot.id:0;
+ if(!sameQuestView){update();return}
+ renderPopup();
+ const body=$('popup').querySelector('.p-body');if(body)body.scrollTop=collectPopupScroll;
+ $('popup').querySelector('[data-locate].active')?.focus({preventScroll:true});
+}
 function focusSpot(pinId,label,ownerId,moveAnchor=false){
- model.picked=ownerId;model.edge=-1;
  const owner=byId.get(ownerId);
+ if(isCollectQuest(owner)&&activeCollectQuest()===owner){focusCollectSite(pinId,label,owner);return}
+ model.picked=ownerId;model.edge=-1;
  if(isCollectQuest(owner))model.pin=collectOrigin(owner)[0];
  else{
   model.region=marks[pinId][0];
@@ -572,7 +648,8 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.lgKind){if(PBZModes.state.mode!=='quest'){PBZModes.state.mode='quest';if(autoScoped){model.scope=0;model.region=0;autoScoped=false}}changeFilter(model.kind===d.lgKind?'全部':d.lgKind);return}
  if(d.lgRel){leaveThread();if(PBZModes.state.mode!=='quest'){PBZModes.state.mode='quest';if(autoScoped){model.scope=0;model.region=0;autoScoped=false}}model.relFilter=model.relFilter===d.lgRel?null:d.lgRel;model.relHover=null;update();return}
  if(d.lgDone!==undefined){leaveThread();if(PBZModes.state.mode!=='quest'){PBZModes.state.mode='quest';if(autoScoped){model.scope=0;model.region=0;autoScoped=false}}model.hideDone=!model.hideDone;update();return}
- if(d.lgSpot!==undefined){if(model.spot&&marks[model.spot.id]){const [x,y]=mapPoint(model.spot.id),box=PBZModes.state.mode==='quest'?visibleSpotBox():modeBox();const k=clamp(Math.max(cam.k,fitScale([x-115,y-92,x+115,y+92],box)),minZoom(),maxZoom());setTarget({k,cx:x-(box.l+box.r-size.w)/2/k,cy:y-(box.t+box.b-size.h)/2/k})}return}
+ if(d.clearCollectSite!==undefined){clearCollectSpot();return}
+ if(d.lgSpot!==undefined){if(activeCollectQuest()&&model.spot){panToCollectSpot();return}if(model.spot&&marks[model.spot.id]){const [x,y]=mapPoint(model.spot.id),box=PBZModes.state.mode==='quest'?visibleSpotBox():modeBox();const k=clamp(Math.max(cam.k,fitScale([x-115,y-92,x+115,y+92],box)),minZoom(),maxZoom());setTarget({k,cx:x-(box.l+box.r-size.w)/2/k,cy:y-(box.t+box.b-size.h)/2/k})}return}
  if(d.lgClear!==undefined){model.relFilter=null;model.relHover=null;model.hideDone=false;update();return}
  if(d.lgAll!==undefined){if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';layoutCam={...cam};applyCamera();model.kind='全部';update();return}
  if(d.mode){setMode(d.mode);return}
@@ -594,7 +671,7 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.collectSite){focusSpot(+d.collectSite,d.slabel,d.owner,true);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
- switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':{const q=byId.get(model.spot?.quest);if(q){PBZModes.state.mode='quest';model.picked=q.id;model.open=true;model.pin=isCollectQuest(q)?collectOrigin(q)[0]:q.pins.some(([id])=>id===model.spot.id)?model.spot.id:0;update()}break;}case 'clearspot':model.spot=null;renderPinbar();draw();break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
+ switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':reopenSpot();break;case 'clearspot':if(activeCollectQuest())clearCollectSpot();else{model.spot=null;renderPinbar();draw()}break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
 let sheetY=null;
 $('popup').addEventListener('pointerdown',e=>{if(e.target.closest('#grab')){sheetY=e.clientY}});
 window.addEventListener('pointerup',e=>{if(sheetY===null)return;const dy=e.clientY-sheetY;sheetY=null;if(dy>48){if($('popup').classList.contains('expanded'))$('popup').classList.remove('expanded');else clear()}else if(dy<-36)$('popup').classList.add('expanded')});
