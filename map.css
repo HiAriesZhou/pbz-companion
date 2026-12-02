@@ -123,3 +123,13 @@
 .thread-open .qnode .lead{stroke:#9c9581;stroke-width:.85;stroke-opacity:.65}
 .thread-open .qnode .node-ico{color:inherit}
 .thread-open .qnode.done .node-ico{color:#82c2a5}
+
+/* 收集地点的细线表示归属，不表示路线或顺序。 */
+.collect-site-line{fill:none;stroke:#76ae9f;stroke-width:1;stroke-opacity:.45;vector-effect:non-scaling-stroke;pointer-events:none}
+.collect-site{cursor:pointer}
+.collect-site .site-hit{fill:transparent}
+.collect-site .site-dot{fill:#111b1b;stroke:#d1b68a;stroke-width:1.5}
+.collect-site.is-item .site-dot{fill:#64b5a5;stroke:#142725}
+.collect-site:is(:hover,:focus-visible,[aria-pressed=true]) .site-dot{stroke:#f0d298;stroke-width:2}
+.qnode.regional-entry .nameplate{stroke-dasharray:3 2}
+#spot{pointer-events:none}

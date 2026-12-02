@@ -38,6 +38,8 @@ const inScope=q=>inLayer(q)&&hasRegion(q,model.scope);
 function baseVisible(){return quests.filter(q=>inScope(q)&&(!model.hideDone||!done.has(q.id)))}
 const isCollectQuest=q=>q?.kind==='收集';
 const collectOrigin=q=>q.pins[0];
+const collectibleSites=new Set(COLLECTIBLES.map(c=>`${c.questId}:${c.pinId}`));
+const activeCollectQuest=()=>{const q=byId.get(model.picked);return !thread&&PBZModes.state.mode==='quest'&&isCollectQuest(q)?q:null};
 function regionalEntry(q){
  if(!isCollectQuest(q)||q.id===model.picked||!model.scope||marks[collectOrigin(q)[0]][0]===model.scope)return null;
  return q.pins.find(([id])=>marks[id][0]===model.scope)||null;
@@ -288,7 +290,7 @@ function wirePath([start,control,mid,end]){
  return `M${start} Q${control} ${mid}${end?' T'+end:''}`;
 }
 function draw(view=modeView()){
- const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r],#map [data-sr-step],#map [data-cl-focus]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r','data-sr-step','data-cl-focus'].includes(a.name));
+ const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r],#map [data-sr-step],#map [data-cl-focus],#map [data-collect-site]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r','data-sr-step','data-cl-focus','data-collect-site'].includes(a.name));
  $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${layoutCam.k})`);
  const taken=obstacles(),mode=PBZModes.state.mode,summarize=mode==='collect'&&small()&&!model.scope;
  const flow=mode==='quest'?threadView():null;
@@ -296,7 +298,7 @@ function draw(view=modeView()){
  if(counts)for(const c of view.items)counts.set(c.region,(counts.get(c.region)||0)+1);
  const baseQs=flow?quests.filter(q=>flow.nodes.has(q.id)):overview||mode!=='quest'?[]:baseVisible(),baseSet=new Set(baseQs.map(q=>q.id));
  const selected=model.picked,near=neighbors(selected),nearIds=new Set(near.map(e=>e.id));
- const guestQs=!flow&&selected&&!overview?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(q.id===selected||nearIds.has(q.id))):[];
+ const guestQs=!flow&&selected?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(!overview&&(q.id===selected||nearIds.has(q.id))||q.id===selected&&isCollectQuest(q))):[];
  const pts=new Map();
  if(flow&&!isModal()&&!$('popup').hidden){const r=$('popup').getBoundingClientRect(),base=$('atlas').getBoundingClientRect();taken.push({x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height})}
  for(const q of baseQs){const [x,y]=mapPoint((flow?threadAnchor(q):regionalEntry(q)||baseAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
@@ -305,6 +307,7 @@ function draw(view=modeView()){
  if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
  else drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow});
  if(flow)$('spot').replaceChildren();else drawSpot();
+ drawCollectSites();
  zoomButtons(target?.k??cam.k);
  if(restoreAttr)$('map').querySelector(`[${restoreAttr.name}="${CSS.escape(restoreAttr.value)}"]`)?.focus({preventScroll:true});
 }
@@ -385,6 +388,23 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
   for(let i=1;i<9;i++){const A=pts.get('m'+i),B=pts.get('m'+(i+1));if(A&&B)lines.push(`<path d="M${A}L${B}" stroke="rgba(207,169,104,.38)" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none"/>`)}
  }
  $('lines').innerHTML=lines.join('');
+}
+function drawCollectSites(){
+ const layer=$('collect-sites'),quest=activeCollectQuest();
+ if(!quest){layer.replaceChildren();return}
+ const project=id=>{const [x,y]=mapPoint(id);return [sx(x),sy(y)]};
+ const origin=collectOrigin(quest)[0],start=project(origin),lines=[],nodes=[];
+ for(const [id,label] of new Map(quest.pins)){
+  if(id===origin)continue;
+  const [x,y]=project(id),item=collectibleSites.has(`${quest.id}:${id}`);
+  lines.push(`<path class="collect-site-line" data-site-edge="${id}" d="M${start}L${x} ${y}"/>`);
+  nodes.push(`<g class="collect-site${item?' is-item':''}" data-collect-site="${id}" data-owner="${quest.id}" data-slabel="${esc(label)}" role="button" tabindex="0" aria-label="${esc(label)}"><title>${esc(label)}</title><g class="inv-s" style="transform-origin:${x}px ${y}px"><circle class="site-hit" cx="${x}" cy="${y}" r="9"/><circle class="site-dot" cx="${x}" cy="${y}" r="4"/></g></g>`);
+ }
+ layer.innerHTML=lines.join('')+nodes.join('');
+ syncCollectSites();
+}
+function syncCollectSites(){
+ for(const el of $('collect-sites').querySelectorAll('[data-collect-site]'))el.setAttribute('aria-pressed',String(+el.dataset.collectSite===model.spot?.id));
 }
 function drawSpot(){
  if(model.spot&&marks[model.spot.id]){
@@ -544,7 +564,7 @@ $('legend').addEventListener('pointerover',e=>{
 $('legend').addEventListener('pointerleave',()=>{
  if(model.relHover){model.relHover=null;draw()}
 });
-document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-k],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-lg-toggle],[data-lg-kind],[data-lg-rel],[data-lg-done],[data-lg-spot],[data-lg-clear],[data-lg-all],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
+document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-k],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-rel],[data-lg-done],[data-lg-spot],[data-lg-clear],[data-lg-all],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
  if(d.threadToggle!==undefined){toggleThread(b);return}
  if(d.threadGroup!==undefined&&thread){const group=d.threadGroup;thread.group=group||null;model.edge=-1;update(fitThread);$('popup').querySelector(`[data-thread-group="${CSS.escape(group)}"]`)?.focus({preventScroll:true});return}
  if(d.threadNode&&thread){pick(d.threadNode);$('popup').querySelector('[data-thread-toggle]')?.focus({preventScroll:true});return}
@@ -572,6 +592,7 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.k){changeFilter(d.k);return}
  if(d.done){toggleDone(d.done);return}
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
+ if(d.collectSite){focusSpot(+d.collectSite,d.slabel,d.owner,true);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
  switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':{const q=byId.get(model.spot?.quest);if(q){PBZModes.state.mode='quest';model.picked=q.id;model.open=true;model.pin=isCollectQuest(q)?collectOrigin(q)[0]:q.pins.some(([id])=>id===model.spot.id)?model.spot.id:0;update()}break;}case 'clearspot':model.spot=null;renderPinbar();draw();break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
 let sheetY=null;

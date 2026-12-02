@@ -465,6 +465,33 @@ def check_threads(page, output):
     assert not page.locator('#atlas').evaluate('el=>el.classList.contains("thread-open")')
 
 
+def check_collect_sites(page, output):
+    page.set_viewport_size({'width': 1280, 'height': 860})
+    page.reload()
+    page.locator('#legend [data-lg-kind="收集"]').click()
+    quests_to_check = page.evaluate("quests.filter(q=>q.kind==='收集').map(q=>[q.id,q.pins.map(p=>p[0])])")
+    assert len(quests_to_check) == 9
+    for quest, pins in quests_to_check:
+        page.locator(f'.qnode[data-pick="{quest}"]').dispatch_event('click')
+        assert page.locator(f'.qnode[data-pick="{quest}"]').get_attribute('data-anchor-pin') == str(pins[0])
+        actual = page.locator('[data-collect-site]').evaluate_all('xs=>xs.map(e=>+e.dataset.collectSite)')
+        assert actual == pins[1:]
+        assert page.locator('.collect-site-line').count() == len(actual)
+        assert page.evaluate('''origin => {
+            const [wx,wy]=mapPoint(origin);
+            return [...document.querySelectorAll('.collect-site-line')].every(line=>{
+                const a=line.getPointAtLength(0),b=line.getPointAtLength(line.getTotalLength());
+                const [x,y]=mapPoint(+line.dataset.siteEdge);
+                return Math.hypot(a.x-sx(wx),a.y-sy(wy))<.01&&Math.hypot(b.x-sx(x),b.y-sy(y))<.01;
+            });
+        }''', pins[0])
+        if quest == 'zhang-treasures':
+            assert page.locator('.collect-site.is-item').count() == 16
+            page.screenshot(path=output / 'collection-sites-1280.png')
+        page.locator('#clear').click()
+        assert page.locator('[data-collect-site]').count() == 0
+
+
 def run(output: Path) -> None:
     with sync_playwright() as engine:
         browser = engine.chromium.launch(channel='chrome', headless=True)
@@ -741,6 +768,7 @@ def run(output: Path) -> None:
         assert page.locator('#lg-body').is_visible()
 
         check_threads(page, output)
+        check_collect_sites(page, output)
         assert not errors and not external, (errors, external)
         print(f'通过：玩家速查卡片（物品/材料/线索/人物位置直达/进度勾选/零外链），零偏移，三档响应式，{len(ids)} 个任务，{len(pins)} 处点位。外部请求 0，页面错误 0。')
         browser.close()
