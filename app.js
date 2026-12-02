@@ -36,8 +36,14 @@ const hasRegion=(q,r)=>!r||q.pins.some(([id])=>marks[id][0]===r);
 const inLayer=q=>model.kind==='全部'||q.kind===model.kind;
 const inScope=q=>inLayer(q)&&hasRegion(q,model.scope);
 function baseVisible(){return quests.filter(q=>inScope(q)&&(!model.hideDone||!done.has(q.id)))}
-function baseAnchor(q){return q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>marks[id][0]===(model.scope||model.region))||q.pins[0]}
-function guestAnchor(q){return q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>SCENES[model.picked+':'+q.id]===id&&(!model.scope||marks[id][0]===model.scope))||q.pins.find(([id])=>marks[id][0]===(model.scope||model.region))||q.pins[0]}
+const isCollectQuest=q=>q?.kind==='收集';
+const collectOrigin=q=>q.pins[0];
+function regionalEntry(q){
+ if(!isCollectQuest(q)||q.id===model.picked||!model.scope||marks[collectOrigin(q)[0]][0]===model.scope)return null;
+ return q.pins.find(([id])=>marks[id][0]===model.scope)||null;
+}
+function baseAnchor(q){return isCollectQuest(q)?collectOrigin(q):q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>marks[id][0]===(model.scope||model.region))||q.pins[0]}
+function guestAnchor(q){return isCollectQuest(q)?collectOrigin(q):q.pins.find(([id])=>id===model.pin&&q.id===model.picked)||q.pins.find(([id])=>SCENES[model.picked+':'+q.id]===id&&(!model.scope||marks[id][0]===model.scope))||q.pins.find(([id])=>marks[id][0]===(model.scope||model.region))||q.pins[0]}
 const regionalOverview=()=>small()&&!model.scope&&model.kind==='全部';
 function anchor(q){return !regionalOverview()&&inScope(q)?baseAnchor(q):guestAnchor(q)}
 function mapPoint(id){const [r,x,y]=marks[id],[cx,cy]=sheet[r];return [cx+(x-128)*.88,cy+(y-128)*.88]}
@@ -204,7 +210,7 @@ function threadView(){
  return {groups,shown,edges,nodes};
 }
 function threadStyle(g){return `--thread-color:${g.color};--thread-dash:${g.dash}`}
-function threadAnchor(q){return q.pins.find(([id])=>q.id===model.picked&&id===model.pin)||q.pins[0]}
+function threadAnchor(q){return isCollectQuest(q)?collectOrigin(q):q.pins.find(([id])=>q.id===model.picked&&id===model.pin)||q.pins[0]}
 function fitThread(){
  const points=[...threadView().nodes.keys()].map(id=>mapPoint(threadAnchor(byId.get(id))[0]));
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]),box=safe();
@@ -293,7 +299,7 @@ function draw(view=modeView()){
  const guestQs=!flow&&selected&&!overview?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(q.id===selected||nearIds.has(q.id))):[];
  const pts=new Map();
  if(flow&&!isModal()&&!$('popup').hidden){const r=$('popup').getBoundingClientRect(),base=$('atlas').getBoundingClientRect();taken.push({x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height})}
- for(const q of baseQs){const [x,y]=mapPoint((flow?threadAnchor(q):baseAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
+ for(const q of baseQs){const [x,y]=mapPoint((flow?threadAnchor(q):regionalEntry(q)||baseAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
  $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview||summarize,counts)).join('');
  refreshRegionTabs(sceneMatrix());
  if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
@@ -344,7 +350,7 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
  const ns=[],boxes=new Map();
  const rel=flow?null:activeRel(),relIds=rel?relQuestSet(rel):null;
  const relNearIds=selected&&rel?new Set(near.filter(({i})=>LINKS[i][2]===rel).map(e=>e.id)):null;
- const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id);const name=(q.kind==='主线'?q.num+' ':'')+q.name,w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);boxes.set(q.id,b);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
+ const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id),entry=!flow&&regionalEntry(q);const name=(q.kind==='主线'?q.num+' ':'')+q.name+(entry?' · 本区地点':''),w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);boxes.set(q.id,b);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
   const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
   const halo=selected===q.id?`<circle class="halo" cx="${x}" cy="${y}" r="11"/>`:'';
   const plate=q.kind==='主线'
@@ -358,12 +364,12 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
   const ring=junction?`<circle class="thread-junction" cx="${x}" cy="${y}" r="7"/>`:'';
   const point=flow?`${ring}<circle class="thread-point" cx="${x}" cy="${y}" r="4"/>`:`${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g>`;
   const nameplate=flow?`<rect class="nameplate thread-plate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="5"/>`:plate;
-  const location=esc((flow?threadAnchor(q):anchor(q))[1]);
+  const location=esc((flow?threadAnchor(q):entry||anchor(q))[1]);
   const relMatch=!selected&&relIds&&relIds.has(q.id);
-  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${relMatch?'rel-match':''} ${dimmed?'unrelated':''}" aria-label="${q.kind}：${q.name}${isDone?'（已完成）':''}${guest?'，跨类关联':''}${junction?'，脉络交汇':''}"><title>${q.kind} · ${q.name} · ${location}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark inv-s" style="transform-origin:${x}px ${y}px">${point}</g><g class="plate inv-s" data-ax="${tx}" data-ay="${ty}" style="transform-origin:${tx}px ${ty}px">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
+  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${relMatch?'rel-match':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${q.kind}：${q.name}${entry?'（本区地点）':''}${isDone?'（已完成）':''}${guest?'，跨类关联':''}${junction?'，脉络交汇':''}"><title>${q.kind} · ${q.name} · ${location}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark inv-s" style="transform-origin:${x}px ${y}px">${point}</g><g class="plate inv-s" data-ax="${tx}" data-ay="${ty}" style="transform-origin:${tx}px ${ty}px">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
  };
  for(const q of baseQs)renderNode(q,false);
- for(const q of guestQs){const [x,y]=mapPoint(guestAnchor(q)[0]);pts.set(q.id,[sx(x),sy(y)]);renderNode(q,true)}
+ for(const q of guestQs){const [x,y]=mapPoint((regionalEntry(q)||guestAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);renderNode(q,true)}
  $('labels').innerHTML=ns.join('');
  const lines=[];
  if(flow){
@@ -506,10 +512,15 @@ function visibleSpotBox(){
  return box;
 }
 function focusSpot(pinId,label,ownerId,moveAnchor=false){
- model.picked=ownerId;model.edge=-1;model.region=marks[pinId][0];
- if(model.scope)model.scope=model.region;
- if(moveAnchor||byId.get(ownerId).pins.some(([p])=>p===pinId))model.pin=pinId;
- else if(marks[model.pin]?.[0]!==model.region)model.pin=0;
+ model.picked=ownerId;model.edge=-1;
+ const owner=byId.get(ownerId);
+ if(isCollectQuest(owner))model.pin=collectOrigin(owner)[0];
+ else{
+  model.region=marks[pinId][0];
+  if(model.scope)model.scope=model.region;
+  if(moveAnchor||owner.pins.some(([p])=>p===pinId))model.pin=pinId;
+  else if(marks[model.pin]?.[0]!==model.region)model.pin=0;
+ }
  model.spot={id:pinId,label,quest:ownerId};
  if(isModal())model.open=false;
  if(small())$('popup').classList.remove('expanded');
@@ -562,7 +573,7 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.done){toggleDone(d.done);return}
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
- switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':{const q=byId.get(model.spot?.quest);if(q){PBZModes.state.mode='quest';model.picked=q.id;model.open=true;model.pin=q.pins.some(([id])=>id===model.spot.id)?model.spot.id:0;update()}break;}case 'clearspot':model.spot=null;renderPinbar();draw();break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
+ switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':{const q=byId.get(model.spot?.quest);if(q){PBZModes.state.mode='quest';model.picked=q.id;model.open=true;model.pin=isCollectQuest(q)?collectOrigin(q)[0]:q.pins.some(([id])=>id===model.spot.id)?model.spot.id:0;update()}break;}case 'clearspot':model.spot=null;renderPinbar();draw();break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
 let sheetY=null;
 $('popup').addEventListener('pointerdown',e=>{if(e.target.closest('#grab')){sheetY=e.clientY}});
 window.addEventListener('pointerup',e=>{if(sheetY===null)return;const dy=e.clientY-sheetY;sheetY=null;if(dy>48){if($('popup').classList.contains('expanded'))$('popup').classList.remove('expanded');else clear()}else if(dy<-36)$('popup').classList.add('expanded')});

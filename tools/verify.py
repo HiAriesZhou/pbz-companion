@@ -25,7 +25,7 @@ def check_regions(page):
         expected = page.evaluate('r=>quests.filter(q=>q.pins.some(([p])=>marks[p][0]===r)).map(q=>q.id)', region)
         actual = page.locator('.qnode').evaluate_all('xs=>xs.map(x=>x.dataset.pick)')
         assert expected and actual == expected, (region, actual, expected)
-        assert page.evaluate('r=>baseVisible().every(q=>marks[baseAnchor(q)[0]][0]===r)', region)
+        assert page.evaluate('r=>baseVisible().every(q=>marks[(regionalEntry(q)||baseAnchor(q))[0]][0]===r)', region)
         page.locator('#home').click()
     assert page.evaluate('model.scope') == 0
 
@@ -584,7 +584,8 @@ def run(output: Path) -> None:
                 checked.quests++;
                 for (const [id] of q.pins) {
                     panel.querySelector(`[data-locate="${id}"]`).click();
-                    if (!panel.hidden && model.pin === id && anchor(q)[0] === id && $('spot').querySelector('.spot-dot')) checked.pins++;
+                    const expectedAnchor = q.kind === '收集' ? q.pins[0][0] : id;
+                    if (!panel.hidden && model.spot?.id === id && model.pin === expectedAnchor && anchor(q)[0] === expectedAnchor && $('spot').querySelector('.spot-dot')) checked.pins++;
                 }
                 $('clear').click();
             }
