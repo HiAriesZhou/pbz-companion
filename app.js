@@ -11,13 +11,13 @@ const ico=(id,cls='')=>`<svg class="ico ${cls}" aria-hidden="true"><use href="#i
 const pinNames=new Map();for(const q of quests)for(const [id,l] of q.pins)if(!pinNames.has(id))pinNames.set(id,l);
 const pinPlace=id=>`${regions[marks[id][0]]} · ${pinNames.get(id)||marks[id][3]}`;
 const LINK_META={
-  item:{name:'道具',ico:'item',rx:10,marker:'url(#arrow-item)',box:true},
-  mat:{name:'材料',ico:'mat',rx:10,marker:'url(#arrow-mat)',box:true},
-  clue:{name:'线索',ico:'clue',rx:10,marker:'',box:true},
-  path:{name:'通路',ico:'path',rx:3,marker:'url(#arrow-path)',box:true},
-  story:{name:'剧情',ico:'',rx:0,marker:'',box:false},
-  end:{name:'结局',ico:'end',rx:10,marker:'url(#arrow-end)',box:true},
-  main:{name:'主线',ico:'',rx:0,marker:'url(#arrow-main)',box:false}
+  item:{name:'道具',ico:'item',rx:10,directed:true,box:true},
+  mat:{name:'材料',ico:'mat',rx:10,directed:true,box:true},
+  clue:{name:'线索',ico:'clue',rx:10,box:true},
+  path:{name:'通路',ico:'path',rx:3,directed:true,box:true},
+  story:{name:'剧情',ico:'',rx:0,box:false},
+  end:{name:'结局',ico:'end',rx:10,directed:true,box:true},
+  main:{name:'主线',ico:'',rx:0,directed:true,box:false}
 };
 const STORE_KEY='pb0-quest-done-v1';
 const done=new Set((()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||'[]')}catch{return []}})());
@@ -289,9 +289,6 @@ function regionLabel(r,cx,cy,taken,overview,counts){
  const skin=overview?' area-count':'';
  return `<g class="area-label${skin}${active?' area-current':''}" role="button" tabindex="0" data-r="${r}" aria-label="放大${n}" aria-pressed="${active}"><title>查看${n}的任务</title><g class="inv-s" data-ax="${ox}" data-ay="${oy}" style="transform-origin:${ox}px ${oy}px"><rect x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="${overview?5:0}"/><text x="${b.x+4}" y="${b.y+(overview?18:17)}" style="font-size:${fs}px">${label}</text></g></g>`;
 }
-function wirePath([start,control,mid,end]){
- return `M${start} Q${control} ${mid}${end?' T'+end:''}`;
-}
 function draw(view=modeView()){
  const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r],#map [data-sr-step],#map [data-cl-focus],#map [data-collect-site]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r','data-sr-step','data-cl-focus','data-collect-site'].includes(a.name));
  $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${layoutCam.k})`);
@@ -314,8 +311,7 @@ function draw(view=modeView()){
  zoomButtons(target?.k??cam.k);
  if(restoreAttr)$('map').querySelector(`[${restoreAttr.name}="${CSS.escape(restoreAttr.value)}"]`)?.focus({preventScroll:true});
 }
-function drawThreadWire(i,points,groups){
- const [a,b,type,badge,why]=LINKS[i],start=points.get(a),end=points.get(b);
+function questCurve(start,end,i){
  const [x,y]=start,[u,v]=end,dx=u-x,dy=v-y,d=Math.hypot(dx,dy);
  // 相反方向的边向各自左侧弯曲；同一点位的关联用短回环。
  const bow=Math.min(34,d*.17),side=1+(i%3)*.18;
@@ -324,39 +320,42 @@ function drawThreadWire(i,points,groups){
  const path=`M${start}C${c1} ${c2} ${end}`;
  const mx=(x+3*c1[0]+3*c2[0]+u)/8,my=(y+3*c1[1]+3*c2[1]+v)/8;
  const angle=Math.atan2(v-y+c2[1]-c1[1],u-x+c2[0]-c1[0])*180/Math.PI;
+ return {path,mx,my,angle};
+}
+function wireArrow({mx,my,angle},className){
+ return `<g class="inv-s" style="transform-origin:${mx}px ${my}px"><path class="${className}" d="M-3 -3L1 0L-3 3" transform="translate(${mx} ${my}) rotate(${angle})"/></g>`;
+}
+function drawThreadWire(i,points,groups){
+ const [a,b,type,badge,why]=LINKS[i],curve=questCurve(points.get(a),points.get(b),i),{path}=curve;
  const label=esc(`${byId.get(a).name} → ${byId.get(b).name}：${badge||LINK_META[type].name}。${why}`);
  const paint=groups.length===1?threadStyle(groups[0]):'--thread-color:#e9e0cc;--thread-dash:3 3';
- return `<g class="wire thread-wire${model.edge===i?' active':''}" tabindex="0" role="button" data-edge="${i}" style="${paint}" aria-label="${label}"><title>${groups.map(g=>esc(g.title)).join('、')} · ${label}</title><path class="thread-hit" d="${path}"/><path class="thread-casing" d="${path}"/><path class="visible" d="${path}"/><g class="inv-s" style="transform-origin:${mx}px ${my}px"><path class="thread-arrow" d="M-3 -3L1 0L-3 3" transform="translate(${mx} ${my}) rotate(${angle})"/></g></g>`;
+ return `<g class="wire thread-wire${model.edge===i?' active':''}" tabindex="0" role="button" data-edge="${i}" style="${paint}" aria-label="${label}"><title>${groups.map(g=>esc(g.title)).join('、')} · ${label}</title><path class="thread-hit" d="${path}"/><path class="thread-casing" d="${path}"/><path class="visible" d="${path}"/>${wireArrow(curve,'thread-arrow')}</g>`;
 }
-function drawWireEntry(i,boxes,taken,lines,dim=false,forceActive=false){
- const [a,b,type,badge,why]=LINKS[i],A=boxes.get(a),B=boxes.get(b);if(!A||!B)return;
- const ax=A.x+A.w/2,ay=A.y+A.h/2,bx=B.x+B.w/2,by=B.y+B.h/2,dx=bx-ax,dy=by-ay;
- const crop=(w,h)=>Math.min(w/2/(Math.abs(dx)||.01),h/2/(Math.abs(dy)||.01));
- const u=crop(A.w,A.h),v=crop(B.w,B.h);
- const start=[ax+dx*u,ay+dy*u],end=[bx-dx*v,by-dy*v];
+function drawWireEntry(i,points,taken,lines,dim=false,forceActive=false){
+ const [a,b,type,badge,why]=LINKS[i],start=points.get(a),end=points.get(b);if(!start||!end)return;
+ const curve=questCurve(start,end,i),{path,mx,my}=curve;
  const meta=LINK_META[type],activeCls=(model.edge===i||forceActive)?'active':'',dimCls=dim?'wire-dim':'';
+ const visible=`<path class="visible" d="${path}"/>${meta.directed?wireArrow(curve,'wire-arrow'):''}`;
  if(type==='main'){
-  const mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2-8;
-  const points=[start,[mx,my],end];
-  lines.push(`<g class="wire wire-main ${dimCls}" data-main="${i}"><path class="visible" d="${wirePath(points)}" marker-end="${meta.marker}"/></g>`);
+  lines.push(`<g class="wire wire-main ${dimCls}" data-main="${i}">${visible}</g>`);
   return;
  }
  const hasIco=Boolean(meta.box&&meta.ico);
  const lw=Math.ceil(textWidth(badge,11))+(meta.box?(hasIco?26:14):6),lh=20;
- const k=(i%3-1)*14,mx=(start[0]+end[0])/2,my=(start[1]+end[1])/2+k;
- const lb=place(mx,my,lw,lh,taken,true),lx=lb.x+lb.w/2,ly=lb.y+lh/2;
- const points=[start,[(start[0]+lx)/2,ly],[lx,ly],end],path=wirePath(points);
+ // 胶囊和任务标牌一样单独避让，线身始终由两端地标决定。
+ const lb=place(mx,my-19,lw,lh,taken,true),lx=lb.x+lb.w/2,ly=lb.y+lh/2;
+ const tx=clamp(mx,lb.x,lb.x+lw),ty=clamp(my,lb.y,lb.y+lh),lead=`M${mx} ${my}L${tx} ${ty}`;
  const badgeEl=meta.box
   ?`<rect class="badge-bg" x="${lb.x}" y="${lb.y}" width="${lw}" height="${lh}" rx="${meta.rx}"/>${hasIco?`<use class="wire-ico" href="#ico-${meta.ico}" x="${lb.x+6}" y="${lb.y+4}" width="12" height="12"/><text x="${lb.x+21}" y="${ly+3.8}">${esc(badge)}</text>`:`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`}`
   :`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`;
  const label=esc(`${meta.name}：${badge}，${why}`);
- lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls} ${dimCls}" data-edge="${i}" aria-label="${label}"><title>${label}</title><path class="line-hit" d="${path}"/><path class="visible" d="${path}" ${meta.marker?`marker-end="${meta.marker}"`:''}/><g class="wire-label inv-s" style="transform-origin:${lx}px ${ly}px">${badgeEl}</g></g>`);
+ lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls} ${dimCls}" data-edge="${i}" aria-label="${label}"><title>${label}</title><path class="line-hit" d="${path} ${lead}"/>${visible}<path class="wire-lead" d="${lead}"/><g class="wire-label inv-s" style="transform-origin:${tx}px ${ty}px">${badgeEl}</g></g>`);
 }
 function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
- const ns=[],boxes=new Map();
+ const ns=[];
  const rel=flow?null:activeRel(),relIds=rel?relQuestSet(rel):null;
  const relNearIds=selected&&rel?new Set(near.filter(({i})=>LINKS[i][2]===rel).map(e=>e.id)):null;
- const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id),entry=!flow&&regionalEntry(q);const name=(q.kind==='主线'?q.num+' ':'')+q.name+(entry?' · 本区地点':''),w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);boxes.set(q.id,b);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
+ const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id),entry=!flow&&regionalEntry(q);const name=(q.kind==='主线'?q.num+' ':'')+q.name+(entry?' · 本区地点':''),w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
   const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
   const halo=selected===q.id?`<circle class="halo" cx="${x}" cy="${y}" r="11"/>`:'';
   const plate=q.kind==='主线'
@@ -383,10 +382,10 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
  }else if(selected){
   for(const {i} of near){
    const type=LINKS[i][2];
-   drawWireEntry(i,boxes,taken,lines,Boolean(rel&&type!==rel),Boolean(rel&&type===rel));
+   drawWireEntry(i,pts,taken,lines,Boolean(rel&&type!==rel),Boolean(rel&&type===rel));
   }
  }else if(rel){
-  for(let i=0;i<LINKS.length;i++)if(LINKS[i][2]===rel)drawWireEntry(i,boxes,taken,lines,false,true);
+  for(let i=0;i<LINKS.length;i++)if(LINKS[i][2]===rel)drawWireEntry(i,pts,taken,lines,false,true);
  }else if(model.kind==='主线'){
   for(let i=1;i<9;i++){const A=pts.get('m'+i),B=pts.get('m'+(i+1));if(A&&B)lines.push(`<path d="M${A}L${B}" stroke="rgba(207,169,104,.38)" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none"/>`)}
  }

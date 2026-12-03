@@ -91,6 +91,52 @@ def check_label_anchors(page, output=None):
     page.locator('#home').click()
 
 
+def check_quest_wire_anchors(page, output):
+    page.locator('[data-k="主线"]').click()
+    page.locator('.qnode[data-pick="m4"] text').click()
+    measure = '''() => [...document.querySelectorAll('#lines .wire')].map(wire=>{
+        const i=+(wire.dataset.edge??wire.dataset.main), [from,to,type,badge]=LINKS[i];
+        const path=wire.querySelector('.visible'), matrix=path.getScreenCTM();
+        const ends=[0,path.getTotalLength()].map(n=>path.getPointAtLength(n).matrixTransform(matrix));
+        const nodes=[from,to].map(id=>{
+            const lead=document.querySelector(`#labels [data-pick="${id}"] .lead`);
+            return lead.getPointAtLength(0).matrixTransform(lead.getScreenCTM());
+        });
+        const error=Math.max(...ends.map((p,j)=>Math.hypot(p.x-nodes[j].x,p.y-nodes[j].y)));
+        const arrow=wire.querySelector('.wire-arrow')?.getScreenCTM();
+        return {from,to,type,badge,error,arrowScale:arrow?Math.hypot(arrow.a,arrow.b):null};
+    })'''
+    before = page.evaluate(measure)
+    expected = {
+        ('m3', 'm4', 'main', ''), ('m4', 'm5', 'main', ''),
+        ('m4', 'dream', 'path', '井底传送门'), ('m4', 'cui', 'story', '井底遇小翠'),
+        ('m4', 'journey-home', 'path', '试验场通路'), ('m4', 'young-lan', 'path', '回报兰公子'),
+    }
+    k = page.evaluate('cam.k')
+    page.locator('#map').dispatch_event('wheel', {'deltaY': -430, 'clientX': 600, 'clientY': 380})
+    page.wait_for_function('!target && !frame && inputQuiet')
+    assert page.evaluate('cam.k') > k
+    after = page.evaluate(measure)
+    for edges in (before, after):
+        actual = {(e['from'], e['to'], e['type'], e['badge']) for e in edges}
+        assert actual == expected and len(edges) == len(expected), edges
+        assert max(e['error'] for e in edges) < .05, edges
+        assert all(e['arrowScale'] is not None for e in edges if e['type'] in ('main', 'path'))
+    assert all(abs(a['arrowScale'] - b['arrowScale']) < .01
+               for a, b in zip(before, after, strict=True) if a['arrowScale'] is not None)
+    page.screenshot(path=output / 'm4-anchored-wires.png')
+    page.locator('#home').click()
+    page.locator('.qnode[data-pick="m4"] text').click()
+    lead = page.locator('.wire-path', has_text='试验场通路').locator('.wire-lead')
+    x, y = lead.evaluate('''el=>{
+        const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());
+        return [p.x,p.y];
+    }''')
+    page.mouse.click(x, y)
+    assert '试验场通路' in page.locator('#popup .p-rel.active').inner_text()
+    page.locator('#home').click()
+
+
 def check_zoom_motion(page):
     page.locator('[data-k="全部"]').click()
     result = page.evaluate('''async () => {
@@ -574,6 +620,7 @@ def run(output: Path) -> None:
                 ['fist-heart','use-against-them'].every(id=>marks[byId.get(id).pins[0][0]][0]===252);
         }''')
 
+        check_quest_wire_anchors(page, output)
         check_label_anchors(page, output)
         check_zoom_motion(page)
         check_drag_pixels(page)

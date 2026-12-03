@@ -56,6 +56,15 @@
 .qnode.rel-match .nameplate,.qnode.rel-match .plate-shape{stroke:#d6b676;stroke-width:1.35}
 .wire.wire-dim{opacity:.15}
 
+/* 关系线固定在地标，引线单独指向避让后的文字。 */
+.wire-lead{fill:none;stroke:var(--wire-color,#61948a);stroke-opacity:.5;stroke-width:.85;vector-effect:non-scaling-stroke;pointer-events:none}
+.wire-arrow{fill:none;stroke:var(--wire-color);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.wire-item{--wire-color:#d49542}
+.wire-mat{--wire-color:#46b39d}
+.wire-path{--wire-color:#96a4a0}
+.wire-end{--wire-color:#d94b38}
+.wire-main{--wire-color:#c8a86b}
+
 /* 关联连线与深色玻璃胶囊标签 */
 .line-hit{stroke:transparent;stroke-width:14;fill:none;vector-effect:non-scaling-stroke}
 .wire path.visible{fill:none;vector-effect:non-scaling-stroke;transition:stroke-width .15s ease,opacity .15s ease}
