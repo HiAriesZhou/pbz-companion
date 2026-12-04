@@ -47,7 +47,7 @@ h1,h2,h3,p{margin:0}
 #tools button{min-width:38px;color:#d6ceb9}
 #tools button+button{border-left:1px solid var(--edge-soft)}
 
-/* 右上角常驻交互图例卡片：固定宽度、垂直平滑收展、支持图层与关系高亮 */
+/* 右上角常驻交互图例卡片：固定宽度、垂直平滑收展、提供任务分类与状态操作 */
 #legend{
   top:16px;right:16px;width:236px;padding:7px 9px;
   display:flex;flex-direction:column;

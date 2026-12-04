@@ -471,9 +471,8 @@ def check_threads(page, output):
     for width, height in [(1280, 860), (728, 800), (390, 800), (320, 568)]:
         page.set_viewport_size({'width': width, 'height': height})
         page.reload()
-        toggle = page.locator('#legend [data-thread-toggle]')
-        toggle.click()
-        assert '选一个任务' in page.locator('#lg-status').inner_text()
+        toggle = page.locator('#popup [data-thread-toggle]')
+        assert page.locator('#legend [data-thread-toggle]').count() == 0
         # 先锁定庞镇，并保留「主线」筛选：脉络仍应包含其他区域和任务类别。
         page.locator('[data-r="254"] text').click()
         before = page.evaluate('[model.scope,model.kind,cam.cx,cam.cy,cam.k]')
@@ -481,7 +480,7 @@ def check_threads(page, output):
         if width >= 1024:
             toggle.click()
         else:
-            page.locator('#popup [data-thread-toggle]').press('Enter')
+            toggle.press('Enter')
         tabs = page.locator('#popup .thread-tabs')
         assert {'玉儿', '龙柱与结局', '主线章节'} <= set(tabs.locator('button').all_text_contents())
         assert page.locator('.qnode[data-pick="m8"] .thread-junction').count() == 1
@@ -791,7 +790,7 @@ def run(output: Path) -> None:
                 const style = getComputedStyle(x);
                 return {width, height, radius: style.borderRadius, fits: x.scrollWidth <= x.clientWidth};
             })''')
-            assert len(pills) == 8 and all(p['fits'] for p in pills), (width, pills)
+            assert len(pills) == 6 and all(p['fits'] for p in pills), (width, pills)
             assert len({(round(p['width']), p['height'], p['radius']) for p in pills}) == 1, (width, pills)
             if width <= 650:
                 assert page.locator('.nameplate').count() == 0
@@ -882,10 +881,12 @@ def run(output: Path) -> None:
         page.keyboard.press('Escape')
         assert page.locator('#legend').is_visible()
         assert page.locator('#legend a').count() == 0
+        assert page.locator('#legend').get_by_role('button', name='收集', exact=True).count() == 1
+        assert page.locator('#modes').get_by_role('button', name='全收集', exact=True).count() == 1
         legend_text = page.locator('#legend').inner_text()
-        for label in ('图例', '任务', '关系', '状态', '主线', '迷局', '异闻', '收集', '物品', '脉络', '已完成', '定位'):
+        for label in ('图例', '任务', '状态', '主线', '迷局', '异闻', '收集', '已完成', '定位'):
             assert label in legend_text, label
-        for removed in ('材料', '线索', '通路', '结局'):
+        for removed in ('关系', '物品', '脉络', '材料', '线索', '通路', '结局'):
             assert removed not in legend_text, removed
 
         # 1) 图例点击任务分类切图层，再点回全部
@@ -894,19 +895,12 @@ def run(output: Path) -> None:
         page.locator('#legend [data-lg-kind="迷局"]').click()
         assert page.locator('#legend [data-lg-kind="全部"]').get_attribute('aria-pressed') == 'true'
 
-        # 2) 图例点击「物品」同时高亮道具与材料关联，悬停移出后保持锁定
-        page.locator('#legend [data-lg-rel="item"]').click()
-        assert page.locator('#legend [data-lg-rel="item"]').get_attribute('aria-pressed') == 'true'
-        assert page.locator('.qnode.rel-match').count() >= 4
-        assert page.locator('.wire.wire-item').count() >= 1
-        assert page.locator('.wire.wire-mat').count() >= 1
-        assert page.locator('#lg-status').is_visible()
-        page.locator('#legend [data-lg-rel="item"]').hover()
-        page.mouse.move(10, 10)
-        assert page.locator('.wire.wire-item').count() >= 1 and page.locator('.wire.wire-mat').count() >= 1
-        page.screenshot(path=output / 'legend-rel-item-1280.png')
-        page.locator('#legend [data-lg-clear]').click()
-        assert page.locator('.qnode.rel-match').count() == 0
+        # 选择任务后仍可查看道具和材料来源。
+        page.locator('.qnode[data-pick="pipa"]').press('Enter')
+        assert page.locator('#lines .wire-item').filter(has_text='破损琵琶').count() == 1
+        assert page.locator('#lines .wire-mat').filter(has_text='琴弦').count() == 1
+        assert page.get_by_role('button', name='脉络', exact=True).count() == 1
+        page.locator('#clear').click()
 
         # 3) 图例点击「已完成」隐藏已勾选任务
         before_nodes = page.locator('.qnode').count()
@@ -925,6 +919,10 @@ def run(output: Path) -> None:
         assert page.evaluate("getComputedStyle(document.querySelector('.area-current text')).textDecorationLine") == 'none'
         page.screenshot(path=output / 'region-current-1280.png')
         page.locator('.qnode[data-pick="m8"] text').click()
+        page.set_viewport_size({'width': 900, 'height': 800})
+        page.wait_for_function('size.w === 900')
+        page.set_viewport_size({'width': 1280, 'height': 800})
+        page.wait_for_function("size.w === 1280 && Math.abs(document.querySelector('#popup').getBoundingClientRect().top - document.querySelector('#legend').getBoundingClientRect().bottom - 12) < 2")
         expanded_box = page.locator('#legend').bounding_box()
         expanded_head = page.locator('#legend .lg-head').bounding_box()
         page.locator('#legend [data-lg-toggle]').click()

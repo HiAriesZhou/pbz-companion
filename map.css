@@ -53,8 +53,6 @@
 .qnode.picked .lead{stroke:#d6b676;stroke-width:1.25}
 .unrelated{opacity:.26}
 .unrelated:hover{opacity:.78}
-.qnode.rel-match .nameplate,.qnode.rel-match .plate-shape{stroke:#d6b676;stroke-width:1.35}
-.wire.wire-dim{opacity:.15}
 
 /* 关系线固定在地标，引线单独指向避让后的文字。 */
 .wire-lead{fill:none;stroke:var(--wire-color,#61948a);stroke-opacity:.5;stroke-width:.85;vector-effect:non-scaling-stroke;pointer-events:none}

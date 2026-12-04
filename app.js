@@ -24,16 +24,12 @@ const done=new Set((()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||
 function saveDone(){try{localStorage.setItem(STORE_KEY,JSON.stringify([...done]))}catch{}}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const textWidth=(s,fs)=>[...s].reduce((w,ch)=>w+(/[\x00-\x7f·]/.test(ch)?fs*.56:fs),0);
-const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null,relFilter:null,relHover:null,hideDone:false},cam={cx:500,cy:310,k:1},size={w:0,h:0};
+const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null,hideDone:false},cam={cx:500,cy:310,k:1},size={w:0,h:0};
 const LEGEND_KEY='pbz-legend-collapsed-v1';
 let legendCollapsed=(()=>{try{return localStorage.getItem(LEGEND_KEY)==='1'}catch{return false}})();
 let collectLegendExpanded=false;
 const compactCollectLegend=()=>small()&&Boolean(activeCollectQuest()&&model.spot)&&size.h<=600;
 const isLegendCollapsed=()=>compactCollectLegend()?!collectLegendExpanded:small()&&thread?!thread.legendExpanded:legendCollapsed;
-const REL_GROUPS={item:{name:'物品',types:new Set(['item','mat'])}};
-const matchesRel=(type,rel)=>Boolean(rel&&(REL_GROUPS[rel]?REL_GROUPS[rel].types.has(type):type===rel));
-const activeRel=()=>model.relHover||model.relFilter;
-const relQuestSet=rel=>{const s=new Set();for(const [a,b,t] of LINKS)if(matchesRel(t,rel)){s.add(a);s.add(b)}return s};
 const neighbors=id=>LINKS.flatMap(([a,b],i)=>a===id||b===id?[{id:a===id?b:a,i}]:[]);
 const hasRegion=(q,r)=>!r||q.pins.some(([id])=>marks[id][0]===r);
 const inLayer=q=>model.kind==='全部'||q.kind===model.kind;
@@ -211,7 +207,7 @@ const groupedEdges=new Set(threadGroups.flatMap(g=>g.edges));
 LINKS.forEach((e,i)=>{if(!groupedEdges.has(i))threadGroups.push({id:`edge-${e[0]}-${e[1]}`,title:e[3],edges:[i]})});
 const threadColors=['#ebbd75','#81cec0','#ec9988','#c6a7eb','#9bbfe4'];
 const threadDashes=['none','8 4','2 4','10 4 2 4','5 3'];
-let thread=null,threadHint=false;
+let thread=null;
 function threadView(){
  if(!thread)return null;
  const groups=threadGroups.filter(g=>g.edges.some(i=>LINKS[i].slice(0,2).includes(model.picked)))
@@ -247,8 +243,7 @@ function leaveThread(){
 }
 function toggleThread(trigger){
  if(thread){leaveThread();update();if(!trigger.isConnected)$('popup').querySelector('[data-thread-toggle]')?.focus();return}
- if(PBZModes.state.mode!=='quest'||!model.picked){threadHint=true;syncLegend();return}
- threadHint=false;
+ if(PBZModes.state.mode!=='quest'||!model.picked)return;
  thread={camera:{...cam},layout:{...layoutCam},viewport:[size.w,size.h],group:null,expanded:$('popup').classList.contains('expanded'),selection:
   {picked:model.picked,pin:model.pin,edge:model.edge,open:model.open,spot:model.spot}};
  $('popup').classList.remove('expanded');
@@ -346,13 +341,13 @@ function drawThreadWire(i,points,groups){
  const paint=groups.length===1?threadStyle(groups[0]):'--thread-color:#e9e0cc;--thread-dash:3 3';
  return `<g class="wire thread-wire${model.edge===i?' active':''}" tabindex="0" role="button" data-edge="${i}" style="${paint}" aria-label="${label}"><title>${groups.map(g=>esc(g.title)).join('、')} · ${label}</title><path class="thread-hit" d="${path}"/><path class="thread-casing" d="${path}"/><path class="visible" d="${path}"/>${wireArrow(curve,'thread-arrow')}</g>`;
 }
-function drawWireEntry(i,points,taken,lines,dim=false,forceActive=false){
+function drawWireEntry(i,points,taken,lines){
  const [a,b,type,badge,why]=LINKS[i],start=points.get(a),end=points.get(b);if(!start||!end)return;
  const curve=questCurve(start,end,i),{path,mx,my}=curve;
- const meta=LINK_META[type],activeCls=(model.edge===i||forceActive)?'active':'',dimCls=dim?'wire-dim':'';
+ const meta=LINK_META[type],activeCls=model.edge===i?'active':'';
  const visible=`<path class="visible" d="${path}"/>${meta.directed?wireArrow(curve,'wire-arrow'):''}`;
  if(type==='main'){
-  lines.push(`<g class="wire wire-main ${dimCls}" data-main="${i}">${visible}</g>`);
+  lines.push(`<g class="wire wire-main" data-main="${i}">${visible}</g>`);
   return;
  }
  const hasIco=Boolean(meta.box&&meta.ico);
@@ -364,12 +359,10 @@ function drawWireEntry(i,points,taken,lines,dim=false,forceActive=false){
   ?`<rect class="badge-bg" x="${lb.x}" y="${lb.y}" width="${lw}" height="${lh}" rx="${meta.rx}"/>${hasIco?`<use class="wire-ico" href="#ico-${meta.ico}" x="${lb.x+6}" y="${lb.y+4}" width="12" height="12"/><text x="${lb.x+21}" y="${ly+3.8}">${esc(badge)}</text>`:`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`}`
   :`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`;
  const label=esc(`${meta.name}：${badge}，${why}`);
- lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls} ${dimCls}" data-edge="${i}" aria-label="${label}"><title>${label}</title><path class="line-hit" d="${path} ${lead}"/>${visible}<path class="wire-lead" d="${lead}"/><g class="wire-label inv-s" style="transform-origin:${tx}px ${ty}px">${badgeEl}</g></g>`);
+ lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls}" data-edge="${i}" aria-label="${label}"><title>${label}</title><path class="line-hit" d="${path} ${lead}"/>${visible}<path class="wire-lead" d="${lead}"/><g class="wire-label inv-s" style="transform-origin:${tx}px ${ty}px">${badgeEl}</g></g>`);
 }
 function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
  const ns=[];
- const rel=flow?null:activeRel(),relIds=rel?relQuestSet(rel):null;
- const relNearIds=selected&&rel?new Set(near.filter(({i})=>matchesRel(LINKS[i][2],rel)).map(e=>e.id)):null;
  const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id),entry=!flow&&regionalEntry(q);const name=(q.kind==='主线'?q.num+' ':'')+q.name+(entry?' · 本区地点':''),w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
   const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
   const halo=selected===q.id?`<circle class="halo" cx="${x}" cy="${y}" r="11"/>`:'';
@@ -379,14 +372,13 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
    ?`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24"/><polygon class="plate-shape" points="${b.x+5},${b.y} ${b.x+w-5},${b.y} ${b.x+w},${b.y+5} ${b.x+w},${b.y+19} ${b.x+w-5},${b.y+24} ${b.x+5},${b.y+24} ${b.x},${b.y+19} ${b.x},${b.y+5}"/>`
    :`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="2"/><line class="scroll-rod" x1="${b.x+1}" y1="${b.y-1.5}" x2="${b.x+1}" y2="${b.y+25.5}"/><line class="scroll-rod" x1="${b.x+w-1}" y1="${b.y-1.5}" x2="${b.x+w-1}" y2="${b.y+25.5}"/>`;
   const nodeIco=`<use class="node-ico" href="#ico-${isDone?'check':KIND_ICO[q.kind]}" x="${b.x+7}" y="${b.y+5.5}" width="13" height="13"/>`;
-  const dimmed=!flow&&(selected?(q.id!==selected&&(relNearIds?!relNearIds.has(q.id):!nearIds.has(q.id))):(relIds?!relIds.has(q.id):false));
+  const dimmed=!flow&&selected&&q.id!==selected&&!nearIds.has(q.id);
   const joined=flow?.nodes.get(q.id),junction=joined?.size>1;
   const ring=junction?`<circle class="thread-junction" cx="${x}" cy="${y}" r="7"/>`:'';
   const point=flow?`${ring}<circle class="thread-point" cx="${x}" cy="${y}" r="4"/>`:`${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g>`;
   const nameplate=flow?`<rect class="nameplate thread-plate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="5"/>`:plate;
   const location=esc((flow?threadAnchor(q):entry||anchor(q))[1]);
-  const relMatch=!selected&&relIds&&relIds.has(q.id);
-  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${relMatch?'rel-match':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${q.kind}：${q.name}${entry?'（本区地点）':''}${isDone?'（已完成）':''}${guest?'，跨类关联':''}${junction?'，脉络交汇':''}"><title>${q.kind} · ${q.name} · ${location}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark inv-s" style="transform-origin:${x}px ${y}px">${point}</g><g class="plate inv-s" data-ax="${tx}" data-ay="${ty}" style="transform-origin:${tx}px ${ty}px">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
+  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${q.kind}：${q.name}${entry?'（本区地点）':''}${isDone?'（已完成）':''}${guest?'，跨类关联':''}${junction?'，脉络交汇':''}"><title>${q.kind} · ${q.name} · ${location}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark inv-s" style="transform-origin:${x}px ${y}px">${point}</g><g class="plate inv-s" data-ax="${tx}" data-ay="${ty}" style="transform-origin:${tx}px ${ty}px">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
  };
  for(const q of baseQs)renderNode(q,false);
  for(const q of guestQs){const [x,y]=mapPoint((regionalEntry(q)||guestAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);renderNode(q,true)}
@@ -395,12 +387,7 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
  if(flow){
   for(const [i,groups] of flow.edges)lines.push(drawThreadWire(i,pts,groups));
  }else if(selected){
-  for(const {i} of near){
-   const type=LINKS[i][2],hit=matchesRel(type,rel);
-   drawWireEntry(i,pts,taken,lines,Boolean(rel&&!hit),Boolean(rel&&hit));
-  }
- }else if(rel){
-  for(let i=0;i<LINKS.length;i++)if(matchesRel(LINKS[i][2],rel))drawWireEntry(i,pts,taken,lines,false,true);
+  for(const {i} of near)drawWireEntry(i,pts,taken,lines);
  }else if(model.kind==='主线'){
   for(let i=1;i<9;i++){const A=pts.get('m'+i),B=pts.get('m'+(i+1));if(A&&B)lines.push(`<path d="M${A}L${B}" stroke="rgba(207,169,104,.38)" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none"/>`)}
  }
@@ -455,28 +442,20 @@ function syncLegend(){
  toggle.setAttribute('aria-expanded',String(!collapsed));
  toggle.setAttribute('aria-label',collapsed?'展开图例':'收起图例');
  toggle.textContent=collapsed?'展开':'收起';
- lg.querySelector('[data-thread-toggle]').setAttribute('aria-pressed',String(Boolean(thread)));
  lg.querySelectorAll('[data-lg-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lgKind===model.kind)));
- lg.querySelectorAll('[data-lg-rel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lgRel===model.relFilter)));
  const doneBtn=lg.querySelector('[data-lg-done]');
  doneBtn.setAttribute('aria-pressed',String(model.hideDone));
  const spotBtn=lg.querySelector('[data-lg-spot]'),hasSpot=Boolean(model.spot&&marks[model.spot.id]);
  spotBtn.setAttribute('aria-disabled',String(!hasSpot));
  spotBtn.classList.toggle('lg-ready',hasSpot);
  spotBtn.title=hasSpot?`点击回看定位：${model.spot.label}`:'有定位点时点击居中回看';
- const tags=[];
- if(model.relFilter){
-  const relIds=relQuestSet(model.relFilter),matched=baseVisible().filter(q=>relIds.has(q.id)).length;
-  tags.push(`${(REL_GROUPS[model.relFilter]||LINK_META[model.relFilter]).name}·${matched}项`);
- }
- if(model.hideDone){
-  const hiddenCount=quests.filter(q=>inScope(q)&&done.has(q.id)).length;
-  tags.push(`隐已完成(${hiddenCount})`);
- }
- badge.hidden=!collapsed||!tags.length;
- badge.textContent=tags.join(' / ');
- status.hidden=!threadHint&&!tags.length;
- status.innerHTML=threadHint?'<span role="status">先在任务地图选一个任务。</span>':tags.length?`<span>${esc(tags.join(' · '))}</span><span class="lg-status-acts"><button type="button" class="lg-clear" data-lg-clear>复位</button></span>`:'';
+
+ const hiddenCount=model.hideDone?quests.filter(q=>inScope(q)&&done.has(q.id)).length:0;
+ const label=`隐已完成(${hiddenCount})`;
+ badge.hidden=!collapsed||!model.hideDone;
+ badge.textContent=label;
+ status.hidden=!model.hideDone;
+ status.innerHTML=model.hideDone?`<span>${label}</span><span class="lg-status-acts"><button type="button" class="lg-clear" data-lg-clear>复位</button></span>`:'';
  syncLegendBottom();
 }
 function modeView(){return PBZModes.view(model.scope,regions,marks)}
@@ -492,7 +471,6 @@ function update(beforeDraw){
 function setMode(nextMode){
  if(PBZModes.state.mode===nextMode)return;
  PBZModes.state.mode=nextMode;
- model.relHover=null;
  if(!model.scope&&nextMode!=='quest'){
   const view=modeView(),region=view.route?.region||view.all[0]?.region;
   if(region){seekRegion(region,true);return}
@@ -539,7 +517,6 @@ function focusCollectItem(itemId){
  focusModePin(item.pinId,item.name,item.questId);
 }
 function pick(id){
- threadHint=false;
  if(thread){
   if(model.picked===id)return;
   model.picked=id;model.pin=0;model.edge=-1;thread.group=null;update(fitThread);return;
@@ -549,7 +526,7 @@ function pick(id){
  if(model.scope&&!hasRegion(q,model.scope)){model.scope=marks[q.pins[0][0]][0];model.region=model.scope;fitRegion(model.scope)}
  const here=anchor(q)[0];model.picked=id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;$('popup').classList.remove('expanded');update();
 }
-function clear(beforeDraw){leaveThread();threadHint=false;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;$('popup').classList.remove('expanded');update(beforeDraw)}
+function clear(beforeDraw){leaveThread();model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;$('popup').classList.remove('expanded');update(beforeDraw)}
 function visibleSpotBox(){
  const box=safe();
  if(small()&&model.open){
@@ -633,7 +610,7 @@ function focusSpot(pinId,label,ownerId,moveAnchor=false){
  const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom(),visibleSpotBox());update();
 }
 function toggleDone(id){if(done.has(id))done.delete(id);else done.add(id);saveDone();update()}
-function changeFilter(k){leaveThread();threadHint=false;if(k!==model.kind){layoutCam={...cam};applyCamera()}model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
+function changeFilter(k){leaveThread();if(k!==model.kind){layoutCam={...cam};applyCamera()}model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
 $('mode-panel').addEventListener('change', e=>{
  if(!e.target.matches('[data-sr-route]'))return;
  const route=modeView().routes.find(r=>r.id===e.target.value);
@@ -642,15 +619,7 @@ $('mode-panel').addEventListener('change', e=>{
  focusSpeedrunStep(0);
 });
 let skipClick=false;
-$('legend').addEventListener('pointerover',e=>{
- if(e.pointerType==='touch'||thread||PBZModes.state.mode!=='quest')return;
- const rel=e.target.closest('[data-lg-rel]')?.dataset.lgRel||null;
- if(rel!==model.relHover){model.relHover=rel;draw()}
-});
-$('legend').addEventListener('pointerleave',()=>{
- if(model.relHover){model.relHover=null;draw()}
-});
-document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-rel],[data-lg-done],[data-lg-spot],[data-lg-clear],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
+document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-done],[data-lg-spot],[data-lg-clear],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
  if(d.threadToggle!==undefined){toggleThread(b);return}
  if(d.threadGroup!==undefined&&thread){const group=d.threadGroup;thread.group=group||null;model.edge=-1;update(fitThread);$('popup').querySelector(`[data-thread-group="${CSS.escape(group)}"]`)?.focus({preventScroll:true});return}
  if(d.threadNode&&thread){pick(d.threadNode);$('popup').querySelector('[data-thread-toggle]')?.focus({preventScroll:true});return}
@@ -664,11 +633,10 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
   syncLegend();draw();return;
  }
  if(d.lgKind){changeFilter(model.kind===d.lgKind?'全部':d.lgKind);return}
- if(d.lgRel){leaveThread();model.relFilter=model.relFilter===d.lgRel?null:d.lgRel;model.relHover=null;update();return}
  if(d.lgDone!==undefined){leaveThread();model.hideDone=!model.hideDone;update();return}
  if(d.clearCollectSite!==undefined){clearCollectSpot();return}
  if(d.lgSpot!==undefined){if(activeCollectQuest()&&model.spot){panToCollectSpot();return}if(model.spot&&marks[model.spot.id]){const [x,y]=mapPoint(model.spot.id),box=PBZModes.state.mode==='quest'?visibleSpotBox():modeBox();const k=clamp(Math.max(cam.k,fitScale([x-115,y-92,x+115,y+92],box)),minZoom(),maxZoom());setTarget({k,cx:x-(box.l+box.r-size.w)/2/k,cy:y-(box.t+box.b-size.h)/2/k})}return}
- if(d.lgClear!==undefined){model.relFilter=null;model.relHover=null;model.hideDone=false;update();return}
+ if(d.lgClear!==undefined){model.hideDone=false;update();return}
  if(d.mode){setMode(d.mode);return}
  if(d.openCodex!==undefined){window.PBZCodex.open(d.openCodex||null,b);return}
  if(d.srStep!==undefined){focusSpeedrunStep(+d.srStep);return}
