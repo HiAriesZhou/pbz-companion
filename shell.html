@@ -85,7 +85,7 @@
       <button type="button" class="lg-toggle" data-lg-toggle aria-expanded="true" aria-controls="lg-body" aria-label="收起图例" title="收起或展开图例">收起</button>
     </span>
   </div>
-  <div id="lg-body" class="lg-body">
+  <div class="lg-wrap"><div id="lg-body" class="lg-body">
     <div class="lg-group">
       <span class="lg-glabel">任务</span>
       <div class="lg-grid">
@@ -98,12 +98,8 @@
     <div class="lg-group">
       <span class="lg-glabel">关系</span>
       <div class="lg-grid">
-        <button type="button" class="f-kind t-item" data-lg-rel="item" aria-pressed="false" title="道具关联：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-item"/></svg>道具</button>
-        <button type="button" class="f-kind t-mat" data-lg-rel="mat" aria-pressed="false" title="材料/部件关联：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-mat"/></svg>材料</button>
-        <button type="button" class="f-kind t-clue" data-lg-rel="clue" aria-pressed="false" title="线索关联：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-clue"/></svg>线索</button>
-        <button type="button" class="f-kind t-path" data-lg-rel="path" aria-pressed="false" title="通路关联：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-path"/></svg>通路</button>
-        <button type="button" class="f-kind t-story" data-thread-toggle aria-pressed="false" title="查看所选任务的前因、后续与交汇"><svg class="ico" aria-hidden="true" viewBox="0 0 16 16"><path d="M1 8H15" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2.5"/></svg>脉络</button>
-        <button type="button" class="f-kind t-end" data-lg-rel="end" aria-pressed="false" title="结局分支：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-end"/></svg>结局</button>
+        <button type="button" class="f-kind t-item" data-lg-rel="item" aria-pressed="false" title="任务物品与材料关联：悬停预览，点击高亮相关任务与连线"><svg class="ico" aria-hidden="true"><use href="#ico-item"/></svg>物品</button>
+        <button type="button" class="f-kind t-story" data-thread-toggle aria-pressed="false" title="查看所选任务的前因、后续、通路与结局交汇"><svg class="ico" aria-hidden="true" viewBox="0 0 16 16"><path d="M1 8H15" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.5 2.5"/></svg>脉络</button>
       </div>
     </div>
     <div class="lg-group">
@@ -114,7 +110,7 @@
       </div>
     </div>
     <div id="lg-status" class="lg-status" hidden></div>
-  </div>
+  </div></div>
 </section>
 <div id="pinbar" role="status" aria-live="polite" hidden></div>
 <div id="scrim" hidden></div>

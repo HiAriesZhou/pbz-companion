@@ -8,8 +8,8 @@
 .area-count rect{fill:#191b1b;stroke:#766246;stroke-width:1}
 .area-count text{stroke:none;letter-spacing:.05em}
 .area-count:hover rect,.area-count:focus-visible rect{stroke:#d4b475}
-.area-label:hover text,.area-current text{opacity:1;fill:#e8d5ac}
-.area-current text{text-decoration:underline;text-underline-offset:4px}
+.area-label:hover text,.area-current text{opacity:1;fill:#f2e2bc}
+.area-current:not(.area-count) rect{fill:rgba(17,22,24,.76);stroke:rgba(214,182,118,.48);stroke-width:1}
 
 /* 任务节点三层漆牌造型（玄墨朱金精磨版） */
 .qnode{transition:opacity .18s ease;filter:drop-shadow(0 2px 5px rgba(0,0,0,.52))}

@@ -732,7 +732,7 @@ def run(output: Path) -> None:
                 const style = getComputedStyle(x);
                 return {width, height, radius: style.borderRadius, fits: x.scrollWidth <= x.clientWidth};
             })''')
-            assert len(pills) == 12 and all(p['fits'] for p in pills), (width, pills)
+            assert len(pills) == 8 and all(p['fits'] for p in pills), (width, pills)
             assert len({(round(p['width']), p['height'], p['radius']) for p in pills}) == 1, (width, pills)
             if width <= 650:
                 assert page.locator('.nameplate').count() == 0
@@ -823,8 +823,10 @@ def run(output: Path) -> None:
         assert page.locator('#legend').is_visible()
         assert page.locator('#legend a').count() == 0
         legend_text = page.locator('#legend').inner_text()
-        for label in ('图例', '任务', '关系', '状态', '主线', '迷局', '异闻', '收集', '定位', '已完成', '道具', '材料', '线索', '通路', '脉络', '结局'):
+        for label in ('图例', '任务', '关系', '状态', '主线', '迷局', '异闻', '收集', '物品', '脉络', '已完成', '定位'):
             assert label in legend_text, label
+        for removed in ('材料', '线索', '通路', '结局'):
+            assert removed not in legend_text, removed
 
         # 1) 图例点击任务分类切图层，再点回全部
         page.locator('#legend [data-lg-kind="迷局"]').click()
@@ -833,13 +835,17 @@ def run(output: Path) -> None:
         page.locator('#legend [data-lg-kind="迷局"]').click()
         assert page.locator('#filters [data-k="全部"]').get_attribute('aria-pressed') == 'true'
 
-        # 2) 图例点击关系锁定高亮相关任务与连线
-        page.locator('#legend [data-lg-rel="end"]').click()
-        assert page.locator('#legend [data-lg-rel="end"]').get_attribute('aria-pressed') == 'true'
-        assert page.locator('.qnode.rel-match').count() >= 2
-        assert page.locator('.wire.wire-end').count() >= 1
+        # 2) 图例点击「物品」同时高亮道具与材料关联，悬停移出后保持锁定
+        page.locator('#legend [data-lg-rel="item"]').click()
+        assert page.locator('#legend [data-lg-rel="item"]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('.qnode.rel-match').count() >= 4
+        assert page.locator('.wire.wire-item').count() >= 1
+        assert page.locator('.wire.wire-mat').count() >= 1
         assert page.locator('#lg-status').is_visible()
-        page.screenshot(path=output / 'legend-rel-end-1280.png')
+        page.locator('#legend [data-lg-rel="item"]').hover()
+        page.mouse.move(10, 10)
+        assert page.locator('.wire.wire-item').count() >= 1 and page.locator('.wire.wire-mat').count() >= 1
+        page.screenshot(path=output / 'legend-rel-item-1280.png')
         page.locator('#legend [data-lg-clear]').click()
         assert page.locator('.qnode.rel-match').count() == 0
 
@@ -855,15 +861,35 @@ def run(output: Path) -> None:
         page.locator('#legend [data-lg-done]').click()
         assert page.locator('.qnode').count() == before_nodes
 
-        # 4) 图例收起与展开，且收起时详情窗顶距自动上移
-        expanded_bottom = page.evaluate("parseInt(getComputedStyle(document.getElementById('atlas')).getPropertyValue('--legend-bottom'))")
+        # 4) 图例固定宽度平滑上下收起与展开，详情窗顶距自动跟随，且选中地名/脉络无下划线
+        page.locator('.area-label[data-r="254"] text').click()
+        assert page.evaluate("getComputedStyle(document.querySelector('.area-current text')).textDecorationLine") == 'none'
+        page.screenshot(path=output / 'region-current-1280.png')
+        page.locator('.qnode[data-pick="m8"] text').click()
+        expanded_box = page.locator('#legend').bounding_box()
+        expanded_head = page.locator('#legend .lg-head').bounding_box()
         page.locator('#legend [data-lg-toggle]').click()
-        assert page.locator('#lg-body').is_hidden()
-        collapsed_bottom = page.evaluate("parseInt(getComputedStyle(document.getElementById('atlas')).getPropertyValue('--legend-bottom'))")
-        assert collapsed_bottom < expanded_bottom - 80, (expanded_bottom, collapsed_bottom)
+        page.evaluate("() => Promise.all(document.getElementById('legend').getAnimations({subtree:true}).map(a=>a.finished))")
+        page.wait_for_function("() => document.getElementById('lg-body').getBoundingClientRect().height < 1")
+        assert page.evaluate("document.getElementById('lg-body').inert === true")
+        collapsed_box = page.locator('#legend').bounding_box()
+        collapsed_head = page.locator('#legend .lg-head').bounding_box()
+        assert abs(collapsed_box['width'] - expanded_box['width']) < .5, (expanded_box, collapsed_box)
+        assert abs(collapsed_box['x'] - expanded_box['x']) < .5 and abs(collapsed_box['y'] - expanded_box['y']) < .5
+        assert abs(collapsed_head['y'] - expanded_head['y']) < .5
+        assert collapsed_box['height'] < expanded_box['height'] - 60, (expanded_box, collapsed_box)
+        popup_box = page.locator('#popup').bounding_box()
+        assert abs(popup_box['y'] - (collapsed_box['y'] + collapsed_box['height'] + 12)) <= 2, (collapsed_box, popup_box)
         page.screenshot(path=output / 'legend-collapsed-1280.png')
         page.locator('#legend [data-lg-toggle]').click()
-        assert page.locator('#lg-body').is_visible()
+        page.evaluate("() => Promise.all(document.getElementById('legend').getAnimations({subtree:true}).map(a=>a.finished))")
+        page.wait_for_function("() => document.getElementById('lg-body').getBoundingClientRect().height > 60")
+        assert page.evaluate("document.getElementById('lg-body').inert === false")
+        reexpanded_box = page.locator('#legend').bounding_box()
+        assert abs(reexpanded_box['width'] - expanded_box['width']) < .5, (expanded_box, reexpanded_box)
+        page.locator('#popup [data-thread-toggle]').click()
+        assert page.evaluate("getComputedStyle(document.querySelector('.thread-list button[aria-current=\"true\"]')).textDecorationLine") == 'none'
+        page.locator('#home').click()
 
         check_threads(page, output)
         check_collect_sites(page, output)
