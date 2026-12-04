@@ -59,7 +59,7 @@ def check_label_anchors(page, output=None):
     page.locator('[data-lg-kind="全部"]').click()
     # 用实际绘制矩阵把每枚标牌的挂载点（任务标牌为引线端点，地名为中心）换回地图坐标，
     # 同时记录屏幕视觉高度，确保放大时标牌锚定不动且视觉尺寸保持稳定。
-    sample = '''() => Object.fromEntries([...document.querySelectorAll('.qnode .plate,.area-label > .inv-s')].map(el=>{
+    sample = '''() => Object.fromEntries([...document.querySelectorAll('.qnode .plate,.area-label > [data-ax]')].map(el=>{
         const node=el.closest('[data-pick],[data-r]'), key=node.dataset.pick||node.dataset.r;
         const p=new DOMPoint(+el.dataset.ax,+el.dataset.ay).matrixTransform(el.getScreenCTM())
             .matrixTransform($('terrain').getScreenCTM().inverse());
@@ -67,8 +67,9 @@ def check_label_anchors(page, output=None):
         return [key,[p.x,p.y,rect.height]];
     }))'''
     before = page.evaluate(sample)
+    page.evaluate("window.firstPlate = document.querySelector('.qnode .plate')")
     assert len(before) == 70
-    for idx, delta in enumerate([-140, -140, 140, 140]):
+    for idx, delta in enumerate([-140, -140, 140, 140, 140]):
         page.mouse.move(520, 435)
         scale = page.evaluate('cam.k')
         page.mouse.wheel(0, delta)
@@ -81,10 +82,11 @@ def check_label_anchors(page, output=None):
                  for key, (x, y, _) in after.items() if key in before}
         assert max(drift.values()) < .01, sorted(drift.items(), key=lambda p:-p[1])[:3]
         assert after.keys() == before.keys()
+        height_drift = max(abs(h - before[key][2]) for key, (_, _, h) in after.items())
+        assert height_drift < .6, height_drift
+        if idx == 0:
+            assert page.evaluate("firstPlate === document.querySelector('.qnode .plate')")
         if delta < 0:
-            height_drift = {key: round(abs(h - before[key][2]), 2)
-                            for key, (_, _, h) in after.items() if key in before}
-            assert max(height_drift.values()) < .6, sorted(height_drift.items(), key=lambda p:-p[1])[:3]
             if idx == 1 and output is not None:
                 page.screenshot(path=output / 'zoomed-stable-1280.png')
             page.locator('#map').evaluate("map => map.querySelector('[data-pick=\"m5\"]').dispatchEvent(new MouseEvent('click',{bubbles:true}))")

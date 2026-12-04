@@ -1,7 +1,11 @@
 /* 玄墨石雕地形与等高线 */
 .contour-0{fill:#141b1a;stroke:#293734}.contour-1{fill:#192321;stroke:#31423e}.contour-2{fill:#202d2a;stroke:#3b4f4a}.contour-3{fill:#283834;stroke:#475f59}#terrain path{stroke-width:.75;vector-effect:non-scaling-stroke}
 .passage{stroke:rgba(202,175,122,.24);stroke-width:1.05;stroke-dasharray:4 6;fill:none;vector-effect:non-scaling-stroke}
-.inv-s{transform-box:view-box;transform:scale(var(--inv-s,1))}
+/* 地形单独缩放。叠加层跟随平移，线条按地图比例变化，标牌只移动锚点。 */
+#map-overlay{position:absolute;inset:0;overflow:visible;pointer-events:none}
+#ink{pointer-events:auto}
+#ink,[data-map-scale]{transform-origin:0 0}
+#map-overlay text{text-rendering:geometricPrecision}
 .area-label,.qnode,.wire{cursor:pointer}
 .area-label rect{fill:transparent}
 .area-label text{font:700 17px var(--serif);letter-spacing:.12em;fill:#c9b489;paint-order:stroke;stroke:#0b0e10;stroke-width:4.5px;stroke-linejoin:round;opacity:.88;transition:opacity .15s,fill .15s}

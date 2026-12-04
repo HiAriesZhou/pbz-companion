@@ -48,7 +48,7 @@ function guestAnchor(q){return isCollectQuest(q)?collectOrigin(q):q.pins.find(([
 const regionalOverview=()=>small()&&!model.scope&&model.kind==='全部';
 function anchor(q){return !regionalOverview()&&inScope(q)?baseAnchor(q):guestAnchor(q)}
 function mapPoint(id){const [r,x,y]=marks[id],[cx,cy]=sheet[r];return [cx+(x-128)*.88,cy+(y-128)*.88]}
-// 标牌、地形和连线共用排版坐标。手势只移动外层场景，不改这些坐标。
+// 标牌、地形和连线共用排版坐标。手势更新投影，不改排版位置。
 const sx=x=>(x-layoutCam.cx)*layoutCam.k+size.w/2,sy=y=>(y-layoutCam.cy)*layoutCam.k+size.h/2;
 const small=()=>size.w<=650,isModal=()=>size.w>650&&size.w<1024;
 const FULL_BOUNDS=[-8,-28,1008,668],REGION_BOX=[-132,-126,132,126];
@@ -56,35 +56,50 @@ function safe(){return {l:small()?12:30,r:size.w-(small()?12:30),t:small()?62:82
 function fitScale(bounds,box=safe()){const [l,t,r,d]=bounds;return Math.min((box.r-box.l)/Math.max(1,r-l),(box.b-box.t)/Math.max(1,d-t))}
 const minZoom=()=>Math.min(fitScale(FULL_BOUNDS)/1.2,thread?.fitMinimum??Infinity),maxZoom=()=>Math.max(minZoom(),fitScale(REGION_BOX));
 function fit(bounds,limit=Infinity,b=safe()){cancelMotion();const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;layoutCam={...cam};applyCamera();if(fingers.size)start()}
-function fitRegion(r){const [x,y]=sheet[r];fit([x+REGION_BOX[0],y+REGION_BOX[1],x+REGION_BOX[2],y+REGION_BOX[3]],maxZoom(),modeBox())}
-function home(){autoScoped=false;model.scope=0;model.region=0;clear(()=>fit(FULL_BOUNDS,maxZoom(),modeBox()))}
-function seekRegion(r,auto=false){autoScoped=auto;model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';clear(()=>fitRegion(r))}
-const scene=$('scene'), reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+function fitRegion(r,panel){const [x,y]=sheet[r];fit([x+REGION_BOX[0],y+REGION_BOX[1],x+REGION_BOX[2],y+REGION_BOX[3]],maxZoom(),modeBox(panel))}
+function home(){autoScoped=false;model.scope=0;model.region=0;clear(({panel})=>fit(FULL_BOUNDS,maxZoom(),modeBox(panel)))}
+function seekRegion(r,auto=false){autoScoped=auto;model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';clear(({panel})=>fitRegion(r,panel))}
+const scene=$('scene'),ink=$('ink'), reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const CAMERA_RESPONSE_MS=55, INPUT_IDLE_MS=100;
-let layoutCam={...cam}, target=null, frame=0, idle=0, lastFrame=0, inputQuiet=true, lastInvS=1, autoScoped=false;
+let layoutCam={...cam}, target=null, frame=0, idle=0, lastFrame=0, inputQuiet=true, lastInkScale=NaN, autoScoped=false;
 function sceneMatrix(){
  const f=cam.k/layoutCam.k;
  return {f,x:size.w/2*(1-f)+(layoutCam.cx-cam.cx)*cam.k,y:size.h/2*(1-f)+(layoutCam.cy-cam.cy)*cam.k};
 }
-function invScale(f){
- return f>=1?1/f:Math.min(1.6,Math.pow(1/f,.7));
+let inkAnchors=[],inkPaths=[],areaTabs=[];
+function readInkAnchors(root){
+ return [...root.querySelectorAll('[data-ax]')].map(el=>({el,x:+el.dataset.ax,y:+el.dataset.ay}));
 }
-function refreshRegionTabs(){
- // 保留屏外地名以便拖回，但键盘只遍历当前可见的地名。
- for(const el of $('areas').children){
-  const r=el.querySelector('rect').getBoundingClientRect();
-  const visible=r.right>0&&r.left<size.w&&r.bottom>0&&r.top<size.h;
-  el.setAttribute('tabindex',visible?'0':'-1');
+function cacheInk(){
+ inkAnchors=readInkAnchors(ink);
+ inkPaths=[...ink.querySelectorAll('[data-map-scale]')];
+ areaTabs=[...$('areas').children].map(el=>{
+  const {x,y,width,height}=el.querySelector('rect').attributes;
+  const {ax,ay}=el.querySelector('[data-ax]').dataset;
+  return {el,x:+x.value,y:+y.value,w:+width.value,h:+height.value,ax:+ax,ay:+ay};
+ });
+ lastInkScale=NaN;
+}
+function refreshRegionTabs({x,y,f}){
+ // 根据已排好的标签位置判断可见性，避免读取屏幕尺寸触发重新布局。
+ for(const a of areaTabs){
+  const left=a.x+x+a.ax*(f-1),top=a.y+y+a.ay*(f-1);
+  const tab=left+a.w>0&&left<size.w&&top+a.h>0&&top<size.h?0:-1;
+  if(a.el.tabIndex!==tab)a.el.tabIndex=tab;
  }
 }
-function applyCamera(){
- const {x,y,f}=sceneMatrix();
+function translateAnchors(anchors,f){
+ for(const a of anchors)a.el.style.transform=f===1?'':`translate(${a.x*(f-1)}px,${a.y*(f-1)}px)`;
+}
+function applyCamera(matrix=sceneMatrix()){
+ const {x,y,f}=matrix;
  scene.style.transform=(f===1&&x===0&&y===0)?'':`matrix(${f},0,0,${f},${x},${y})`;
- const inv=f===1?1:invScale(f);
- if(Math.abs(inv-lastInvS)>1e-4){
-  lastInvS=inv;
-  if(inv===1)scene.style.removeProperty('--inv-s');
-  else scene.style.setProperty('--inv-s',inv.toFixed(5));
+ ink.style.transform=(x===0&&y===0)?'':`translate(${x}px,${y}px)`;
+ if(f!==lastInkScale){
+  lastInkScale=f;
+  translateAnchors(inkAnchors,f);
+  const scale=f===1?'':`scale(${f})`;
+  for(const el of inkPaths)el.style.transform=scale;
  }
  if(!target&&inputQuiet&&!fingers.size)scene.style.removeProperty('will-change');
 }
@@ -119,8 +134,9 @@ function paintCamera(now){
   if(error<.25){Object.assign(cam,target);target=null}else{requestPaint()}
  }
  lastFrame=frame?now:0;
- applyCamera();
- if(!target&&inputQuiet&&!fingers.size){refreshRegionTabs(sceneMatrix());zoomButtons(cam.k)}
+ const matrix=sceneMatrix();
+ applyCamera(matrix);
+ if(!target&&inputQuiet&&!fingers.size){refreshRegionTabs(matrix);zoomButtons(cam.k)}
 }
 function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
 const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
@@ -158,11 +174,23 @@ function legendBottom(){
  }
  return lg.offsetTop+lg.offsetHeight;
 }
-function syncLegendBottom(){
- const base=$('atlas').getBoundingClientRect(),box=$('legend').getBoundingClientRect();
- if(box.height)$('atlas').style.setProperty('--legend-bottom',Math.ceil(box.bottom-base.top+12)+'px');
+function controlRect(el){
+ if(el.hidden)return null;
+ const {x,y,width:w,height:h}=el.getBoundingClientRect();
+ return {x:x-mapOrigin.x,y:y-mapOrigin.y,w,h};
 }
-function obstacles(){const base=$('atlas').getBoundingClientRect();return ['tools','modes','legend','mode-panel'].filter(id=>$(id)&&!$(id).hidden).concat(['header']).map(id=>{const el=id==='header'?document.querySelector('header'):$(id),b=el.getBoundingClientRect(),h=id==='legend'&&isLegendCollapsed()?legendBottom()-el.offsetTop:b.height;return {x:b.x-base.x,y:b.y-base.y,w:b.width,h}})}
+function syncLegendBottom(legend=controlRect($('legend'))){
+ if(!legend?.h)return;
+ const atlas=$('atlas'),bottom=Math.ceil(legend.y+legend.h+12)+'px';
+ if(atlas.style.getPropertyValue('--legend-bottom')!==bottom)atlas.style.setProperty('--legend-bottom',bottom);
+}
+function measureControls(){
+ const legend=controlRect($('legend')),panel=controlRect($('mode-panel'));
+ const boxes=[$('tools'),$('modes'),document.querySelector('.site-brand')].map(controlRect);
+ if(legend)boxes.push(isLegendCollapsed()?{...legend,h:legendBottom()-legend.y}:legend);
+ if(panel)boxes.push(panel);
+ return {legend,panel,boxes};
+}
 function renderRelGroup(title,items){
  if(!items.length)return '';
  return `<div class="p-sec"><h3>${title}</h3><div class="p-rels">${items.map(({i,oid,dir})=>{
@@ -297,12 +325,12 @@ function regionLabel(r,cx,cy,taken,overview,counts){
  const w=Math.ceil(textWidth(label,fs)+label.length*fs*.12)+12,h=overview?26:25;
  const b=place(x,y,w,h,taken,true),ox=b.x+w/2,oy=b.y+h/2;
  const skin=overview?' area-count':'';
- return `<g class="area-label${skin}${active?' area-current':''}" role="button" tabindex="0" data-r="${r}" aria-label="放大${n}" aria-pressed="${active}"><title>查看${n}的任务</title><g class="inv-s" data-ax="${ox}" data-ay="${oy}" style="transform-origin:${ox}px ${oy}px"><rect x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="${overview?5:4}"/><text x="${b.x+6}" y="${b.y+18}" style="font-size:${fs}px">${label}</text></g></g>`;
+ return `<g class="area-label${skin}${active?' area-current':''}" role="button" tabindex="0" data-r="${r}" aria-label="放大${n}" aria-pressed="${active}"><title>查看${n}的任务</title><g data-ax="${ox}" data-ay="${oy}"><rect x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="${overview?5:4}"/><text x="${b.x+6}" y="${b.y+18}" style="font-size:${fs}px">${label}</text></g></g>`;
 }
-function draw(view=modeView()){
+function draw(view=modeView(),controls=measureControls()){
  const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r],#map [data-sr-step],#map [data-cl-focus],#map [data-collect-site]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r','data-sr-step','data-cl-focus','data-collect-site'].includes(a.name));
  $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${layoutCam.k})`);
- const taken=obstacles(),mode=PBZModes.state.mode,summarize=mode==='collect'&&small()&&!model.scope;
+ const taken=controls.boxes,mode=PBZModes.state.mode,summarize=mode==='collect'&&small()&&!model.scope;
  const flow=mode==='quest'?threadView():null;
  const overview=!flow&&mode==='quest'&&regionalOverview(),counts=summarize?new Map():null;
  if(counts)for(const c of view.items)counts.set(c.region,(counts.get(c.region)||0)+1);
@@ -310,14 +338,17 @@ function draw(view=modeView()){
  const selected=model.picked,near=neighbors(selected),nearIds=new Set(near.map(e=>e.id));
  const guestQs=!flow&&selected?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(!overview&&(q.id===selected||nearIds.has(q.id))||q.id===selected&&isCollectQuest(q))):[];
  const pts=new Map();
- if(flow&&!isModal()&&!$('popup').hidden){const r=$('popup').getBoundingClientRect(),base=$('atlas').getBoundingClientRect();taken.push({x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height})}
+ if(flow&&!isModal()&&!$('popup').hidden){taken.push(controlRect($('popup')))}
  for(const q of baseQs){const [x,y]=mapPoint((flow?threadAnchor(q):regionalEntry(q)||baseAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
  $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview||summarize,counts)).join('');
- refreshRegionTabs(sceneMatrix());
  if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
  else drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow});
- if(flow)$('spot').replaceChildren();else drawSpot();
+ if(flow)$('spot').replaceChildren();else renderSpot();
  drawCollectSites();
+ cacheInk();
+ const matrix=sceneMatrix();
+ applyCamera(matrix);
+ refreshRegionTabs(matrix);
  zoomButtons(target?.k??cam.k);
  if(restoreAttr)$('map').querySelector(`[${restoreAttr.name}="${CSS.escape(restoreAttr.value)}"]`)?.focus({preventScroll:true});
 }
@@ -333,19 +364,19 @@ function questCurve(start,end,i){
  return {path,mx,my,angle};
 }
 function wireArrow({mx,my,angle},className){
- return `<g class="inv-s" style="transform-origin:${mx}px ${my}px"><path class="${className}" d="M-3 -3L1 0L-3 3" transform="translate(${mx} ${my}) rotate(${angle})"/></g>`;
+ return `<g data-ax="${mx}" data-ay="${my}"><path class="${className}" d="M-3 -3L1 0L-3 3" transform="translate(${mx} ${my}) rotate(${angle})"/></g>`;
 }
 function drawThreadWire(i,points,groups){
  const [a,b,type,badge,why]=LINKS[i],curve=questCurve(points.get(a),points.get(b),i),{path}=curve;
  const label=esc(`${byId.get(a).name} → ${byId.get(b).name}：${badge||LINK_META[type].name}。${why}`);
  const paint=groups.length===1?threadStyle(groups[0]):'--thread-color:#e9e0cc;--thread-dash:3 3';
- return `<g class="wire thread-wire${model.edge===i?' active':''}" tabindex="0" role="button" data-edge="${i}" style="${paint}" aria-label="${label}"><title>${groups.map(g=>esc(g.title)).join('、')} · ${label}</title><path class="thread-hit" d="${path}"/><path class="thread-casing" d="${path}"/><path class="visible" d="${path}"/>${wireArrow(curve,'thread-arrow')}</g>`;
+ return `<g class="wire thread-wire${model.edge===i?' active':''}" tabindex="0" role="button" data-edge="${i}" style="${paint}" aria-label="${label}"><title>${groups.map(g=>esc(g.title)).join('、')} · ${label}</title><path data-map-scale class="thread-hit" d="${path}"/><path data-map-scale class="thread-casing" d="${path}"/><path data-map-scale class="visible" d="${path}"/>${wireArrow(curve,'thread-arrow')}</g>`;
 }
 function drawWireEntry(i,points,taken,lines){
  const [a,b,type,badge,why]=LINKS[i],start=points.get(a),end=points.get(b);if(!start||!end)return;
  const curve=questCurve(start,end,i),{path,mx,my}=curve;
  const meta=LINK_META[type],activeCls=model.edge===i?'active':'';
- const visible=`<path class="visible" d="${path}"/>${meta.directed?wireArrow(curve,'wire-arrow'):''}`;
+ const visible=`<path data-map-scale class="visible" d="${path}"/>${meta.directed?wireArrow(curve,'wire-arrow'):''}`;
  if(type==='main'){
   lines.push(`<g class="wire wire-main" data-main="${i}">${visible}</g>`);
   return;
@@ -359,7 +390,7 @@ function drawWireEntry(i,points,taken,lines){
   ?`<rect class="badge-bg" x="${lb.x}" y="${lb.y}" width="${lw}" height="${lh}" rx="${meta.rx}"/>${hasIco?`<use class="wire-ico" href="#ico-${meta.ico}" x="${lb.x+6}" y="${lb.y+4}" width="12" height="12"/><text x="${lb.x+21}" y="${ly+3.8}">${esc(badge)}</text>`:`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`}`
   :`<text x="${lx}" y="${ly+3.8}" text-anchor="middle">${esc(badge)}</text>`;
  const label=esc(`${meta.name}：${badge}，${why}`);
- lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls}" data-edge="${i}" aria-label="${label}"><title>${label}</title><path class="line-hit" d="${path} ${lead}"/>${visible}<path class="wire-lead" d="${lead}"/><g class="wire-label inv-s" style="transform-origin:${tx}px ${ty}px">${badgeEl}</g></g>`);
+ lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls}" data-edge="${i}" aria-label="${label}"><title>${label}</title><path data-map-scale class="line-hit" d="${path} ${lead}"/>${visible}<path data-map-scale class="wire-lead" d="${lead}"/><g class="wire-label" data-ax="${tx}" data-ay="${ty}">${badgeEl}</g></g>`);
 }
 function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
  const ns=[];
@@ -378,7 +409,7 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
   const point=flow?`${ring}<circle class="thread-point" cx="${x}" cy="${y}" r="4"/>`:`${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g>`;
   const nameplate=flow?`<rect class="nameplate thread-plate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="5"/>`:plate;
   const location=esc((flow?threadAnchor(q):entry||anchor(q))[1]);
-  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${q.kind}：${q.name}${entry?'（本区地点）':''}${isDone?'（已完成）':''}${guest?'，跨类关联':''}${junction?'，脉络交汇':''}"><title>${q.kind} · ${q.name} · ${location}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark inv-s" style="transform-origin:${x}px ${y}px">${point}</g><g class="plate inv-s" data-ax="${tx}" data-ay="${ty}" style="transform-origin:${tx}px ${ty}px">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
+  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${q.kind}：${q.name}${entry?'（本区地点）':''}${isDone?'（已完成）':''}${guest?'，跨类关联':''}${junction?'，脉络交汇':''}"><title>${q.kind} · ${q.name} · ${location}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path data-map-scale class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark" data-ax="${x}" data-ay="${y}">${point}</g><g class="plate" data-ax="${tx}" data-ay="${ty}">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
  };
  for(const q of baseQs)renderNode(q,false);
  for(const q of guestQs){const [x,y]=mapPoint((regionalEntry(q)||guestAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);renderNode(q,true)}
@@ -389,7 +420,7 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
  }else if(selected){
   for(const {i} of near)drawWireEntry(i,pts,taken,lines);
  }else if(model.kind==='主线'){
-  for(let i=1;i<9;i++){const A=pts.get('m'+i),B=pts.get('m'+(i+1));if(A&&B)lines.push(`<path d="M${A}L${B}" stroke="rgba(207,169,104,.38)" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none"/>`)}
+  for(let i=1;i<9;i++){const A=pts.get('m'+i),B=pts.get('m'+(i+1));if(A&&B)lines.push(`<path data-map-scale d="M${A}L${B}" stroke="rgba(207,169,104,.38)" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none"/>`)}
  }
  $('lines').innerHTML=lines.join('');
 }
@@ -401,8 +432,8 @@ function drawCollectSites(){
  for(const [id,label] of new Map(quest.pins)){
   if(id===origin)continue;
   const [x,y]=project(id),item=collectibleSites.has(`${quest.id}:${id}`);
-  lines.push(`<path class="collect-site-line" data-site-edge="${id}" d="M${start}L${x} ${y}"/>`);
-  nodes.push(`<g class="collect-site${item?' is-item':''}" data-collect-site="${id}" data-owner="${quest.id}" data-slabel="${esc(label)}" role="button" tabindex="0" aria-label="${esc(label)}"><title>${esc(label)}</title><g class="inv-s" style="transform-origin:${x}px ${y}px"><circle class="site-hit" cx="${x}" cy="${y}" r="9"/><circle class="site-dot" cx="${x}" cy="${y}" r="4"/></g></g>`);
+  lines.push(`<path data-map-scale class="collect-site-line" data-site-edge="${id}" d="M${start}L${x} ${y}"/>`);
+  nodes.push(`<g class="collect-site${item?' is-item':''}" data-collect-site="${id}" data-owner="${quest.id}" data-slabel="${esc(label)}" role="button" tabindex="0" aria-label="${esc(label)}"><title>${esc(label)}</title><g data-ax="${x}" data-ay="${y}"><circle class="site-hit" cx="${x}" cy="${y}" r="9"/><circle class="site-dot" cx="${x}" cy="${y}" r="4"/></g></g>`);
  }
  layer.innerHTML=lines.join('')+nodes.join('');
  syncCollectSites();
@@ -425,14 +456,22 @@ function syncCollectPopup(){
   button.setAttribute('aria-pressed',String(Boolean(active)));
  }
 }
-function drawSpot(){
+function renderSpot(){
  if(model.spot&&marks[model.spot.id]){
   const [wx,wy]=mapPoint(model.spot.id),x=sx(wx),y=sy(wy);
   const tag=model.spot.label,tw=Math.ceil(textWidth(tag,11.5))+28,collect=activeCollectQuest(),tx=collect?x-tw/2:clamp(x-tw/2,6,Math.max(6,size.w-tw-6)),ty=collect?y-36:Math.max(6,y-36);
-  $('spot').innerHTML=`<g class="inv-s" style="transform-origin:${x}px ${y}px"><circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text></g>`;
+  $('spot').innerHTML=`<g data-ax="${x}" data-ay="${y}"><circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text></g>`;
  }else{$('spot').innerHTML=''}
 }
-function syncLegend(){
+function drawSpot(){
+ const spot=$('spot');
+ inkAnchors=inkAnchors.filter(({el})=>!spot.contains(el));
+ renderSpot();
+ const anchors=readInkAnchors(spot);
+ translateAnchors(anchors,sceneMatrix().f);
+ inkAnchors.push(...anchors);
+}
+function syncLegend(measure=true){
  const lg=$('legend'),body=$('lg-body'),toggle=lg.querySelector('[data-lg-toggle]'),badge=$('lg-badge'),status=$('lg-status');
  lg.hidden=PBZModes.state.mode!=='quest';
  if(lg.hidden)return;
@@ -456,7 +495,7 @@ function syncLegend(){
  badge.textContent=label;
  status.hidden=!model.hideDone;
  status.innerHTML=model.hideDone?`<span>${label}</span><span class="lg-status-acts"><button type="button" class="lg-clear" data-lg-clear>复位</button></span>`:'';
- syncLegendBottom();
+ if(measure)syncLegendBottom();
 }
 function modeView(){return PBZModes.view(model.scope,regions,marks)}
 function update(beforeDraw){
@@ -465,8 +504,10 @@ function update(beforeDraw){
  $('atlas').dataset.mode=PBZModes.state.mode;
  $('atlas').classList.toggle('thread-open',Boolean(thread));
  PBZModes.renderModePanel(view);
- syncLegend();
- beforeDraw?.();renderPopup();draw(view);
+ syncLegend(false);
+ const controls=measureControls();
+ syncLegendBottom(controls.legend);
+ beforeDraw?.(controls);renderPopup();draw(view,controls);
 }
 function setMode(nextMode){
  if(PBZModes.state.mode===nextMode)return;
@@ -480,22 +521,21 @@ function setMode(nextMode){
  }
  clear();
 }
-function modeBox(){
- const box=safe(),panel=$('mode-panel');
- if(panel.hidden||PBZModes.state.mode==='quest')return box;
- const base=$('atlas').getBoundingClientRect(), b=panel.getBoundingClientRect();
+function modeBox(panel=controlRect($('mode-panel'))){
+ const box=safe();
+ if(!panel||PBZModes.state.mode==='quest')return box;
  if(small()){
-  box.b=Math.min(box.b,b.top-base.top-12);
+  box.b=Math.min(box.b,panel.y-12);
   box.t=Math.min(box.b-24,Math.max(box.t,legendBottom()+12));
- }else box.l=Math.max(box.l,b.right-base.left+20);
+ }else box.l=Math.max(box.l,panel.x+panel.w+20);
  return box;
 }
 function focusModePin(pinId,label,quest){
  const region=marks[pinId][0];
  if(model.scope)model.scope=region;
  model.region=region;model.spot={id:pinId,label,quest};
- update(()=>{
-  const [x,y]=mapPoint(pinId),b=modeBox();
+ update(({panel})=>{
+  const [x,y]=mapPoint(pinId),b=modeBox(panel);
   const k=clamp(Math.max(cam.k,fitScale([x-120,y-96,x+120,y+96],b)),minZoom(),maxZoom());
   setTarget({k,cx:x-(b.l+b.r-size.w)/2/k,cy:y-(b.t+b.b-size.h)/2/k});
  });
@@ -726,5 +766,5 @@ if(window.PBZCodex){
   }
  });
 }
-if(window.ResizeObserver)new ResizeObserver(syncLegendBottom).observe($('legend'));
+if(window.ResizeObserver)new ResizeObserver(()=>syncLegendBottom()).observe($('legend'));
 formTerrain();layout();window.addEventListener('resize',layout);
