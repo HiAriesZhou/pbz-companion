@@ -1,14 +1,12 @@
 /* 玩法视图模块：管理速通模式与全收集模式的数据状态、面板与地图覆盖物绘制。 */
 'use strict';
 window.PBZModes = (() => {
-  const SR_STORE = 'pbz_speedrun_done_v1';
-  const CL_STORE = 'pbz_collectibles_v1';
-
-  const loadSet = key => { try { return new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch { return new Set(); } };
-  const saveSet = (key, set) => { try { localStorage.setItem(key, JSON.stringify([...set])); } catch {} };
-
-  const srDone = loadSet(SR_STORE);
-  const clDone = loadSet(CL_STORE);
+  const {done: srDone, toggle: toggleSpeedrunStep} = PBZProgress.createStore(
+    'speedrun', 'pbz_speedrun_done_v1', SPEEDRUN_ROUTES.flatMap(route => route.steps.map(step => step.id))
+  );
+  const {done: clDone, toggle: toggleCollectible} = PBZProgress.createStore(
+    'collect', 'pbz_collectibles_v1', COLLECTIBLES.map(item => item.id)
+  );
 
   const state = {
     mode: 'quest', // 'quest' | 'speedrun' | 'collect'
@@ -36,16 +34,6 @@ window.PBZModes = (() => {
     const matching = all.filter(c => category === '全部' || c.category === category);
     const items = matching.filter(c => !state.onlyMissing || !clDone.has(c.id));
     return {route, routes, steps, index, all, cats, category, items, scope, marks, name: regions[scope] || '全图'};
-  }
-
-  function toggleSpeedrunStep(stepId) {
-    if (srDone.has(stepId)) srDone.delete(stepId); else srDone.add(stepId);
-    saveSet(SR_STORE, srDone);
-  }
-
-  function toggleCollectible(itemId) {
-    if (clDone.has(itemId)) clDone.delete(itemId); else clDone.add(itemId);
-    saveSet(CL_STORE, clDone);
   }
 
   function refreshPanel(view) {

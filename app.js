@@ -20,8 +20,7 @@ const LINK_META={
   main:{name:'主线',ico:'',rx:0,directed:true,box:false}
 };
 const STORE_KEY='pb0-quest-done-v1';
-const done=new Set((()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||'[]')}catch{return []}})());
-function saveDone(){try{localStorage.setItem(STORE_KEY,JSON.stringify([...done]))}catch{}}
+const {done,toggle:toggleQuestProgress}=PBZProgress.createStore('quest',STORE_KEY,byId.keys());
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const textWidth=(s,fs)=>[...s].reduce((w,ch)=>w+(/[\x00-\x7f·]/.test(ch)?fs*.56:fs),0);
 const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null,hideDone:false},cam={cx:500,cy:310,k:1},size={w:0,h:0};
@@ -649,7 +648,13 @@ function focusSpot(pinId,label,ownerId,moveAnchor=false){
  if(small())$('popup').classList.remove('expanded');
  const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom(),visibleSpotBox());update();
 }
-function toggleDone(id){if(done.has(id))done.delete(id);else done.add(id);saveDone();update()}
+function toggleDone(id){toggleQuestProgress(id);update()}
+function refreshProgress(event){
+ if(event.type==='pageshow'&&!event.persisted)return;
+ if(PBZProgress.sync(event.type==='storage'?event:null).includes(PBZModes.state.mode))update();
+}
+window.addEventListener('storage',refreshProgress);
+window.addEventListener('pageshow',refreshProgress);
 function changeFilter(k){leaveThread();if(k!==model.kind){layoutCam={...cam};applyCamera()}model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
 $('mode-panel').addEventListener('change', e=>{
  if(!e.target.matches('[data-sr-route]'))return;

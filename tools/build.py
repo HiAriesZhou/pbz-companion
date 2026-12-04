@@ -99,6 +99,7 @@ def build() -> None:
 
     # 模块化脚本
     copy_file(ROOT / 'js' / 'codex.js', DIST / 'js' / 'codex.js')
+    copy_file(ROOT / 'js' / 'progress.js', DIST / 'js' / 'progress.js')
     copy_file(ROOT / 'js' / 'modes.js', DIST / 'js' / 'modes.js')
     copy_file(ROOT / 'app.js', DIST / 'js' / 'app.js')
 
