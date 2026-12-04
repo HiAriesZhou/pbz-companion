@@ -27,9 +27,9 @@ const textWidth=(s,fs)=>[...s].reduce((w,ch)=>w+(/[\x00-\x7f·]/.test(ch)?fs*.56
 const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null,relFilter:null,relHover:null,hideDone:false},cam={cx:500,cy:310,k:1},size={w:0,h:0};
 const LEGEND_KEY='pbz-legend-collapsed-v1';
 let legendCollapsed=(()=>{try{return localStorage.getItem(LEGEND_KEY)==='1'}catch{return false}})();
-let legendModeExpanded=false;
+let collectLegendExpanded=false;
 const compactCollectLegend=()=>small()&&Boolean(activeCollectQuest()&&model.spot)&&size.h<=600;
-const isLegendCollapsed=()=>compactCollectLegend()|| (small()&&thread?!thread.legendExpanded:small()&&PBZModes.state.mode!=='quest'?!legendModeExpanded:legendCollapsed);
+const isLegendCollapsed=()=>compactCollectLegend()?!collectLegendExpanded:small()&&thread?!thread.legendExpanded:legendCollapsed;
 const REL_GROUPS={item:{name:'物品',types:new Set(['item','mat'])}};
 const matchesRel=(type,rel)=>Boolean(rel&&(REL_GROUPS[rel]?REL_GROUPS[rel].types.has(type):type===rel));
 const activeRel=()=>model.relHover||model.relFilter;
@@ -56,7 +56,7 @@ function mapPoint(id){const [r,x,y]=marks[id],[cx,cy]=sheet[r];return [cx+(x-128
 const sx=x=>(x-layoutCam.cx)*layoutCam.k+size.w/2,sy=y=>(y-layoutCam.cy)*layoutCam.k+size.h/2;
 const small=()=>size.w<=650,isModal=()=>size.w>650&&size.w<1024;
 const FULL_BOUNDS=[-8,-28,1008,668],REGION_BOX=[-132,-126,132,126];
-function safe(){return {l:small()?12:30,r:size.w-(small()?12:30),t:small()?114:82,b:size.h-(small()?62:56)}}
+function safe(){return {l:small()?12:30,r:size.w-(small()?12:30),t:small()?62:82,b:size.h-(small()?62:56)}}
 function fitScale(bounds,box=safe()){const [l,t,r,d]=bounds;return Math.min((box.r-box.l)/Math.max(1,r-l),(box.b-box.t)/Math.max(1,d-t))}
 const minZoom=()=>Math.min(fitScale(FULL_BOUNDS)/1.2,thread?.fitMinimum??Infinity),maxZoom=()=>Math.max(minZoom(),fitScale(REGION_BOX));
 function fit(bounds,limit=Infinity,b=safe()){cancelMotion();const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;layoutCam={...cam};applyCamera();if(fingers.size)start()}
@@ -155,6 +155,7 @@ function place(x,y,w,h,taken,center=false){ const bounded=x>=0&&x<=size.w&&y>=0&
 }
 function legendBottom(){
  const lg=$('legend');
+ if(lg.hidden)return $('modes').offsetTop+$('modes').offsetHeight;
  if(isLegendCollapsed()){
   const head=lg.querySelector('.lg-head'),cs=getComputedStyle(lg);
   return Math.ceil(lg.offsetTop+head.offsetHeight+parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom)+parseFloat(cs.borderTopWidth)+parseFloat(cs.borderBottomWidth));
@@ -165,7 +166,7 @@ function syncLegendBottom(){
  const base=$('atlas').getBoundingClientRect(),box=$('legend').getBoundingClientRect();
  if(box.height)$('atlas').style.setProperty('--legend-bottom',Math.ceil(box.bottom-base.top+12)+'px');
 }
-function obstacles(){const base=$('atlas').getBoundingClientRect();return ['filters','modebar','tools','modes','legend','mode-panel'].filter(id=>$(id)&&!$(id).hidden).concat(['header']).map(id=>{const el=id==='header'?document.querySelector('header'):$(id),b=el.getBoundingClientRect(),h=id==='legend'&&isLegendCollapsed()?legendBottom()-el.offsetTop:b.height;return {x:b.x-base.x,y:b.y-base.y,w:b.width,h}})}
+function obstacles(){const base=$('atlas').getBoundingClientRect();return ['tools','modes','legend','mode-panel'].filter(id=>$(id)&&!$(id).hidden).concat(['header']).map(id=>{const el=id==='header'?document.querySelector('header'):$(id),b=el.getBoundingClientRect(),h=id==='legend'&&isLegendCollapsed()?legendBottom()-el.offsetTop:b.height;return {x:b.x-base.x,y:b.y-base.y,w:b.width,h}})}
 function renderRelGroup(title,items){
  if(!items.length)return '';
  return `<div class="p-sec"><h3>${title}</h3><div class="p-rels">${items.map(({i,oid,dir})=>{
@@ -446,55 +447,52 @@ function drawSpot(){
 }
 function syncLegend(){
  const lg=$('legend'),body=$('lg-body'),toggle=lg.querySelector('[data-lg-toggle]'),badge=$('lg-badge'),status=$('lg-status');
+ lg.hidden=PBZModes.state.mode!=='quest';
+ if(lg.hidden)return;
  const collapsed=isLegendCollapsed();
  lg.classList.toggle('collapsed',collapsed);
  body.inert=collapsed;
  toggle.setAttribute('aria-expanded',String(!collapsed));
  toggle.setAttribute('aria-label',collapsed?'展开图例':'收起图例');
  toggle.textContent=collapsed?'展开':'收起';
- toggle.disabled=compactCollectLegend();
- toggle.title=toggle.disabled?'清除定位后可展开图例':'收起或展开图例';
- const isQuest=PBZModes.state.mode==='quest';
  lg.querySelector('[data-thread-toggle]').setAttribute('aria-pressed',String(Boolean(thread)));
- lg.querySelectorAll('[data-lg-kind]').forEach(b=>b.setAttribute('aria-pressed',String(isQuest&&b.dataset.lgKind===model.kind)));
- lg.querySelectorAll('[data-lg-rel]').forEach(b=>b.setAttribute('aria-pressed',String(isQuest&&b.dataset.lgRel===model.relFilter)));
+ lg.querySelectorAll('[data-lg-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lgKind===model.kind)));
+ lg.querySelectorAll('[data-lg-rel]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lgRel===model.relFilter)));
  const doneBtn=lg.querySelector('[data-lg-done]');
- doneBtn.setAttribute('aria-pressed',String(isQuest&&model.hideDone));
+ doneBtn.setAttribute('aria-pressed',String(model.hideDone));
  const spotBtn=lg.querySelector('[data-lg-spot]'),hasSpot=Boolean(model.spot&&marks[model.spot.id]);
  spotBtn.setAttribute('aria-disabled',String(!hasSpot));
  spotBtn.classList.toggle('lg-ready',hasSpot);
  spotBtn.title=hasSpot?`点击回看定位：${model.spot.label}`:'有定位点时点击居中回看';
  const tags=[];
- let emptyRel=false;
- if(isQuest&&model.relFilter){
+ if(model.relFilter){
   const relIds=relQuestSet(model.relFilter),matched=baseVisible().filter(q=>relIds.has(q.id)).length;
-  emptyRel=matched===0&&model.kind!=='全部';
   tags.push(`${(REL_GROUPS[model.relFilter]||LINK_META[model.relFilter]).name}·${matched}项`);
  }
- if(isQuest&&model.hideDone){
+ if(model.hideDone){
   const hiddenCount=quests.filter(q=>inScope(q)&&done.has(q.id)).length;
   tags.push(`隐已完成(${hiddenCount})`);
  }
  badge.hidden=!collapsed||!tags.length;
  badge.textContent=tags.join(' / ');
  status.hidden=!threadHint&&!tags.length;
- status.innerHTML=threadHint?'<span role="status">先在任务地图选一个任务。</span>':tags.length?`<span>${esc(tags.join(' · '))}</span><span class="lg-status-acts">${emptyRel?'<button type="button" class="lg-clear" data-lg-all>看全部</button>':''}<button type="button" class="lg-clear" data-lg-clear>复位</button></span>`:'';
+ status.innerHTML=threadHint?'<span role="status">先在任务地图选一个任务。</span>':tags.length?`<span>${esc(tags.join(' · '))}</span><span class="lg-status-acts"><button type="button" class="lg-clear" data-lg-clear>复位</button></span>`:'';
  syncLegendBottom();
 }
 function modeView(){return PBZModes.view(model.scope,regions,marks)}
 function update(beforeDraw){
  const view=modeView();
- document.querySelectorAll('#filters button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===model.kind)));
  document.querySelectorAll('#modes [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===PBZModes.state.mode)));
  $('atlas').dataset.mode=PBZModes.state.mode;
  $('atlas').classList.toggle('thread-open',Boolean(thread));
- PBZModes.renderModeBar(view);PBZModes.renderModePanel(view);
+ PBZModes.renderModePanel(view);
  syncLegend();
  beforeDraw?.();renderPopup();draw(view);
 }
 function setMode(nextMode){
  if(PBZModes.state.mode===nextMode)return;
  PBZModes.state.mode=nextMode;
+ model.relHover=null;
  if(!model.scope&&nextMode!=='quest'){
   const view=modeView(),region=view.route?.region||view.all[0]?.region;
   if(region){seekRegion(region,true);return}
@@ -592,6 +590,7 @@ function panToCollectSpot(){
  if(Math.abs(dx)>.25||Math.abs(dy)>.25)setTarget({k:cam.k,cx:cam.cx-dx/cam.k,cy:cam.cy-dy/cam.k});
 }
 function focusCollectSite(pinId,label,quest){
+ collectLegendExpanded=false;
  model.spot={id:pinId,label,quest:quest.id};
  const pop=$('popup');
  pop.classList.remove('expanded');
@@ -651,18 +650,25 @@ $('legend').addEventListener('pointerover',e=>{
 $('legend').addEventListener('pointerleave',()=>{
  if(model.relHover){model.relHover=null;draw()}
 });
-document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-k],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-rel],[data-lg-done],[data-lg-spot],[data-lg-clear],[data-lg-all],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
+document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#codex'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-locate],[data-spot],[data-done],[data-mode],[data-open-codex],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-rel],[data-lg-done],[data-lg-spot],[data-lg-clear],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
  if(d.threadToggle!==undefined){toggleThread(b);return}
  if(d.threadGroup!==undefined&&thread){const group=d.threadGroup;thread.group=group||null;model.edge=-1;update(fitThread);$('popup').querySelector(`[data-thread-group="${CSS.escape(group)}"]`)?.focus({preventScroll:true});return}
  if(d.threadNode&&thread){pick(d.threadNode);$('popup').querySelector('[data-thread-toggle]')?.focus({preventScroll:true});return}
- if(d.lgToggle!==undefined){if(small()&&thread){thread.legendExpanded=!thread.legendExpanded;syncLegend();fitThread()}else if(small()&&PBZModes.state.mode!=='quest')legendModeExpanded=!legendModeExpanded;else{legendCollapsed=!legendCollapsed;try{localStorage.setItem(LEGEND_KEY,legendCollapsed?'1':'0')}catch{}}syncLegend();draw();return}
- if(d.lgKind){if(PBZModes.state.mode!=='quest'){PBZModes.state.mode='quest';if(autoScoped){model.scope=0;model.region=0;autoScoped=false}}changeFilter(model.kind===d.lgKind?'全部':d.lgKind);return}
- if(d.lgRel){leaveThread();if(PBZModes.state.mode!=='quest'){PBZModes.state.mode='quest';if(autoScoped){model.scope=0;model.region=0;autoScoped=false}}model.relFilter=model.relFilter===d.lgRel?null:d.lgRel;model.relHover=null;update();return}
- if(d.lgDone!==undefined){leaveThread();if(PBZModes.state.mode!=='quest'){PBZModes.state.mode='quest';if(autoScoped){model.scope=0;model.region=0;autoScoped=false}}model.hideDone=!model.hideDone;update();return}
+ if(d.lgToggle!==undefined){
+  if(compactCollectLegend()){
+   collectLegendExpanded=!collectLegendExpanded;syncLegend();
+   return;
+  }
+  if(small()&&thread){thread.legendExpanded=!thread.legendExpanded;syncLegend();fitThread()}
+  else{legendCollapsed=!legendCollapsed;try{localStorage.setItem(LEGEND_KEY,legendCollapsed?'1':'0')}catch{}}
+  syncLegend();draw();return;
+ }
+ if(d.lgKind){changeFilter(model.kind===d.lgKind?'全部':d.lgKind);return}
+ if(d.lgRel){leaveThread();model.relFilter=model.relFilter===d.lgRel?null:d.lgRel;model.relHover=null;update();return}
+ if(d.lgDone!==undefined){leaveThread();model.hideDone=!model.hideDone;update();return}
  if(d.clearCollectSite!==undefined){clearCollectSpot();return}
  if(d.lgSpot!==undefined){if(activeCollectQuest()&&model.spot){panToCollectSpot();return}if(model.spot&&marks[model.spot.id]){const [x,y]=mapPoint(model.spot.id),box=PBZModes.state.mode==='quest'?visibleSpotBox():modeBox();const k=clamp(Math.max(cam.k,fitScale([x-115,y-92,x+115,y+92],box)),minZoom(),maxZoom());setTarget({k,cx:x-(box.l+box.r-size.w)/2/k,cy:y-(box.t+box.b-size.h)/2/k})}return}
  if(d.lgClear!==undefined){model.relFilter=null;model.relHover=null;model.hideDone=false;update();return}
- if(d.lgAll!==undefined){if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';layoutCam={...cam};applyCamera();model.kind='全部';update();return}
  if(d.mode){setMode(d.mode);return}
  if(d.openCodex!==undefined){window.PBZCodex.open(d.openCodex||null,b);return}
  if(d.srStep!==undefined){focusSpeedrunStep(+d.srStep);return}
@@ -677,7 +683,6 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.pick){pick(d.pick);return}
  if(d.edge!==undefined){const idx=+d.edge;if(thread){model.edge=idx;renderPopup();draw();return}if(!model.picked){const qid=LINKS[idx]?.[0];if(qid)pick(qid)}model.edge=idx;update();return}
  if(d.r){seekRegion(+d.r);return}
- if(d.k){changeFilter(d.k);return}
  if(d.done){toggleDone(d.done);return}
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.collectSite){focusSpot(+d.collectSite,d.slabel,d.owner,true);return}

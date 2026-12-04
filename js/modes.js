@@ -48,38 +48,6 @@ window.PBZModes = (() => {
     saveSet(CL_STORE, clDone);
   }
 
-  function renderModeBar(view) {
-    const bar = document.getElementById('modebar');
-    const filters = document.getElementById('filters');
-    if (state.mode === 'quest') {
-      bar.hidden = true;
-      bar.innerHTML = '';
-      filters.hidden = false;
-      return;
-    }
-    filters.hidden = true;
-    bar.hidden = false;
-    if (state.mode === 'speedrun') {
-      const {route, steps, index} = view;
-      const doneCount = steps.filter(s => srDone.has(s.id)).length;
-      bar.innerHTML = `
-        <span class="mb-tag sr">速通视图</span>
-        <span class="mb-name">${esc(route?.name || view.name)}</span>
-        <span class="mb-stat">${steps.length ? `第 ${index + 1}/${steps.length} 步 · 已过 ${doneCount}` : '尚未覆盖'}</span>
-        <button class="mb-toggle" data-sr-opt aria-pressed="${state.showOptional}">含可选分支</button>
-      `;
-    } else {
-      const {all} = view;
-      const got = all.filter(c => clDone.has(c.id)).length;
-      bar.innerHTML = `
-        <span class="mb-tag cl">全收集视图</span>
-        <span class="mb-name">${esc(view.name)}</span>
-        <span class="mb-stat">${got} / ${all.length}</span>
-        <button class="mb-toggle" data-cl-missing aria-pressed="${state.onlyMissing}">仅看未收集</button>
-      `;
-    }
-  }
-
   function refreshPanel(view) {
     const panel = document.getElementById('mode-panel');
     const body = panel.querySelector('.mp-body');
@@ -137,14 +105,13 @@ window.PBZModes = (() => {
         <div class="mp-head">
           <div class="mp-head-row">
             <span class="mp-title">${esc(route.name)}</span>
-            <span class="f-kind k-主线">参考</span>
+            <button class="mp-toggle" data-sr-opt aria-pressed="${state.showOptional}">含可选分支</button>
           </div>
           ${view.routes.length > 1 ? `<label class="sr-choice">
             <span>路线</span><select data-sr-route>${view.routes.map(r => `<option value="${esc(r.id)}" ${r.id === route.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
           </label>` : ''}
-          <p class="mp-sub">${esc(route.summary)} 连线仅表示步骤顺序，不是可走路径。</p>
           <div class="mp-progress">
-            <span>进度 ${doneCount}/${steps.length}</span>
+            <span>第 ${index + 1}/${steps.length} 步 · 已完成 ${doneCount}</span>
             <span class="mp-bar sr"><i style="width:${pct}%"></i></span>
           </div>
         </div>
@@ -169,6 +136,7 @@ window.PBZModes = (() => {
               <div class="sr-links">${prereqs}${entities}</div>
             </article>`;
           }).join('')}
+          <p class="mp-sub">${esc(route.summary)} 连线仅表示步骤顺序，不是可走路径。</p>
         </div>
         <div class="mp-foot">
           <button data-sr-nav="-1" ${index <= 0 ? 'disabled' : ''}>上一步</button>
@@ -186,10 +154,10 @@ window.PBZModes = (() => {
         <div class="mp-head">
           <div class="mp-head-row">
             <span class="mp-title">${esc(view.name)} · 收集清单</span>
-            <span class="f-kind k-收集">${got}/${all.length}</span>
+            <button class="mp-toggle" data-cl-missing aria-pressed="${state.onlyMissing}">仅看未收集</button>
           </div>
           <div class="mp-progress">
-            <span>已录入条目完成率 ${pct}%</span>
+            <span>已收集 ${got}/${all.length}</span>
             <span class="mp-bar"><i style="width:${pct}%"></i></span>
           </div>
         </div>
@@ -300,7 +268,6 @@ window.PBZModes = (() => {
     view,
     toggleSpeedrunStep,
     toggleCollectible,
-    renderModeBar,
     renderModePanel: refreshPanel,
     drawOverlay
   };

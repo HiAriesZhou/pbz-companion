@@ -9,8 +9,14 @@ ROOT = Path(__file__).resolve().parents[1]
 LAYER_TOTALS = [('全部', 62), ('异闻', 33), ('迷局', 11), ('收集', 9), ('主线', 9)]
 
 
+def choose_layer(page, kind):
+    button = page.locator(f'#legend [data-lg-kind="{kind}"]')
+    if button.get_attribute('aria-pressed') != 'true':
+        button.click()
+
+
 def check_regions(page):
-    page.locator('[data-k="全部"]').click()
+    page.locator('[data-lg-kind="全部"]').click()
     compact = page.viewport_size['width'] <= 650
     assert page.locator('.area-count').count() == (8 if compact else 0)
     for region in range(251, 259):
@@ -33,7 +39,7 @@ def check_regions(page):
 def check_cross_region_spot(page):
     page.set_viewport_size({'width': 320, 'height': 568})
     page.reload()
-    page.locator('[data-k="全部"]').click()
+    page.locator('[data-lg-kind="全部"]').click()
     page.locator('.area-count[data-r="252"] text').click()
     page.locator('.qnode[data-pick="m7"] text').click()
     assert page.evaluate('''() => [...document.querySelectorAll('.qnode')].every(el=>
@@ -50,7 +56,7 @@ def check_cross_region_spot(page):
 
 
 def check_label_anchors(page, output=None):
-    page.locator('[data-k="全部"]').click()
+    page.locator('[data-lg-kind="全部"]').click()
     # 用实际绘制矩阵把每枚标牌的挂载点（任务标牌为引线端点，地名为中心）换回地图坐标，
     # 同时记录屏幕视觉高度，确保放大时标牌锚定不动且视觉尺寸保持稳定。
     sample = '''() => Object.fromEntries([...document.querySelectorAll('.qnode .plate,.area-label > .inv-s')].map(el=>{
@@ -92,7 +98,7 @@ def check_label_anchors(page, output=None):
 
 
 def check_quest_wire_anchors(page, output):
-    page.locator('[data-k="主线"]').click()
+    choose_layer(page, '主线')
     page.locator('.qnode[data-pick="m4"] text').click()
     measure = '''() => [...document.querySelectorAll('#lines .wire')].map(wire=>{
         const i=+(wire.dataset.edge??wire.dataset.main), [from,to,type,badge]=LINKS[i];
@@ -128,17 +134,22 @@ def check_quest_wire_anchors(page, output):
     page.locator('#home').click()
     page.locator('.qnode[data-pick="m4"] text').click()
     lead = page.locator('.wire-path', has_text='试验场通路').locator('.wire-lead')
-    x, y = lead.evaluate('''el=>{
-        const p=el.getPointAtLength(el.getTotalLength()/2).matrixTransform(el.getScreenCTM());
-        return [p.x,p.y];
+    point = lead.evaluate('''el=>{
+        const wire=el.closest('.wire'), length=el.getTotalLength();
+        for(const fraction of [.5,.65,.35,.8,.2]){
+            const p=el.getPointAtLength(length*fraction).matrixTransform(el.getScreenCTM());
+            if(document.elementFromPoint(p.x,p.y)?.closest('.wire')===wire)return [p.x,p.y];
+        }
+        return null;
     }''')
-    page.mouse.click(x, y)
+    assert point is not None, '试验场通路的引线没有可点击的露出部分'
+    page.mouse.click(*point)
     assert '试验场通路' in page.locator('#popup .p-rel.active').inner_text()
     page.locator('#home').click()
 
 
 def check_zoom_motion(page):
-    page.locator('[data-k="全部"]').click()
+    page.locator('[data-lg-kind="全部"]').click()
     result = page.evaluate('''async () => {
         const tick=()=>new Promise(requestAnimationFrame), map=$('map'), labels=$('labels');
         const first=labels.firstElementChild, k=cam.k, x=520, y=435;
@@ -173,12 +184,12 @@ def check_zoom_motion(page):
     assert page.evaluate('target===null')
     page.emulate_media(reduced_motion='no-preference')
     page.locator('#home').click()
-    page.locator('[data-k="主线"]').click()
+    choose_layer(page, '主线')
 
 
 def check_drag_pixels(page):
     # 几何坐标不能反映文字切换绘制图层时的模糊。比较同一任务签在整数位移前后的截图。
-    page.locator('[data-k="全部"]').click()
+    page.locator('[data-lg-kind="全部"]').click()
     label = page.locator('.qnode[data-pick="m5"] .nameplate')
     compare = '''async ({images,x,y,w,h}) => {
         const pixels=await Promise.all(images.map(async (src,i)=>{
@@ -215,7 +226,7 @@ def check_drag_pixels(page):
         finally:
             page.mouse.up()
         page.locator('#home').click()
-    page.locator('[data-k="主线"]').click()
+    choose_layer(page, '主线')
 
 
 def check_pan_and_pinch(page):
@@ -292,7 +303,7 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
 
     # 逐件勾选收集品（《妙手空空》虎型镇纸），跨区不重复计数
     page.locator('[data-cl-toggle="c-pz-paperweight"]').click()
-    assert '1 / 17' in page.locator('#modebar').inner_text()
+    assert '已收集 1/17' in page.locator('#mode-panel .mp-progress').inner_text()
     assert '已勾 1/7' in page.locator('#mode-panel').inner_text()
     page.locator('[data-cl-cat="珍宝"]').click()
     assert page.locator('.cl-item').count() == 7
@@ -326,10 +337,10 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     assert page.locator('.cl-node').count() == page.locator('.cl-item').count() == 3
     page.locator('[data-cl-toggle="c-forest-snuff"]').click()
     page.locator('#home').click()
-    assert '2 / 74' in page.locator('#modebar').inner_text()
+    assert '已收集 2/74' in page.locator('#mode-panel .mp-progress').inner_text()
     assert '已勾 2/16' in page.locator('#mode-panel').inner_text()
     page.locator('.area-label[data-r="256"] text').click()
-    assert '梅谷湖' in page.locator('#modebar').inner_text()
+    assert '梅谷湖' in page.locator('#mode-panel .mp-title').inner_text()
     assert page.locator('.cl-node').count() == 3
     page.locator('#home').click()
     page.locator('[data-cl-cat="全部"]').click()
@@ -344,7 +355,7 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     page.reload()
     page.locator('[data-mode="collect"]').click()
     page.locator('#home').click()
-    assert '3 / 74' in page.locator('#modebar').inner_text()
+    assert '已收集 3/74' in page.locator('#mode-panel .mp-progress').inner_text()
 
     # 图鉴是原生模态窗口；跨区点位返回正确的关联任务。
     page.locator('#modes [data-open-codex]').click()
@@ -379,6 +390,48 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
         assert not page.locator('#codex').is_visible()
         assert open_codex.evaluate('el=>document.activeElement===el')
     page.locator('#modes [data-mode="quest"]').click()
+
+
+def check_navigation_layout(page, output):
+    for width, height in ((1280, 860), (728, 800), (390, 800), (320, 568)):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.reload()
+        nav = page.locator('#modes')
+        bounds = nav.bounding_box()
+        assert page.locator('#filters,#modebar').count() == 0
+        assert page.evaluate('''() => {
+            const brand = document.querySelector('.site-brand').getBoundingClientRect();
+            return brand.right <= $('modes').getBoundingClientRect().left;
+        }'''), width
+        assert page.locator('#legend').is_visible()
+        assert page.locator('[data-lg-kind="全部"]').count() == 1
+        all_tasks = page.locator('[data-lg-kind="全部"]')
+        all_tasks.click()
+        assert all_tasks.get_attribute('aria-pressed') == 'true'
+        page.screenshot(path=output / f'navigation-quest-{width}.png', animations='disabled', timeout=15000)
+        for mode, option, locate in (
+            ('speedrun', '[data-sr-opt]', '[data-sr-nav="1"]'),
+            ('collect', '[data-cl-missing]', '[data-cl-focus]'),
+        ):
+            nav.locator(f'[data-mode="{mode}"]').click()
+            assert nav.bounding_box() == bounds, (width, mode)
+            assert page.locator('#legend').is_hidden()
+            toggle = page.locator(f'#mode-panel {option}')
+            was_pressed = toggle.get_attribute('aria-pressed')
+            toggle.click()
+            assert toggle.get_attribute('aria-pressed') != was_pressed
+            assert toggle.evaluate('el=>document.activeElement===el')
+            page.locator(f'#mode-panel {locate}').first.click()
+            page.wait_for_function('!target && !frame')
+            assert page.locator('#pinbar').is_visible() and page.locator('#spot .spot-dot').count() == 1
+            for button in nav.locator('button').all():
+                button.click(trial=True)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert page.locator('#mode-panel .mp-body').bounding_box()['height'] >= 72, (width, mode)
+            page.screenshot(path=output / f'navigation-{mode}-{width}.png', animations='disabled', timeout=15000)
+        nav.locator('[data-mode="quest"]').click()
+        assert nav.bounding_box() == bounds
+        assert all_tasks.get_attribute('aria-pressed') == 'true'
 
 
 def check_regional_modes(page):
@@ -456,7 +509,7 @@ def check_threads(page, output):
             const r=el.getBoundingClientRect(),x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
             return Boolean(document.elementFromPoint(x,y)?.closest('#map'));
         })'''), width
-        assert page.locator('#filters [data-k="主线"]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('#legend [data-lg-kind="主线"]').get_attribute('aria-pressed') == 'true'
         tabs.get_by_role('button', name='龙柱与结局').click()
         wire = page.locator('.thread-wire').filter(has_text='左殇二阶段')
         if width == 1280:
@@ -487,7 +540,7 @@ def check_threads(page, output):
         return edgeIndices.size===LINKS.length && groups.every(i=>Number.isInteger(i) && LINKS[i]) &&
             new Set(groups).size===LINKS.length && new Set(threadGroups.map(g=>g.id)).size===threadGroups.length;
     }''')
-    page.locator('[data-k="全部"]').click()
+    page.locator('[data-lg-kind="全部"]').click()
     page.locator('[data-pick="four-axes"]').dispatch_event('click')
     page.locator('#popup [data-thread-toggle]').click()
     assert {'m2','festering-secret','four-axes'} <= set(page.locator('.qnode').evaluate_all('xs=>xs.map(e=>e.dataset.pick)'))
@@ -587,6 +640,12 @@ def check_collect_sites(page, output):
         assert page.locator('.collect-site-line').count() == 0
         page.keyboard.press('Escape')
         assert page.locator('.collect-site-line').count() == 20
+        if width == 320:
+            treasure.click()
+            assert page.locator('#legend [data-lg-toggle]').get_attribute('aria-expanded') == 'false'
+            page.locator('#legend [data-lg-toggle]').click()
+            page.locator('#legend [data-lg-kind="主线"]').click()
+            assert page.locator('#legend [data-lg-kind="主线"]').get_attribute('aria-pressed') == 'true'
 
 
 def run(output: Path) -> None:
@@ -607,7 +666,7 @@ def run(output: Path) -> None:
         page.goto(url)
         assert page.locator('nav,aside,select,#list,#relations,#hint').count() == 0
         for kind, count in LAYER_TOTALS:
-            page.locator(f'[data-k="{kind}"]').click()
+            page.locator(f'[data-lg-kind="{kind}"]').click()
             assert page.locator('.qnode').count() == count
         assert page.evaluate('''() => quests.length === byId.size && quests.every(q =>
             q.pins.length && q.pins.every(([id]) => marks[id] && regions[marks[id][0]]) &&
@@ -667,13 +726,13 @@ def run(output: Path) -> None:
         # 直接在 Popup 中点击关联任务无缝切换
         page.locator('#popup [data-pick="flower"]').click()
         assert page.locator('#poptitle').inner_text() == '血肉花'
-        assert page.locator('[data-k="主线"]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('[data-lg-kind="主线"]').get_attribute('aria-pressed') == 'true'
         page.locator('#clear').click()
         assert not page.locator('#popup').is_visible()
         assert page.locator('.guest,.wire').count() == 0
 
         # 切到全部并单击《幻术琵琶》：验证 Popup 位于独立层级，打开前后 graph 相机与标牌坐标不被挤压
-        page.locator('[data-k="全部"]').click()
+        page.locator('[data-lg-kind="全部"]').click()
         cam_before = page.evaluate('[cam.cx,cam.cy,cam.k]')
         m1_before = page.evaluate('(()=>{const r=document.querySelector(\'[data-pick="m1"] .nameplate\');return [r.x.baseVal.value,r.y.baseVal.value]})()')
         page.locator('.qnode[data-pick="pipa"] text').click()
@@ -725,7 +784,7 @@ def run(output: Path) -> None:
         for width in [1280, 728, 390, 320]:
             page.set_viewport_size({'width': width, 'height': 800})
             page.reload()
-            page.locator('[data-k="全部"]').click()
+            page.locator('[data-lg-kind="全部"]').click()
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             pills = page.locator('#legend .f-kind').evaluate_all('''xs => xs.map(x => {
                 const {width, height} = x.getBoundingClientRect();
@@ -811,6 +870,7 @@ def run(output: Path) -> None:
         # 玩法视图切片（速通 / 全收集）与图鉴按需加载、原位返回验证
         check_modes_and_codex(page, output, codex_requests)
         check_regional_modes(page)
+        check_navigation_layout(page, output)
 
         # 常驻图例卡片、交互筛选、折叠与键盘操作
         page.set_viewport_size({'width': 1280, 'height': 800})
@@ -830,10 +890,9 @@ def run(output: Path) -> None:
 
         # 1) 图例点击任务分类切图层，再点回全部
         page.locator('#legend [data-lg-kind="迷局"]').click()
-        assert page.locator('#filters [data-k="迷局"]').get_attribute('aria-pressed') == 'true'
         assert page.locator('#legend [data-lg-kind="迷局"]').get_attribute('aria-pressed') == 'true'
         page.locator('#legend [data-lg-kind="迷局"]').click()
-        assert page.locator('#filters [data-k="全部"]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('#legend [data-lg-kind="全部"]').get_attribute('aria-pressed') == 'true'
 
         # 2) 图例点击「物品」同时高亮道具与材料关联，悬停移出后保持锁定
         page.locator('#legend [data-lg-rel="item"]').click()

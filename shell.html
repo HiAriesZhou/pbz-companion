@@ -74,11 +74,13 @@
     <small>《影之刃零》玩家手册</small>
   </div>
 </header>
-<div id="filters" role="group" aria-label="地图任务图层"><button data-k="主线"><svg class="ico ico-k-main" aria-hidden="true"><use href="#ico-main"/></svg>主线</button><button data-k="迷局"><svg class="ico ico-k-mystery" aria-hidden="true"><use href="#ico-mystery"/></svg>迷局</button><button data-k="异闻"><svg class="ico ico-k-tale" aria-hidden="true"><use href="#ico-tale"/></svg>异闻</button><button data-k="收集"><svg class="ico ico-k-collect" aria-hidden="true"><use href="#ico-collect"/></svg>收集</button><button data-k="全部">全部</button></div>
-<div id="modebar" role="region" aria-label="当前玩法视图" hidden></div>
+<div id="modes" role="group" aria-label="玩法视图与图鉴"><button data-mode="quest" aria-pressed="true">任务</button><button data-mode="speedrun" aria-pressed="false">速通</button><button data-mode="collect" aria-pressed="false">全收集</button><span class="mode-sep" aria-hidden="true"></span><button class="mode-codex" data-open-codex="">图鉴</button></div>
 <section id="legend" aria-label="地图图例与快速筛选">
   <div class="lg-head">
-    <span class="lg-title">图例</span>
+    <span class="lg-head-left">
+      <span class="lg-title">图例</span>
+      <button type="button" class="lg-toggle lg-all" data-lg-kind="全部" aria-pressed="false" title="显示全部类别任务">全部</button>
+    </span>
     <span class="lg-head-right">
       <span id="lg-badge" class="lg-badge" hidden></span>
       <span class="lg-compass" aria-hidden="true">▴ 北</span>
@@ -116,7 +118,6 @@
 <div id="scrim" hidden></div>
 <section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
 <section id="mode-panel" role="region" aria-label="玩法路线与收集清单" hidden></section>
-<div id="modes" role="group" aria-label="玩法视图与图鉴"><button data-mode="quest" aria-pressed="true">任务</button><button data-mode="speedrun" aria-pressed="false">速通</button><button data-mode="collect" aria-pressed="false">全收集</button><span class="mode-sep" aria-hidden="true"></span><button class="mode-codex" data-open-codex="">图鉴</button></div>
 <div id="tools" role="group" aria-label="地图操作"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="home">全图</button></div>
 <dialog id="codex" aria-label="人物、武器和道具图鉴"></dialog>
 </main><script defer src="data/geography.js"></script><script defer src="data/quests.js"></script><script defer src="data/entities.js"></script><script defer src="data/routes.js"></script><script defer src="data/collectibles.js"></script><script defer src="js/codex.js"></script><script defer src="js/modes.js"></script><script defer src="js/app.js"></script></body></html>

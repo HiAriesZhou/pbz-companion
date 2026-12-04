@@ -31,8 +31,8 @@ button:focus-visible,a:focus-visible{box-shadow:0 0 0 2px rgba(214,186,130,.45)}
 #scene{transform-origin:0 0}
 #scene>svg{display:block;overflow:visible}
 
-header,#filters,#tools,#popup,#legend{position:absolute}
-header,#filters,#tools,#legend{z-index:10}
+header,#tools,#popup,#legend{position:absolute}
+header,#tools,#legend{z-index:10}
 h1,h2,h3,p{margin:0}
 .site-brand{pointer-events:none;top:18px;left:22px;display:flex;gap:10px;align-items:center}
 .brand-mark{display:block;width:43px;height:43px;flex:none}
@@ -41,11 +41,8 @@ h1,h2,h3,p{margin:0}
 .brand-wordmark{display:block;width:116px;height:auto;overflow:visible}
 .brand-copy small{display:block;font-size:10.5px;line-height:1.25;color:var(--gold);white-space:nowrap}
 
-#filters,#tools{background:rgba(16,20,23,.84);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,225,.05)}
-#filters{left:50%;top:16px;transform:translateX(-50%);padding:3px;display:flex;gap:2px;white-space:nowrap}
-#filters button,#tools button{padding:0 11px;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:#c9c3b6}
-#filters [aria-pressed=true]{border-radius:4px;background:rgba(207,169,104,.16);color:#f7eedc;box-shadow:inset 0 0 0 1px rgba(207,169,104,.4)}
-#filters [aria-pressed=true] .ico{color:var(--gold-hi)}
+#tools{background:rgba(16,20,23,.84);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,225,.05)}
+#tools button{padding:0 11px;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:#c9c3b6}
 #tools{bottom:16px;right:16px;display:flex;align-items:center}
 #tools button{min-width:38px;color:#d6ceb9}
 #tools button+button{border-left:1px solid var(--edge-soft)}
@@ -74,7 +71,9 @@ h1,h2,h3,p{margin:0}
   box-shadow:0 12px 32px rgba(0,0,0,.48),inset 0 1px 0 rgba(232,203,146,.2);
 }
 .lg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.lg-head-left{display:inline-flex;align-items:center;gap:6px;flex:none}
 .lg-title{flex:none;font:700 11.5px/1.2 var(--serif);letter-spacing:.12em;color:var(--gold-hi)}
+.lg-all[aria-pressed=true]{color:var(--gold-hi);border-color:rgba(207,169,104,.48);background:rgba(207,169,104,.18)}
 .lg-head-right{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .lg-badge{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:10px;line-height:1;padding:2px 5px;border-radius:99px;background:rgba(207,169,104,.18);color:var(--gold-hi);border:1px solid rgba(207,169,104,.36);white-space:nowrap}
 .lg-compass{flex:none;font:600 10.5px/1 var(--serif);letter-spacing:.08em;color:rgba(207,169,104,.72)}
@@ -101,7 +100,6 @@ h1,h2,h3,p{margin:0}
 .lg-clear:hover{background:rgba(207,169,104,.26)}
 
 .ico{width:13.5px;height:13.5px;flex-shrink:0;vertical-align:-2px}
-.ico-k-main{color:#e05c45}.ico-k-mystery{color:#b08be6}.ico-k-tale{color:#c9ae7a}.ico-k-collect{color:#83c9bc}
 
 /* 中屏模态遮罩（仅 651px–1023px 启用） */
 #scrim{position:absolute;inset:0;z-index:19;background:rgba(5,7,9,.56);backdrop-filter:blur(2.5px)}
@@ -205,7 +203,6 @@ h1,h2,h3,p{margin:0}
 
 /* 中屏 / 窄桌面 / 平板（651px–1023px）：居中暗漆浮层对话框 + 遮罩 */
 @media(max-width:1023px) and (min-width:651px){
-  #filters{left:auto;right:16px;transform:none}
   #legend{top:64px;right:16px;width:236px}
   #popup{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(520px,calc(100% - 40px));max-width:none;max-height:calc(100% - 72px);border-radius:12px;box-shadow:0 24px 64px rgba(0,0,0,.78),inset 0 1px 0 rgba(232,203,146,.12)}
 }
@@ -218,9 +215,7 @@ h1,h2,h3,p{margin:0}
   .brand-wordmark{width:101px}
   .brand-copy{gap:3px}
   .brand-copy small{font-size:10px}
-  #filters{top:60px}
-  #filters button{padding-inline:8px}
-  #legend{top:102px;right:10px;width:218px;padding:6px 8px}
+  #legend{top:52px;right:10px;width:218px;padding:6px 8px}
   #legend .lg-body{gap:4px}
   #legend .lg-body>.lg-group:first-child{margin-top:4px;padding-top:4px}
   #legend .lg-group{grid-template-columns:22px minmax(0,1fr);gap:5px}

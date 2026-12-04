@@ -1,7 +1,7 @@
 /* 玩法视图切换条、速通/全收集面板与图鉴浮层 */
 
 #modes{
-  position:absolute;left:16px;bottom:16px;z-index:11;
+  position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:11;
   display:flex;align-items:center;gap:2px;padding:3px;
   background:rgba(16,20,23,.86);backdrop-filter:blur(12px);
   border:1px solid var(--edge);border-radius:6px;
@@ -28,31 +28,16 @@
 #modes .mode-codex{color:#e8cb92}
 #modes .mode-codex:hover{background:rgba(207,169,104,.16);color:#fff4dc}
 
-/* 顶部模式提示条（速通/全收集时替代任务图层筛选） */
-#modebar{
-  position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:10;
-  display:flex;align-items:center;gap:8px;padding:4px 10px;min-height:40px;
-  background:rgba(16,20,23,.86);backdrop-filter:blur(12px);
-  border:1px solid var(--edge);border-radius:6px;
-  box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,225,.05);
-  font-size:12.5px;color:#e6dfd0;white-space:nowrap;
-}
-.mb-tag{
-  display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;
-  font-size:11px;font-weight:600;
-}
-.mb-tag.sr{background:rgba(201,74,53,.22);color:#ffafa0;border:1px solid rgba(224,92,69,.42)}
-.mb-tag.cl{background:rgba(70,179,157,.2);color:#9de8d8;border:1px solid rgba(70,179,157,.4)}
-.mb-stat{font-size:12px;color:var(--gold-hi);font-weight:600}
-.mb-toggle{
-  min-height:26px;padding:0 9px;border-radius:99px;font-size:11.5px;
+/* 玩法面板内的筛选开关 */
+.mp-toggle{
+  flex:none;white-space:nowrap;min-height:26px;padding:0 8px;border-radius:4px;font-size:11.5px;
   border:1px solid var(--edge);color:#ccc5b7;background:rgba(255,250,236,.04);
 }
-.mb-toggle[aria-pressed=true]{
+.mp-toggle[aria-pressed=true]{
   background:rgba(207,169,104,.18);border-color:rgba(207,169,104,.48);color:var(--gold-hi);
 }
 
-/* 速通 / 全收集右侧（手机底部）浮窗面板 */
+/* 速通 / 全收集左侧面板，手机端放在地图下方 */
 #mode-panel{
   position:absolute;z-index:15;top:70px;left:20px;bottom:64px;width:348px;max-width:calc(100% - 40px);
   display:flex;flex-direction:column;overflow:hidden;
@@ -274,10 +259,10 @@
   .cx-detail{grid-template-columns:1fr}
   #mode-panel{width:310px}
 }
+@media(max-width:1023px){#modes{left:auto;right:16px;transform:none}}
 @media(max-width:650px){
-  #modes{top:10px;right:10px;left:auto;bottom:auto;z-index:22;padding:2px;gap:1px}
+  #modes{top:10px;right:10px;z-index:22;padding:2px;gap:1px}
   #modes button{padding:0 6px;min-height:30px;font-size:11px;gap:2px}
-  #modebar{top:60px;padding:3px 8px;min-height:34px;font-size:11.5px;gap:5px;max-width:calc(100% - 20px)}
   #mode-panel{
     top:auto;left:0;right:0;bottom:0;width:100%;max-width:none;height:38%;
     border-radius:14px 14px 0 0;border-left:0;border-right:0;border-bottom:0;
@@ -290,8 +275,6 @@
   .cx-body{padding:12px}
 }
 
-.mb-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.mb-tag,.mb-stat,.mb-toggle{flex:none}
 @media(max-width:360px){
   .site-brand{gap:5px}
   .brand-mark{width:29px;height:29px}
@@ -301,3 +284,8 @@
 
 .sr-choice{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:12px}
 .sr-choice select{flex:1;min-width:0;padding:6px;border:1px solid var(--edge);border-radius:5px;font:inherit;color:var(--ink);background:var(--surface-solid)}
+@media(max-width:650px) and (max-height:600px){
+  .mp-head{padding:7px 10px 6px;gap:4px}
+  .mp-foot{padding:5px 10px}
+  .sr-choice select{padding:4px}
+}
