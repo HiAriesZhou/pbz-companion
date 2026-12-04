@@ -294,10 +294,14 @@ function renderPopup(){
  pop.setAttribute('aria-modal',String(modal));
  renderPinbar();
  if(!show)return;
- const allRels=neighbors(q.id).filter(({i})=>LINKS[i][2]!=='main');
- const prereqs=allRels.filter(({i})=>LINKS[i][1]===q.id&&LINKS[i][2]!=='story').map(({i,id})=>({i,oid:id,dir:'←'}));
- const unlocks=allRels.filter(({i})=>LINKS[i][0]===q.id&&LINKS[i][2]!=='story').map(({i,id})=>({i,oid:id,dir:'→'}));
- const stories=allRels.filter(({i})=>LINKS[i][2]==='story').map(({i,id})=>({i,oid:id,dir:'·'}));
+ const rels={prereqs:[],unlocks:[],material:[],optional:[],ending:[],story:[]};
+ for(const {i,id} of neighbors(q.id)){
+  const [from,,type,,,role]=LINKS[i];
+  if(type==='main')continue;
+  const incoming=from!==q.id,group=role==='prereq'?(incoming?'prereqs':'unlocks'):role;
+  const dir=role==='optional'||role==='story'?'·':incoming?'←':'→';
+  rels[group].push({i,oid:id,dir});
+ }
  const qAnchor=thread?threadAnchor(q):anchor(q),activePin=qAnchor[0],isDone=done.has(q.id);
  const pins=q.pins.map(([id,l])=>`<button class="chip ${(model.spot?model.spot.id===id:id===activePin)?'active':''}" data-locate="${id}" data-slabel="${esc(l)}" data-owner="${q.id}">${ico('pin')}${esc(l)}</button>`).join('');
  pop.innerHTML=`<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(KIND_ICO[q.kind])}${q.kind}${q.kind==='主线'?' '+q.num:''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(qAnchor[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone?'on':''}" data-done="${q.id}" aria-pressed="${isDone}">${isDone?ico('check')+' 已完成':'标为完成'}</button><button class="p-thread" data-thread-toggle aria-pressed="${Boolean(thread)}">脉络</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
@@ -305,14 +309,17 @@ function renderPopup(){
  +`<div class="p-body">`
  +(thread?renderThreads(threadView()):`<p class="p-intro">${esc(q.intro)}</p>`
  +(q.warning?`<p class="warning">注意：${esc(q.warning)}</p>`:'')
- +renderRelGroup('前置条件',prereqs)
+ +renderRelGroup('前置条件',rels.prereqs)
+ +renderRelGroup('材料与任务物品',rels.material)
  +renderLoot(q)
  +(renderNpcs(q)||`<div class="p-sec"><h3>相关线索</h3><p class="p-card-desc">${esc(q.cast.replaceAll('|',' '))}</p></div>`)
  +`<div class="p-sec"><h3>任务流程</h3><ol class="p-steps">${q.tasks.split('|').map(t=>`<li>${esc(t)}</li>`).join('')}</ol></div>`
  +`<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div></div>`
  +(q.id==='m9'?`<div class="p-sec"><h3>结局条件</h3><div class="p-cards"><div class="p-card"><span class="p-card-desc">结局分支在与冷荼开战前锁定：未完成《湖心秘密》→「湮灭」；完成《湖心秘密》但五龙柱不足五胜→「龙吟」；《湖心秘密》完成且龙柱五胜→「决战」（迎战左殇：真龙之躯）。六十六天模式耗尽天数为「饮恨」。</span></div></div></div>`:'')
- +renderRelGroup('后续影响',unlocks)
- +renderRelGroup('相关剧情（不影响推进）',stories))
+ +renderRelGroup('结局分支关联',rels.ending)
+ +renderRelGroup('后续影响',rels.unlocks)
+ +renderRelGroup('可选内容',rels.optional)
+ +renderRelGroup('相关剧情',rels.story))
  +`</div>`;
  if(isCollectQuest(q)&&!thread)syncCollectPopup();
  if(model.edge>=0){const el=pop.querySelector(`[data-rel-idx="${model.edge}"]`);if(el)el.scrollIntoView({block:'nearest',behavior:thread?'instant':'smooth'})}
