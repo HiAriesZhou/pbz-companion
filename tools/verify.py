@@ -394,6 +394,61 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     page.locator('#modes [data-mode="quest"]').click()
 
 
+def check_thread_destination(page):
+    page.set_viewport_size({'width': 1280, 'height': 860})
+    page.reload()
+    page.locator('.qnode[data-pick="m8"]').press('Enter')
+    page.locator('#popup [data-thread-toggle]').click()
+    initial = page.locator('.thread-wire').count()
+    assert initial > 0
+    page.locator('#modes [data-open-codex]').click()
+    page.locator('#cx-close').click()
+    assert page.locator('.thread-wire').count() == initial
+    page.locator('#modes [data-open-codex]').click()
+    page.locator('[data-cx-open="npc-huangui"]').click()
+    place = page.locator('[data-cx-locate]').first
+    pin = int(place.get_attribute('data-cx-locate'))
+    place.click()
+    assert page.locator('.thread-wire').count() == 0 and page.locator('#spot .spot-dot').count() == 1
+    assert page.evaluate('model.spot.id') == pin and page.locator('.qnode').count() > 0
+    page.locator('#reopen').click()
+    assert page.locator('#poptitle').inner_text() == '死镇'
+
+
+def check_resume_cross_region(page):
+    page.set_viewport_size({'width': 1280, 'height': 860})
+    page.reload()
+    page.locator('#modes [data-mode="speedrun"]').click()
+    page.locator('[data-sr-card="4"] .sr-head-btn').click()
+    assert '第 5/10 步' in page.locator('.mp-progress').inner_text()
+    page.locator('#modes [data-mode="quest"]').click()
+    assert page.evaluate('model.scope === 0')
+    page.locator('#modes [data-mode="speedrun"]').click()
+    assert '第 5/10 步' in page.locator('.mp-progress').inner_text()
+    assert page.evaluate('model.scope === 252')
+    assert page.locator('.sr-node.active').get_attribute('data-sr-step') == '4'
+
+
+def check_tablet_focus(page):
+    page.set_viewport_size({'width': 800, 'height': 800})
+    page.reload()
+    origin = page.locator('.qnode[data-pick="m1"]')
+    origin.press('Enter')
+    assert page.locator('#popup').get_attribute('aria-modal') == 'true'
+    for key in ('Tab', 'Shift+Tab', 'Shift+Tab'):
+        page.keyboard.press(key)
+        assert page.evaluate("$('popup').contains(document.activeElement)")
+    # 在卡片最后一个按钮按 Tab，再从第一个反向遍历。
+    buttons = page.locator('#popup button:visible:not(:disabled)')
+    buttons.last.focus()
+    page.keyboard.press('Tab')
+    assert buttons.first.evaluate('el => el === document.activeElement')
+    page.keyboard.press('Shift+Tab')
+    assert buttons.last.evaluate('el => el === document.activeElement')
+    page.keyboard.press('Escape')
+    assert page.locator('#popup').is_hidden() and origin.evaluate('el => el === document.activeElement')
+
+
 def check_navigation_layout(page, output):
     for width, height in ((1280, 860), (728, 800), (390, 800), (320, 568)):
         page.set_viewport_size({'width': width, 'height': height})
@@ -870,6 +925,9 @@ def run(output: Path) -> None:
 
         # 玩法视图切片（速通 / 全收集）与图鉴按需加载、原位返回验证
         check_modes_and_codex(page, output, codex_requests)
+        check_thread_destination(page)
+        check_resume_cross_region(page)
+        check_tablet_focus(page)
         check_regional_modes(page)
         check_navigation_layout(page, output)
 

@@ -286,12 +286,38 @@ function renderThreads(view){
   return `<li data-rel-idx="${i}" class="${model.edge===i?'active':''}"><div><button data-thread-node="${a}" ${a===model.picked?'aria-current="true"':''}>${esc(byId.get(a).name)}</button><span aria-label="至"> → </span><button data-thread-node="${b}" ${b===model.picked?'aria-current="true"':''}>${esc(byId.get(b).name)}</button></div><small>${esc(badge||LINK_META[type].name)}：${esc(why)}</small></li>`;
  }).join('')}</ul></section>`).join('');
 }
+// 平板任务卡使用遮罩；桌面侧栏和手机抽屉仍允许操作地图。
+let modalOwner=null;
+function syncPopupModal(modal,pop){
+ if(modal===Boolean(modalOwner))return;
+ const owner=modalOwner;
+ modalOwner=modal?model.picked:null;
+ for(const id of ['map','modes','legend','pinbar','mode-panel','tools'])$(id).inert=modal;
+ if(owner&&!modal&&pop.hidden){
+  // 地图标牌稍后会重绘，恢复焦点时按任务编号重新查找。
+  queueMicrotask(()=>{
+   if(!pop.hidden||document.activeElement!==document.body&&!pop.contains(document.activeElement))return;
+   const back=!$('pinbar').hidden&&$('reopen');
+   (back||$('labels').querySelector(`[data-pick="${CSS.escape(owner)}"]`)||$('map')).focus({preventScroll:true});
+  });
+ }
+}
+$('popup').addEventListener('keydown',e=>{
+ if(!modalOwner||e.key!=='Tab')return;
+ const buttons=[...$('popup').querySelectorAll('button:not(:disabled)')].filter(b=>b.getClientRects().length);
+ const first=buttons[0],last=buttons.at(-1);
+ if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
+ else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+});
 function renderPopup(){
  const q=byId.get(model.picked),pop=$('popup'),show=Boolean(q&&model.open);
  pop.hidden=!show;
  const modal=show&&isModal()&&!thread;
  $('scrim').hidden=!modal;
  pop.setAttribute('aria-modal',String(modal));
+ const focused=modal&&pop.contains(document.activeElement)?document.activeElement:null;
+ const control=focused&&[...focused.attributes].find(a=>a.name==='id'||a.name.startsWith('data-'));
+ syncPopupModal(modal,pop);
  renderPinbar();
  if(!show)return;
  const rels={prereqs:[],unlocks:[],material:[],optional:[],ending:[],story:[]};
@@ -321,6 +347,10 @@ function renderPopup(){
  +renderRelGroup('可选内容',rels.optional)
  +renderRelGroup('相关剧情',rels.story))
  +`</div>`;
+ if(modal&&!PBZCodex.isOpen()){
+  const next=control&&pop.querySelector(`[${control.name}="${CSS.escape(control.value)}"]`);
+  (next||$('clear')).focus({preventScroll:true});
+ }
  if(isCollectQuest(q)&&!thread)syncCollectPopup();
  if(model.edge>=0){const el=pop.querySelector(`[data-rel-idx="${model.edge}"]`);if(el)el.scrollIntoView({block:'nearest',behavior:thread?'instant':'smooth'})}
 }
@@ -519,7 +549,8 @@ function setMode(nextMode){
  if(PBZModes.state.mode===nextMode)return;
  PBZModes.state.mode=nextMode;
  if(!model.scope&&nextMode!=='quest'){
-  const view=modeView(),region=view.route?.region||view.all[0]?.region;
+  const view=modeView(),step=nextMode==='speedrun'&&view.steps[view.index];
+  const region=step?marks[step.pinId][0]:view.route?.region||view.all[0]?.region;
   if(region){seekRegion(region,true);return}
  }
  if(nextMode==='quest'&&autoScoped){
@@ -761,6 +792,7 @@ if(window.PBZCodex){
   pauseMap:()=>{cancelMotion();applyCamera();zoomButtons(cam.k)},
   locateFromCodex:(pinId,label,qid)=>{
    if(!marks[pinId])return;
+   leaveThread();autoScoped=false;
    PBZModes.state.mode='quest';
    model.scope=model.region=marks[pinId][0];
    model.picked=null;model.open=false;model.edge=-1;model.pin=0;
@@ -772,8 +804,10 @@ if(window.PBZCodex){
   },
   openQuestFromCodex:qid=>{
    if(!byId.has(qid))return;
+   const wasThread=Boolean(thread);
+   leaveThread();
    if(PBZModes.state.mode!=='quest')setMode('quest');
-   if(model.picked!==qid||!model.open)pick(qid);
+   if(model.picked!==qid||!model.open)pick(qid);else if(wasThread)update();
    $('clear')?.focus({preventScroll:true});
   }
  });
