@@ -74,6 +74,23 @@ class QuestDataTests(unittest.TestCase):
         self.assertTrue(deployed.is_file(), '部署目录缺少 MIT 许可证')
         self.assertEqual(deployed.read_bytes(), (self.root / 'LICENSE').read_bytes())
 
+    def test_build_requires_regular_license_output(self):
+        dist = self.root / 'dist'
+        dist.mkdir()
+        (dist / 'LICENSE').symlink_to(self.root / 'LICENSE')
+        result = self.build()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('构建输出是符号链接：dist/LICENSE', result.stderr)
+
+    def test_build_requires_regular_script_directory(self):
+        dist = self.root / 'dist'
+        (dist / 'shared').mkdir(parents=True)
+        (dist / 'js').symlink_to('shared', target_is_directory=True)
+        result = self.build()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('构建输出是符号链接：dist/js', result.stderr)
+        self.assertEqual(list((dist / 'shared').iterdir()), [])
+
     def test_share_image_supports_local_and_deployed_urls(self):
         dist = self.root / 'dist'
         for args, base in (((), ''), (('--site-url', 'https://example.test/guide'), 'https://example.test/guide/')):

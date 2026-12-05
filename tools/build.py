@@ -13,7 +13,20 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
 
 
+def checked_output(path: Path) -> Path:
+    # 仅写入真实的构建路径，不沿旧部署留下的文件或目录链接读写目标。
+    current = DIST
+    if current.is_symlink():
+        raise ValueError('构建输出是符号链接：dist')
+    for part in path.relative_to(DIST).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f'构建输出是符号链接：{current.relative_to(ROOT)}')
+    return path
+
+
 def copy_file(src: Path, dst: Path) -> None:
+    checked_output(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dst)
 
@@ -220,8 +233,7 @@ def render_html(html: str, dist: Path, site_url: str) -> str:
 def clean_retired_assets(dist: Path) -> None:
     # 只删除本项目曾经生成的文件。保留手动添加的内容，不跟随目录链接。
     def unlink_file(path):
-        if not path.parent.resolve().is_relative_to(dist.resolve()):
-            raise ValueError(f'旧产物所在目录超出构建目录：{path.name}')
+        checked_output(path.parent)
         if path.is_symlink() or path.is_file():
             path.unlink()
 
@@ -252,7 +264,7 @@ def build(site_url: str = '') -> None:
     copy_file(ROOT / 'geography.js', DIST / 'data' / 'geography.js')
     copy_file(ROOT / 'quests.js', DIST / 'data' / 'quests.js')
     for name, script in modes.items():
-        (DIST / 'data' / f'{name}.js').write_text(script, encoding='utf-8')
+        checked_output(DIST / 'data' / f'{name}.js').write_text(script, encoding='utf-8')
 
     # 模块化脚本
     copy_file(ROOT / 'js' / 'progress.js', DIST / 'js' / 'progress.js')
@@ -265,7 +277,7 @@ def build(site_url: str = '') -> None:
 
     # 入口 HTML 附加静态资源内容哈希，防止跨版本缓存混搭。
     shell_html = (ROOT / 'shell.html').read_text(encoding='utf-8')
-    (DIST / 'index.html').write_text(render_html(shell_html, DIST, site_url), encoding='utf-8')
+    checked_output(DIST / 'index.html').write_text(render_html(shell_html, DIST, site_url), encoding='utf-8')
 
     clean_retired_assets(DIST)
 
