@@ -21,18 +21,18 @@ class QuestDataTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix='pbz-quest-data-')
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        for name in ('data', 'js'):
+        for name in ('assets', 'data', 'js'):
             shutil.copytree(ROOT / name, self.root / name)
-        for name in ('app.js', 'brand-mark.svg', 'geography.js', 'map.css', 'modes.css',
+        for name in ('app.js', 'geography.js', 'map.css', 'modes.css',
                      'quests.js', 'shell.html', 'style.css', 'tools/build.py'):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
         self.quests = self.root / 'quests.js'
 
-    def build(self):
+    def build(self, *args):
         # Python 自带的标准库应足以构建；PATH 中没有 Node 或其他构建工具。
-        return subprocess.run([sys.executable, '-I', self.root / 'tools/build.py'],
+        return subprocess.run([sys.executable, '-I', self.root / 'tools/build.py', *args],
                               cwd=self.root, env={**os.environ, 'PATH': ''},
                               capture_output=True, text=True, encoding='utf-8', timeout=15)
 
@@ -60,6 +60,19 @@ class QuestDataTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(all(not path.exists() for path in old_files))
         self.assertTrue(keep.is_file())
+
+    def test_share_image_supports_local_and_deployed_urls(self):
+        dist = self.root / 'dist'
+        for args, base in (((), ''), (('--site-url', 'https://example.test/guide'), 'https://example.test/guide/')):
+            with self.subTest(base=base):
+                result = self.build(*args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                html = (dist / 'index.html').read_text(encoding='utf-8')
+                image = 'assets/og-image.jpg'
+                self.assertRegex(html, rf'<meta property="og:image" content="{re.escape(base + image)}\?v=[0-9a-f]{{8}}">')
+                self.assertEqual((dist / image).read_bytes(), (self.root / image).read_bytes())
+                if base:
+                    self.assertIn(f'<meta property="og:url" content="{base}">', html)
 
     def test_build_keeps_unpinned_card_entries(self):
         self.replace("loot:[['item','巨凶斧'", r"loot:[['clue','未确认地点','引号\'和分号;',null] /* 注释 ; */, ['item','巨凶斧'")

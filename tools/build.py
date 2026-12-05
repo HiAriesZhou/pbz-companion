@@ -1,10 +1,13 @@
 """将红绿灯玩家手册构建为模块化高性能静态站点（零外部依赖，支持本地与静态托管）。"""
+from argparse import ArgumentParser, ArgumentTypeError
 import ast
 import hashlib
+from html import escape
 import json
 import re
 from pathlib import Path
 import shutil
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / 'dist'
@@ -164,20 +167,36 @@ def asset_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
 
 
-def version_html(html: str, dist: Path) -> str:
-    pattern = re.compile(r'((?:href|src)=")((?:styles|data|js)/[^"?]+)(")')
+def site_base(value: str) -> str:
+    try:
+        url = urlsplit(value)
+        valid_port = url.port != 0
+    except ValueError as exc:
+        raise ArgumentTypeError('站点地址无效，需使用完整的 HTTPS 地址') from exc
+    if (url.scheme != 'https' or not url.hostname or url.username is not None or not valid_port
+            or re.search(r'[\s\\?#\x00-\x1f\x7f]', value)):
+        raise ArgumentTypeError('请使用完整的 HTTPS 站点地址，可含子目录，不能含账号、查询参数或片段')
+    return value.rstrip('/') + '/'
+
+
+def render_html(html: str, dist: Path, site_url: str) -> str:
+    pattern = re.compile(r'((?:href|src)="|<meta property="og:image" content=")((?:styles|data|js|assets)/[^"?]+)(")')
 
     def replace(match: re.Match) -> str:
         prefix, rel, suffix = match.groups()
         target = dist / rel
         if not target.is_file():
             raise ValueError(f'入口 HTML 引用了不存在的产物文件：{rel}')
-        return f'{prefix}{rel}?v={asset_hash(target)}{suffix}'
+        base = site_url if prefix.startswith('<meta ') else ''
+        return f'{prefix}{escape(base + rel)}?v={asset_hash(target)}{suffix}'
 
-    return pattern.sub(replace, html)
+    html = pattern.sub(replace, html)
+    if site_url:
+        html = html.replace('</head>', f'  <meta property="og:url" content="{escape(site_url)}">\n</head>', 1)
+    return html
 
 
-def build() -> None:
+def build(site_url: str = '') -> None:
     modes = read_modes()
     DIST.mkdir(parents=True, exist_ok=True)
 
@@ -197,15 +216,16 @@ def build() -> None:
     copy_file(ROOT / 'js' / 'modes.js', DIST / 'js' / 'modes.js')
     copy_file(ROOT / 'app.js', DIST / 'js' / 'app.js')
 
-    copy_file(ROOT / 'brand-mark.svg', DIST / 'assets' / 'brand-mark.svg')
+    for name in ('logo.webp', 'favicon.png', 'og-image.jpg'):
+        asset = Path('assets') / name
+        copy_file(ROOT / asset, DIST / asset)
 
-    # 入口 HTML（附加静态资源内容哈希，防止跨版本缓存混搭）
+    # 入口 HTML 附加静态资源内容哈希，防止跨版本缓存混搭。
     shell_html = (ROOT / 'shell.html').read_text(encoding='utf-8')
-    (DIST / 'index.html').write_text(version_html(shell_html, DIST), encoding='utf-8')
+    (DIST / 'index.html').write_text(render_html(shell_html, DIST, site_url), encoding='utf-8')
 
-
-    # 原地重建时也不保留已经下线的图鉴产物。
-    for name in ('js/codex.js', 'data/entities.js', 'assets/codex'):
+    # 原地重建时清理已下线的产物。
+    for name in ('js/codex.js', 'data/entities.js', 'assets/codex', 'assets/brand-mark.svg'):
         retired = DIST / name
         if not retired.parent.resolve().is_relative_to(DIST.resolve()):
             raise ValueError(f'旧产物所在目录超出构建目录：{name}')
@@ -216,4 +236,7 @@ def build() -> None:
 
 
 if __name__ == '__main__':
-    build()
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('--site-url', type=site_base, default=None,
+                        help='部署后的完整 HTTPS 地址，用于生成分享链接和图片地址')
+    build(parser.parse_args().site_url or '')

@@ -392,6 +392,8 @@ def check_navigation_layout(page, output):
     for width, height in ((1280, 860), (728, 800), (390, 800), (320, 568)):
         page.set_viewport_size({'width': width, 'height': height})
         page.reload()
+        page.get_by_role('heading', name='红绿灯 《影之刃零》玩家手册').wait_for()
+        assert page.locator('.brand-mark').evaluate('img => img.complete && img.naturalWidth > 0'), width
         nav = page.locator('#modes')
         assert nav.get_by_role('button').all_text_contents() == ['任务', '速通', '全收集']
         assert page.locator('[data-open-codex],#codex').count() == 0
