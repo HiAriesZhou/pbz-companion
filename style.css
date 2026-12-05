@@ -34,8 +34,10 @@ button:focus-visible,a:focus-visible{box-shadow:0 0 0 2px rgba(214,186,130,.45)}
 header,#tools,#popup,#legend{position:absolute}
 header,#tools,#legend{z-index:10}
 h1,h2,h3,p{margin:0}
-.site-brand{pointer-events:none;top:14px;left:22px}
-.brand-title{display:flex;align-items:center;gap:10px;color:var(--gold-hi);font-size:12px;font-weight:500;line-height:1.25;white-space:nowrap}
+.site-brand{pointer-events:none;top:14px;left:22px;display:flex;align-items:center;gap:10px}
+.brand-copy{display:grid;gap:4px;white-space:nowrap}
+.brand-title{color:var(--gold-hi);font-size:12px;font-weight:500;line-height:1.25}
+.brand-slogan{color:var(--mute);font-size:10.5px;line-height:1.25}
 .brand-mark{display:block;width:54px;height:54px;flex:none;border-radius:6px}
 
 #tools{background:rgba(16,20,23,.84);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,225,.05)}
@@ -207,8 +209,10 @@ h1,h2,h3,p{margin:0}
 /* 手机响应式（<=650px）：暗漆底部抽屉（Bottom Sheet），支持半屏/展开切换 */
 @media(max-width:650px){
   #scrim{display:none!important}
-  .site-brand{left:12px;top:9px}
-  .brand-title{gap:7px;font-size:10px}
+  .site-brand{left:12px;top:9px;gap:7px}
+  .brand-copy{gap:3px}
+  .brand-title{font-size:10px}
+  .brand-slogan{font-size:9px}
   .brand-mark{width:40px;height:40px;border-radius:5px}
   #legend{top:52px;right:10px;width:218px;padding:6px 8px}
   #legend .lg-body{gap:4px}
