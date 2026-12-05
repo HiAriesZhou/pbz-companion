@@ -199,6 +199,7 @@ def render_html(html: str, dist: Path, site_url: str) -> str:
 def build(site_url: str = '') -> None:
     modes = read_modes()
     DIST.mkdir(parents=True, exist_ok=True)
+    copy_file(ROOT / 'LICENSE', DIST / 'LICENSE')
 
     # 分层样式
     copy_file(ROOT / 'style.css', DIST / 'styles' / 'base.css')

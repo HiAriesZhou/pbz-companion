@@ -23,7 +23,7 @@ class QuestDataTests(unittest.TestCase):
         self.root = Path(temp.name)
         for name in ('assets', 'data', 'js'):
             shutil.copytree(ROOT / name, self.root / name)
-        for name in ('app.js', 'geography.js', 'map.css', 'modes.css',
+        for name in ('LICENSE', 'app.js', 'geography.js', 'map.css', 'modes.css',
                      'quests.js', 'shell.html', 'style.css', 'tools/build.py'):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -60,6 +60,13 @@ class QuestDataTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(all(not path.exists() for path in old_files))
         self.assertTrue(keep.is_file())
+
+    def test_build_distributes_license_verbatim(self):
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        deployed = self.root / 'dist' / 'LICENSE'
+        self.assertTrue(deployed.is_file(), '部署目录缺少 MIT 许可证')
+        self.assertEqual(deployed.read_bytes(), (self.root / 'LICENSE').read_bytes())
 
     def test_share_image_supports_local_and_deployed_urls(self):
         dist = self.root / 'dist'
