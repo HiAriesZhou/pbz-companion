@@ -104,8 +104,23 @@ def read_quest_links(links, quests):
         require(len(edge) == 6, f'{label} 缺少关系类型或记录格式错误')
         role = edge[5]
         require(isinstance(role, str) and role in QUEST_RELATION_ROLES, f'{label} 的关系类型 {role!r} 无效')
-        pairs.add(frozenset((from_id, to_id)))
+        pairs.add((from_id, to_id))
     return pairs
+
+
+def validate_thread_groups(groups, links):
+    require(isinstance(groups, list), 'THREAD_GROUPS 必须是脉络分组列表')
+    valid = {f'{start}:{end}' for start, end in links}
+    ids = {'chapters'}  # 主线分组由章节关系自动生成。
+    for group in groups:
+        require(isinstance(group, list) and len(group) == 3, f'脉络分组格式错误：{group!r}')
+        key, title, refs = group
+        require(isinstance(key, str) and re.fullmatch('[a-z0-9-]+', key) and key not in ids,
+                f'脉络「{title}」分组编号无效或重复：{key!r}')
+        ids.add(key)
+        require(isinstance(refs, list) and refs, f'脉络「{title}」缺少关系')
+        for ref in refs:
+            require(isinstance(ref, str) and ref in valid, f'脉络「{title}」引用的有向关系不存在：{ref!r}')
 
 
 def validate_quest_scenes(scenes, pins_by_quest, marks, linked_pairs):
@@ -113,7 +128,7 @@ def validate_quest_scenes(scenes, pins_by_quest, marks, linked_pairs):
     for relation, pin in scenes.items():
         from_id, _, to_id = relation.partition(':')
         label = f'任务关系 {relation!r} 的地标编号 {pin!r}'
-        require(frozenset((from_id, to_id)) in linked_pairs, f'{label} 没有对应的任务关系')
+        require((from_id, to_id) in linked_pairs or (to_id, from_id) in linked_pairs, f'{label} 没有对应的任务关系')
         require_quest_pin(marks, to_id, pin, f'与 {from_id} 的关系地点')
         require(pin in pins_by_quest[to_id], f'{label} 不在任务 {to_id} 的地点列表')
 
@@ -127,6 +142,12 @@ def read_modes():
     quests = set(pins_by_quest)
     validate_quest_cards(read_quest_literal(quest_source, 'QUEST_DETAILS'), quests, marks)
     linked_pairs = read_quest_links(read_quest_literal(quest_source, 'LINKS'), quests)
+    chapters = read_quest_literal(quest_source, 'MAIN_CHAPTERS')
+    require(isinstance(chapters, list) and len(chapters) >= 2 and
+            all(isinstance(q, str) and q in quests for q in chapters) and len(chapters) == len(set(chapters)),
+            '主线脉络的章节顺序含无效或重复的任务编号')
+    linked_pairs.update(zip(chapters, chapters[1:]))
+    validate_thread_groups(read_quest_literal(quest_source, 'THREAD_GROUPS'), linked_pairs)
     validate_quest_scenes(read_quest_literal(quest_source, 'SCENES'), pins_by_quest, marks, linked_pairs)
 
     def ids(rows):

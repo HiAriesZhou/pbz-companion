@@ -87,6 +87,14 @@ class QuestDataTests(unittest.TestCase):
                 if base:
                     self.assertIn(f'<meta property="og:url" content="{base}">', html)
 
+    def test_thread_group_rejects_unknown_edge(self):
+        self.replace("'flower:m8'", "'flower:m88'")
+        self.assert_build_rejected('脉络', '玉儿', 'flower:m88')
+
+    def test_thread_group_rejects_reversed_edge(self):
+        self.replace("'flower:m8'", "'m8:flower'")
+        self.assert_build_rejected('脉络', '玉儿', 'm8:flower')
+
     def test_build_keeps_unpinned_card_entries(self):
         self.replace("loot:[['item','巨凶斧'", r"loot:[['clue','未确认地点','引号\'和分号;',null] /* 注释 ; */, ['item','巨凶斧'")
         result = self.build()

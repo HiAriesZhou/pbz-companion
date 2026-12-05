@@ -201,11 +201,11 @@ const QUEST_DETAILS = {
     npcs:[['小翠','陆家村井下试验场托付红头绳',912832],['陆三迁（爷爷）','枷笼山两次解救（需无根仙露），宗祠外临终托付绝笔信',913928],['陆解元（小翠父母）','断魂山过桥先交付遗物，力者与锯者战二阶段会前来助战',914655]]
   }
 };
-for(let i=1;i<9;i++)LINKS.push(['m'+i,'m'+(i+1),'main','','主线章节顺序']);
+const MAIN_CHAPTERS = ['m1','m2','m3','m4','m5','m6','m7','m8','m9'];
+for(let i=1;i<MAIN_CHAPTERS.length;i++)LINKS.push([MAIN_CHAPTERS[i-1],MAIN_CHAPTERS[i],'main','','主线章节顺序']);
 
 // 按已有事实分组。共享的任务不等于同一脉络；未分组的关系以原短标单独展示。
 const THREAD_GROUPS = [
- ['chapters','主线章节',LINKS.filter(e=>e[2]==='main').map(([a,b])=>`${a}:${b}`)],
  ['yuer','玉儿', ['m1:flower','flower:m8']],
  ['pillars','龙柱与结局', ['m8:blood','lake:blood','lake:m9','blood:m9']],
  ['lake','湖心与琵琶', ['m3:pipa','music:pipa','lake:pipa','pipa:dream','dream:lake','dream:red','red:lake']],
@@ -215,3 +215,4 @@ const THREAD_GROUPS = [
  ['memory','镜林助战', ['void:m3','m3:resonant-strings']],
  ['snow','落雪后的杀气塔', ['m8:fist-heart','m8:use-against-them','young-mistress:use-against-them']]
 ];
+THREAD_GROUPS.unshift(['chapters','主线章节',LINKS.filter(e=>e[2]==='main').map(([a,b])=>`${a}:${b}`)]);
