@@ -196,6 +196,27 @@ def render_html(html: str, dist: Path, site_url: str) -> str:
     return html
 
 
+def clean_retired_assets(dist: Path) -> None:
+    # 只删除本项目曾经生成的文件。保留手动添加的内容，不跟随目录链接。
+    def unlink_file(path):
+        if not path.parent.resolve().is_relative_to(dist.resolve()):
+            raise ValueError(f'旧产物所在目录超出构建目录：{path.name}')
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+
+    for name in ('js/codex.js', 'data/entities.js', 'assets/brand-mark.svg'):
+        unlink_file(dist / name)
+    directory = dist / 'assets' / 'codex'
+    if directory.is_symlink() or not directory.is_dir():
+        return
+    for stem in ('item-huxingzhenzhi', 'item-kaiguangyupei', 'item-qingsheyaoji',
+                 'npc-huangui', 'npc-xiexiaorong', 'npc-yuer', 'npc-zhang',
+                 'wpn-chase-sickle', 'wpn-limb-saw', 'wpn-pipa', 'wpn-wushan', 'wpn-yueleihuadeng'):
+        unlink_file(directory / f'{stem}.svg')
+    if not any(directory.iterdir()):
+        directory.rmdir()
+
+
 def build(site_url: str = '') -> None:
     modes = read_modes()
     DIST.mkdir(parents=True, exist_ok=True)
@@ -225,15 +246,7 @@ def build(site_url: str = '') -> None:
     shell_html = (ROOT / 'shell.html').read_text(encoding='utf-8')
     (DIST / 'index.html').write_text(render_html(shell_html, DIST, site_url), encoding='utf-8')
 
-    # 原地重建时清理已下线的产物。
-    for name in ('js/codex.js', 'data/entities.js', 'assets/codex', 'assets/brand-mark.svg'):
-        retired = DIST / name
-        if not retired.parent.resolve().is_relative_to(DIST.resolve()):
-            raise ValueError(f'旧产物所在目录超出构建目录：{name}')
-        if retired.is_dir() and not retired.is_symlink():
-            shutil.rmtree(retired)
-        else:
-            retired.unlink(missing_ok=True)
+    clean_retired_assets(DIST)
 
 
 if __name__ == '__main__':

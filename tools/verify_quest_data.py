@@ -50,16 +50,22 @@ class QuestDataTests(unittest.TestCase):
 
     def test_rebuild_removes_only_retired_codex_output(self):
         dist = self.root / 'dist'
-        old_files = [dist / name for name in ('js/codex.js', 'data/entities.js', 'assets/codex/portrait.svg')]
+        old_files = [dist / name for name in ('js/codex.js', 'data/entities.js', 'assets/brand-mark.svg',
+                                              'assets/codex/npc-yuer.svg', 'assets/codex/wpn-pipa.svg')]
         for path in old_files:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('旧产物', encoding='utf-8')
-        keep = dist / 'assets' / 'keep.txt'
-        keep.write_text('不相关文件', encoding='utf-8')
+        codex = dist / 'assets' / 'codex'
+        keep = codex / 'keep.svg'
+        keep.write_text('不是图鉴生成的文件', encoding='utf-8')
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(all(not path.exists() for path in old_files))
-        self.assertTrue(keep.is_file())
+        self.assertTrue(keep.is_file(), '不应删除同目录的非图鉴文件')
+        self.assertEqual(keep.read_text(encoding='utf-8'), '不是图鉴生成的文件')
+        keep.unlink()
+        self.assertEqual(self.build().returncode, 0)
+        self.assertFalse(codex.exists(), '可以移除已经空了的旧图鉴目录')
 
     def test_build_distributes_license_verbatim(self):
         result = self.build()
