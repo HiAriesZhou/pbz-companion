@@ -14,14 +14,13 @@ window.PBZModes = (() => {
     stepIndex: 0,
     showOptional: false,
     collectCat: '全部',
-    onlyMissing: false,
-    activeCollectId: null
+    onlyMissing: false
   };
 
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ico = id => `<svg class="ico" aria-hidden="true"><use href="#ico-${id}"/></svg>`;
 
-  function view(scope, regions, marks) {
+  function view(scope, regions, marks, locatedCollectId) {
     const routes = SPEEDRUN_ROUTES.filter(r => !scope || r.steps.some(s => marks[s.pinId][0] === scope));
     const route = routes.find(r => r.id === state.routeId) || routes.find(r => r.region === scope) || routes[0];
     const steps = route?.steps.filter(s => state.showOptional || s.required) || [];
@@ -33,7 +32,8 @@ window.PBZModes = (() => {
     const category = cats.includes(state.collectCat) ? state.collectCat : '全部';
     const matching = all.filter(c => category === '全部' || c.category === category);
     const items = matching.filter(c => !state.onlyMissing || !clDone.has(c.id));
-    return {route, routes, steps, index, all, cats, category, items, scope, marks, name: regions[scope] || '全图'};
+    const locatedCollect = items.find(c => c.id === locatedCollectId);
+    return {route, routes, steps, index, all, cats, category, items, locatedCollect, scope, marks, name: regions[scope] || '全图'};
   }
 
   function refreshPanel(view) {
@@ -152,7 +152,7 @@ window.PBZModes = (() => {
           ${zhangLocal.length ? `<div class="cl-group-note">《妙手空空》已勾 ${zhangGot}/${zhangLocal.length} 件（此视图已录入；原任务共 ${zhangLocal[0].groupTotal} 件）。</div>` : ''}
           ${items.length ? items.map(c => {
             const isDone = clDone.has(c.id);
-            const active = state.activeCollectId === c.id;
+            const active = view.locatedCollect === c;
             return `<div class="cl-item ${active ? 'active' : ''} ${isDone ? 'done' : ''}" data-cl-row="${c.id}">
               <button class="cl-check ${isDone ? 'on' : ''}" data-cl-toggle="${c.id}" aria-pressed="${isDone}" aria-label="勾选 ${esc(c.name)}">${isDone ? '✓' : ''}</button>
               <div class="cl-main">
@@ -212,14 +212,18 @@ window.PBZModes = (() => {
       document.getElementById('lines').innerHTML = '';
       if (summarize) { renderNodes([]); return true; }
       const visible = new Set(view.items.map(c => c.id));
-      const items = view.all;
-      const nodes = items.map(c => {
+      const {locatedCollect} = view;
+      function placeItem(c, avoid = null) {
         const [wx, wy] = mapPoint(c.pinId), x = sx(wx), y = sy(wy);
-        const isDone = clDone.has(c.id), active = state.activeCollectId === c.id;
-        const prefix = isDone ? '✓ ' : '· ';
-        const label = prefix + c.name;
         const w = Math.ceil(textWidth('✓ ' + c.name, 11.5)) + 16, h = 22;
-        const b = place(x, y, w, h, taken);
+        return {x, y, w, h, b: place(x, y, w, h, taken, false, avoid)};
+      }
+      // 给定位中的物品优先留位置，同时保留地图标牌的键盘顺序。
+      const locatedBox = locatedCollect && placeItem(locatedCollect);
+      const nodes = view.all.map(c => {
+        const isDone = clDone.has(c.id), active = locatedCollect === c;
+        const label = (isDone ? '✓ ' : '· ') + c.name;
+        const {x, y, w, h, b} = active ? locatedBox : placeItem(c, locatedBox?.b);
         const tx = clampVal(x, b.x, b.x + w), ty = clampVal(y, b.y, b.y + h);
         if (!visible.has(c.id)) return '';
         return `<g tabindex="0" role="button" data-cl-focus="${c.id}" class="cl-node ${active ? 'active' : ''} ${isDone ? 'done' : ''}" aria-label="${esc(c.name)}${isDone ? '（已收集）' : '（未收集）'}">

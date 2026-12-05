@@ -466,6 +466,29 @@ def check_regional_modes(page):
     assert page.locator('.cl-node').count() == 8
 
 
+def check_collect_location_label(page):
+    page.set_viewport_size({'width': 320, 'height': 568})
+    page.reload()
+    page.locator('#modes [data-mode="collect"]').click()
+    row = page.locator('[data-cl-row="c-pz-ink"]')
+    row.locator('[data-cl-focus]').click()
+    page.wait_for_function('!target && !frame')
+    node = page.locator('#labels [data-cl-focus="c-pz-ink"]')
+    assert node.locator('.plate text').text_content().endswith('墨')
+    assert page.locator('#spot .spot-dot').count() == 1
+    assert page.locator('#spot .spot-tag').count() == 0
+    assert node.locator('.cl-pill').evaluate('''pill => {
+        const {x,y,width,height} = pill.getBoundingClientRect();
+        return document.elementFromPoint(x+width/2,y+height/2)?.closest('.cl-node') === pill.closest('.cl-node');
+    }''')
+    page.locator('#clearspot').click()
+    assert node.count() == 1 and page.locator('.cl-node.active,.cl-item.active,#spot .spot-dot').count() == 0
+    node.press('Enter')
+    assert node.evaluate('el => el === document.activeElement')
+    page.keyboard.press('Tab')
+    assert page.locator('#labels [data-cl-focus="c-pz-inkstone"]').evaluate('el => el === document.activeElement')
+
+
 def check_threads(page, output):
     for width, height in [(1280, 860), (728, 800), (390, 800), (320, 568)]:
         page.set_viewport_size({'width': width, 'height': height})
@@ -871,6 +894,7 @@ def run(output: Path) -> None:
         check_resume_cross_region(page)
         check_tablet_focus(page)
         check_regional_modes(page)
+        check_collect_location_label(page)
         check_navigation_layout(page, output)
 
         # 常驻图例卡片、交互筛选、折叠与键盘操作

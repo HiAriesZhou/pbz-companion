@@ -160,11 +160,12 @@
 .sr-node .sr-idx{font:700 11px var(--sans);fill:#ffd8ce}
 
 .cl-node{cursor:pointer;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
+.cl-node .lead{pointer-events:none}
 .cl-node .cl-pill{fill:#122220;stroke:#58b8a4;stroke-width:1.2}
-.cl-node.active .cl-pill{fill:#232824;stroke:#e8cb92;stroke-width:1.6}
 .cl-node.done .cl-pill{fill:#131b19;stroke:#396354;opacity:.72}
+.cl-node.active .cl-pill{fill:#232824;stroke:#e8cb92;stroke-width:1.6;opacity:1}
 .cl-node text{font:500 11.5px var(--sans);fill:#d9efe9}
-.cl-node.done text{fill:#8da89f}
+.cl-node.done:not(.active) text{fill:#8da89f}
 
 @media(max-width:820px){
   #mode-panel{width:310px}

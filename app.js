@@ -139,11 +139,12 @@ function paintCamera(now){
 }
 function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
 const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
-function place(x,y,w,h,taken,center=false){ const bounded=x>=0&&x<=size.w&&y>=0&&y<=size.h;
+function place(x,y,w,h,taken,center=false,avoid=null){ const bounded=x>=0&&x<=size.w&&y>=0&&y<=size.h;
  let best,score=Infinity;
  const evaluate=(left,top)=>{
   const box={x:bounded?clamp(left,3,Math.max(3,size.w-w-3)):left,y:bounded?clamp(top,2,size.h-h-2):top,w,h};
-  let collisions=0;
+  // 密集区域可接受普通标牌重叠，优先让正在定位的标牌露出。
+  let collisions=avoid&&hit(box,avoid)?taken.length+1:0;
   for(const other of taken)if(hit(box,other)&&++collisions>=score)return false;
   if(collisions<score){best=box;score=collisions}
   return collisions===0;
@@ -375,7 +376,8 @@ function draw(view=modeView(),controls=measureControls()){
  $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview||summarize,counts)).join('');
  if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
  else drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow});
- if(flow)$('spot').replaceChildren();else renderSpot();
+ const hasCollectLabel=mode==='collect'&&!summarize&&view.locatedCollect;
+ if(flow)$('spot').replaceChildren();else renderSpot(!hasCollectLabel);
  drawCollectSites();
  cacheInk();
  const matrix=sceneMatrix();
@@ -488,12 +490,17 @@ function syncCollectPopup(){
   button.setAttribute('aria-pressed',String(Boolean(active)));
  }
 }
-function renderSpot(){
- if(model.spot&&marks[model.spot.id]){
-  const [wx,wy]=mapPoint(model.spot.id),x=sx(wx),y=sy(wy);
-  const tag=model.spot.label,tw=Math.ceil(textWidth(tag,11.5))+28,collect=activeCollectQuest(),tx=collect?x-tw/2:clamp(x-tw/2,6,Math.max(6,size.w-tw-6)),ty=collect?y-36:Math.max(6,y-36);
-  $('spot').innerHTML=`<g data-ax="${x}" data-ay="${y}"><circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/><rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(tag)}</text></g>`;
- }else{$('spot').innerHTML=''}
+function renderSpot(showLabel=true){
+ const spot=model.spot,layer=$('spot');
+ if(!spot||!marks[spot.id]){layer.replaceChildren();return}
+ const [wx,wy]=mapPoint(spot.id),x=sx(wx),y=sy(wy);
+ let label='';
+ if(showLabel){
+  const tw=Math.ceil(textWidth(spot.label,11.5))+28,collect=activeCollectQuest();
+  const tx=collect?x-tw/2:clamp(x-tw/2,6,Math.max(6,size.w-tw-6)),ty=collect?y-36:Math.max(6,y-36);
+  label=`<rect class="spot-tag" x="${tx}" y="${ty}" width="${tw}" height="22" rx="11"/><use class="spot-ico" href="#ico-pin" x="${tx+7}" y="${ty+4.5}" width="13" height="13"/><text class="spot-text" x="${tx+23}" y="${ty+15}">${esc(spot.label)}</text>`;
+ }
+ layer.innerHTML=`<g data-ax="${x}" data-ay="${y}"><circle class="spot-ring" cx="${x}" cy="${y}" r="8"/><circle class="spot-dot" cx="${x}" cy="${y}" r="5.5"/>${label}</g>`;
 }
 function drawSpot(){
  const spot=$('spot');
@@ -529,7 +536,7 @@ function syncLegend(measure=true){
  status.innerHTML=model.hideDone?`<span>${label}</span><span class="lg-status-acts"><button type="button" class="lg-clear" data-lg-clear>复位</button></span>`:'';
  if(measure)syncLegendBottom();
 }
-function modeView(){return PBZModes.view(model.scope,regions,marks)}
+function modeView(){return PBZModes.view(model.scope,regions,marks,model.spot?.collectId)}
 function update(beforeDraw){
  const view=modeView();
  document.querySelectorAll('#modes [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===PBZModes.state.mode)));
@@ -563,14 +570,17 @@ function modeBox(panel=controlRect($('mode-panel'))){
  }else box.l=Math.max(box.l,panel.x+panel.w+20);
  return box;
 }
-function focusModePin(pinId,label,quest){
- const region=marks[pinId][0];
+function focusModePin(spot){
+ const region=marks[spot.id][0];
  if(model.scope)model.scope=region;
- model.region=region;model.spot={id:pinId,label,quest};
+ model.region=region;model.spot=spot;
  update(({panel})=>{
-  const [x,y]=mapPoint(pinId),b=modeBox(panel);
+  const [x,y]=mapPoint(spot.id),b=modeBox(panel);
   const k=clamp(Math.max(cam.k,fitScale([x-120,y-96,x+120,y+96],b)),minZoom(),maxZoom());
-  setTarget({k,cx:x-(b.l+b.r-size.w)/2/k,cy:y-(b.t+b.b-size.h)/2/k});
+  const next={k,cx:x-(b.l+b.r-size.w)/2/k,cy:y-(b.t+b.b-size.h)/2/k};
+  // 按定位后的视野排收集标牌，避免动画结束时它们挤到一起。
+  if(spot.collectId)layoutCam={...next};
+  setTarget(next);
  });
 }
 function focusSpeedrunStep(idx){
@@ -579,15 +589,14 @@ function focusSpeedrunStep(idx){
  PBZModes.state.routeId=route.id;
  PBZModes.state.stepIndex=clamp(idx,0,steps.length-1);
  const step=steps[PBZModes.state.stepIndex];
- focusModePin(step.pinId,`第${PBZModes.state.stepIndex+1}步 · ${step.short||step.title}`,step.questId);
+ focusModePin({id:step.pinId,label:`第${PBZModes.state.stepIndex+1}步 · ${step.short||step.title}`,quest:step.questId});
  $('mode-panel').querySelector('.sr-step.active')?.scrollIntoView({block:'nearest'});
 }
 function focusCollectItem(itemId){
  const item=modeView().items.find(c=>c.id===itemId);
  if(!item)return;
- PBZModes.state.activeCollectId=itemId;
  if(!model.scope&&small())model.scope=item.region;
- focusModePin(item.pinId,item.name,item.questId);
+ focusModePin({id:item.pinId,label:item.name,quest:item.questId,collectId:item.id});
 }
 function pick(id){
  if(thread){
@@ -733,7 +742,7 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}c
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.collectSite){focusSpot(+d.collectSite,d.slabel,d.owner,true);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
- switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':reopenSpot();break;case 'clearspot':if(activeCollectQuest())clearCollectSpot();else{model.spot=null;renderPinbar();draw()}break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
+ switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':reopenSpot();break;case 'clearspot':if(activeCollectQuest())clearCollectSpot();else{model.spot=null;update()}break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break}});
 let sheetY=null;
 $('popup').addEventListener('pointerdown',e=>{if(e.target.closest('#grab')){sheetY=e.clientY}});
 window.addEventListener('pointerup',e=>{if(sheetY===null)return;const dy=e.clientY-sheetY;sheetY=null;if(dy>48){if($('popup').classList.contains('expanded'))$('popup').classList.remove('expanded');else clear()}else if(dy<-36)$('popup').classList.add('expanded')});
