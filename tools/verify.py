@@ -264,13 +264,9 @@ def check_pan_and_pinch(page):
     page.locator('#home').click()
 
 
-def check_modes_and_codex(page, output: Path, codex_requests: list):
+def check_gameplay_modes(page, output: Path):
     page.set_viewport_size({'width': 1280, 'height': 860})
     page.reload()
-    page.wait_for_timeout(100)
-    # 地图首屏不请求任何图鉴立绘资源
-    assert len(codex_requests) == 0, ('地图首屏不应加载图鉴大图', codex_requests)
-
     # 1. 速通视图：进入庞镇·戏梦山庄切片，默认收起可选分支（10 步）
     page.locator('#modes [data-mode="speedrun"]').click()
     assert page.evaluate('PBZModes.state.mode === "speedrun" && model.scope === 254')
@@ -282,18 +278,6 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     page.locator('[data-sr-opt]').click()
     assert page.locator('.sr-step').count() == 11
     page.screenshot(path=output / 'slice-speedrun-1280.png')
-
-    # 从速通步骤进入图鉴，按需加载立绘，关闭后原位返回（相机、模式、步骤完全不变）
-    before_codex = page.evaluate('[cam.cx, cam.cy, cam.k, PBZModes.state.mode, PBZModes.state.stepIndex]')
-    page.locator('#mode-panel [data-open-codex="npc-huangui"]').first.click()
-    assert page.locator('#codex').is_visible()
-    page.wait_for_function("() => { const img = document.querySelector('.cx-art-img'); return img && img.complete && img.naturalWidth > 0; }")
-    assert any('assets/codex/npc-huangui.svg' in u for u in codex_requests), codex_requests
-    page.screenshot(path=output / 'slice-codex-1280.png')
-    page.locator('#cx-close').click()
-    assert not page.locator('#codex').is_visible()
-    after_codex = page.evaluate('[cam.cx, cam.cy, cam.k, PBZModes.state.mode, PBZModes.state.stepIndex]')
-    assert after_codex == before_codex, (before_codex, after_codex)
 
     # 2. 同一区域内切换模式不复位相机
     page.locator('#minus').click()
@@ -314,13 +298,7 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     page.locator('[data-cl-missing]').click()
     page.screenshot(path=output / 'slice-collect-1280.png')
 
-    # 从收集条目跳转图鉴并原位返回
     cam_cl = page.evaluate('[cam.cx, cam.cy, cam.k]')
-    page.locator('#mode-panel [data-open-codex="item-huxingzhenzhi"]').click()
-    page.wait_for_function("() => { const img = document.querySelector('.cx-art-img'); return img && img.complete && img.naturalWidth > 0; }")
-    page.locator('#cx-close').click()
-    assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_cl
-
     # 切回任务模式保持当前相机，且自动恢复全图任务覆盖（不把其他地区藏掉）
     page.locator('#modes [data-mode="quest"]').click()
     assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_cl
@@ -359,16 +337,6 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
     page.locator('#home').click()
     assert '已收集 3/74' in page.locator('#mode-panel .mp-progress').inner_text()
 
-    # 图鉴是原生模态窗口；跨区点位返回正确的关联任务。
-    page.locator('#modes [data-open-codex]').click()
-    assert page.locator('#codex').evaluate('el=>el.matches(":modal")')
-    page.locator('[data-cx-open="npc-yuer"]').click()
-    assert page.evaluate("document.activeElement.closest('#codex')!==null")
-    page.locator('[data-cx-locate="914194"]').click()
-    assert '返回《破局》' in page.locator('#pinbar').inner_text()
-    page.locator('#reopen').click()
-    assert page.locator('#poptitle').inner_text() == '破局'
-
     # 短屏实际点击工具及路线定位，可见范围不含面板，倍率不越界。
     for width, height in ((390, 800), (320, 568)):
         page.set_viewport_size({'width': width, 'height': height})
@@ -383,36 +351,7 @@ def check_modes_and_codex(page, output: Path, codex_requests: list):
         page.screenshot(path=output / f'slice-speedrun-{width}.png')
         page.locator('#home').click()
         assert page.evaluate('model.scope===0 && document.documentElement.scrollWidth<=innerWidth')
-        open_codex = page.locator('#modes [data-open-codex]')
-        open_codex.click()
-        assert page.locator('#codex').is_visible()
-        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        page.screenshot(path=output / f'slice-codex-{width}.png')
-        page.keyboard.press('Escape')
-        assert not page.locator('#codex').is_visible()
-        assert open_codex.evaluate('el=>document.activeElement===el')
     page.locator('#modes [data-mode="quest"]').click()
-
-
-def check_thread_destination(page):
-    page.set_viewport_size({'width': 1280, 'height': 860})
-    page.reload()
-    page.locator('.qnode[data-pick="m8"]').press('Enter')
-    page.locator('#popup [data-thread-toggle]').click()
-    initial = page.locator('.thread-wire').count()
-    assert initial > 0
-    page.locator('#modes [data-open-codex]').click()
-    page.locator('#cx-close').click()
-    assert page.locator('.thread-wire').count() == initial
-    page.locator('#modes [data-open-codex]').click()
-    page.locator('[data-cx-open="npc-huangui"]').click()
-    place = page.locator('[data-cx-locate]').first
-    pin = int(place.get_attribute('data-cx-locate'))
-    place.click()
-    assert page.locator('.thread-wire').count() == 0 and page.locator('#spot .spot-dot').count() == 1
-    assert page.evaluate('model.spot.id') == pin and page.locator('.qnode').count() > 0
-    page.locator('#reopen').click()
-    assert page.locator('#poptitle').inner_text() == '死镇'
 
 
 def check_resume_cross_region(page):
@@ -454,6 +393,8 @@ def check_navigation_layout(page, output):
         page.set_viewport_size({'width': width, 'height': height})
         page.reload()
         nav = page.locator('#modes')
+        assert nav.get_by_role('button').all_text_contents() == ['任务', '速通', '全收集']
+        assert page.locator('[data-open-codex],#codex').count() == 0
         bounds = nav.bounding_box()
         assert page.locator('#filters,#modebar').count() == 0
         assert page.evaluate('''() => {
@@ -472,6 +413,7 @@ def check_navigation_layout(page, output):
         ):
             nav.locator(f'[data-mode="{mode}"]').click()
             assert nav.bounding_box() == bounds, (width, mode)
+            assert page.locator('[data-open-codex],#codex').count() == 0
             assert page.locator('#legend').is_hidden()
             toggle = page.locator(f'#mode-panel {option}')
             was_pressed = toggle.get_attribute('aria-pressed')
@@ -510,10 +452,8 @@ def check_regional_modes(page):
     page.locator('[data-sr-route]').select_option('valley-main')
     page.wait_for_function('!target && !frame')
     assert page.locator('.sr-step').count() == 3
-    page.locator('[data-sr-card="2"] [data-open-codex="wpn-chase-sickle"]').click()
-    assert page.get_by_role('heading', name='追命锁镰').is_visible()
-    page.keyboard.press('Escape')
     assert page.locator('[data-sr-route]').input_value() == 'valley-main'
+    assert page.locator('.sr-step.active').get_attribute('data-sr-card') == '0'
     page.set_viewport_size({'width': 390, 'height': 800})
     page.locator('[data-mode="collect"]').click()
     page.locator('#home').click()
@@ -713,7 +653,7 @@ def run(output: Path) -> None:
         url = sys.argv[2] if len(sys.argv) > 2 else (ROOT / 'dist' / 'index.html').as_uri()
         origin = f"{urlparse(url).scheme}://{urlparse(url).netloc}" if url.startswith(('http:', 'https:')) else 'file://'
         def on_req(r):
-            if '/assets/codex/' in r.url:
+            if urlparse(r.url).path.endswith(('/js/codex.js', '/data/entities.js')) or '/assets/codex/' in r.url:
                 codex_requests.append(r.url)
             if r.url.startswith(('https:', 'http:')) and not r.url.startswith(origin):
                 external.append(r.url)
@@ -868,6 +808,7 @@ def run(output: Path) -> None:
             page.locator('.qnode[data-pick="lake"] text').click()
             assert page.evaluate('[cam.cx,cam.cy,cam.k]') == cam_m
             assert page.evaluate(snap_fn) == all_before
+            assert page.locator('#popup [data-open-codex]').count() == 0
             assert '阴眼' in page.locator('#popup').inner_text() and '阳眼' in page.locator('#popup').inner_text()
             page.screenshot(path=output / f'v6-lake-{width}.png')
             if width >= 1024:
@@ -923,9 +864,8 @@ def run(output: Path) -> None:
         # 短屏跨区定位仍能看见标记，返回全图后只显示地区计数。
         check_cross_region_spot(page)
 
-        # 玩法视图切片（速通 / 全收集）与图鉴按需加载、原位返回验证
-        check_modes_and_codex(page, output, codex_requests)
-        check_thread_destination(page)
+        # 玩法视图切片、跨区切换及位置直达
+        check_gameplay_modes(page, output)
         check_resume_cross_region(page)
         check_tablet_focus(page)
         check_regional_modes(page)
@@ -1010,8 +950,8 @@ def run(output: Path) -> None:
 
         check_threads(page, output)
         check_collect_sites(page, output)
-        assert not errors and not external, (errors, external)
-        print(f'通过：玩家速查卡片（物品/材料/线索/人物位置直达/进度勾选/零外链），零偏移，三档响应式，{len(ids)} 个任务，{len(pins)} 处点位。外部请求 0，页面错误 0。')
+        assert not errors and not external and not codex_requests, (errors, external, codex_requests)
+        print(f'通过：玩家速查卡片（物品/材料/线索/人物位置直达/进度勾选/零外链），零偏移，四档屏宽，{len(ids)} 个任务，{len(pins)} 处点位。外部请求 0，页面错误 0。')
         browser.close()
 
 

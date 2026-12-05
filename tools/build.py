@@ -116,7 +116,7 @@ def validate_quest_scenes(scenes, pins_by_quest, marks, linked_pairs):
 
 
 def read_modes():
-    names = {'entities': 'CODEX_ENTITIES', 'routes': 'SPEEDRUN_ROUTES', 'collectibles': 'COLLECTIBLES'}
+    names = {'routes': 'SPEEDRUN_ROUTES', 'collectibles': 'COLLECTIBLES'}
     data = {name: json.loads((ROOT / 'data' / f'{name}.json').read_text(encoding='utf-8')) for name in names}
     terrain, marks, *_ = json.loads((ROOT / 'geography.js').read_text(encoding='utf-8').removeprefix('const GEO=').strip().removesuffix(';'))
     quest_source = (ROOT / 'quests.js').read_text(encoding='utf-8')
@@ -136,24 +136,15 @@ def read_modes():
         require(quest in quests, f'{label} 地标编号 {pin!r} 引用的任务 {quest!r} 不存在')
         require_quest_pin(marks, quest, pin, label)
 
-    entities = ids(data['entities'])
     ids(data['routes'])
     ids(data['collectibles'])
     ids([step for route in data['routes'] for step in route['steps']])
-    for entry in data['entities']:
-        key = entry['id']
-        require(set(entry['quests']) <= quests and set(entry['related']) <= entities, f'{key} 关联不存在')
-        require(entry['art'] == f'assets/codex/{key}.svg' and (ROOT / entry['art']).is_file(), f'{key} 缺少图像')
-        for pin, _, quest in entry['pins']:
-            check_pin(pin, quest, key)
-            require(quest in entry['quests'], f'{key} 点位任务不在关联列表')
     for route in data['routes']:
         require(str(route['region']) in terrain and any(s['required'] for s in route['steps']), f"{route['id']} 缺少有效入口或必经步骤")
         start = route['steps'][0]
         for step in route['steps']:
             key = step['id']
             check_pin(step['pinId'], step['questId'], key)
-            require(set(step.get('entities', [])) <= entities, f'{key} 图鉴引用不存在')
             require(all(ref['questId'] in quests for ref in step.get('prereqs', [])), f'{key} 前置任务不存在')
         require(marks[str(start['pinId'])][0] == route['region'],
                 f"{route['id']} 任务 {start['questId']} 地标编号 {start['pinId']} 起点地区不一致")
@@ -163,7 +154,6 @@ def read_modes():
         check_pin(item['pinId'], item['questId'], key)
         require(marks[str(item['pinId'])][0] == item['region'],
                 f"{key} 任务 {item['questId']} 地标编号 {item['pinId']} 与地区不一致")
-        require('entityId' not in item or item['entityId'] in entities, f'{key} 图鉴引用不存在')
         total, seen = groups.setdefault(item['group'], (item['groupTotal'], set()))
         require(total == item['groupTotal'] and item['pinId'] not in seen and len(seen) < total, f'{key} 收集组计数或地点重复')
         seen.add(item['pinId'])
@@ -203,22 +193,26 @@ def build() -> None:
         (DIST / 'data' / f'{name}.js').write_text(script, encoding='utf-8')
 
     # 模块化脚本
-    copy_file(ROOT / 'js' / 'codex.js', DIST / 'js' / 'codex.js')
     copy_file(ROOT / 'js' / 'progress.js', DIST / 'js' / 'progress.js')
     copy_file(ROOT / 'js' / 'modes.js', DIST / 'js' / 'modes.js')
     copy_file(ROOT / 'app.js', DIST / 'js' / 'app.js')
 
-    # 品牌标志与按需加载图鉴资源
     copy_file(ROOT / 'brand-mark.svg', DIST / 'assets' / 'brand-mark.svg')
-    codex_dir = ROOT / 'assets' / 'codex'
-    if codex_dir.exists():
-        for asset in sorted(codex_dir.iterdir()):
-            if asset.is_file():
-                copy_file(asset, DIST / 'assets' / 'codex' / asset.name)
 
     # 入口 HTML（附加静态资源内容哈希，防止跨版本缓存混搭）
     shell_html = (ROOT / 'shell.html').read_text(encoding='utf-8')
     (DIST / 'index.html').write_text(version_html(shell_html, DIST), encoding='utf-8')
+
+
+    # 原地重建时也不保留已经下线的图鉴产物。
+    for name in ('js/codex.js', 'data/entities.js', 'assets/codex'):
+        retired = DIST / name
+        if not retired.parent.resolve().is_relative_to(DIST.resolve()):
+            raise ValueError(f'旧产物所在目录超出构建目录：{name}')
+        if retired.is_dir() and not retired.is_symlink():
+            shutil.rmtree(retired)
+        else:
+            retired.unlink(missing_ok=True)
 
 
 if __name__ == '__main__':

@@ -110,10 +110,6 @@ window.PBZModes = (() => {
             const prereqs = (s.prereqs || []).map(p =>
               `<button class="sr-chip prereq" data-sr-quest="${p.questId || ''}">${esc(p.label)}</button>`
             ).join('');
-            const entities = (s.entities || []).map(eid => {
-              const ent = window.PBZCodex.byId.get(eid);
-              return ent ? `<button class="sr-chip codex" data-open-codex="${eid}">${ico('clue')}图鉴 · ${esc(ent.name)}</button>` : '';
-            }).join('');
             return `<article class="sr-step ${active ? 'active' : ''} ${isDone ? 'done' : ''}" data-sr-card="${idx}">
               <div class="sr-top">
                 <span class="sr-num">${String(idx + 1).padStart(2, '0')}</span>
@@ -121,7 +117,7 @@ window.PBZModes = (() => {
                 <button class="sr-chk ${isDone ? 'on' : ''}" data-sr-done="${s.id}" aria-pressed="${isDone}">${isDone ? '✓' : '过'}</button>
               </div>
               <p class="sr-note">${esc(s.note)}</p>
-              <div class="sr-links">${prereqs}${entities}</div>
+              ${prereqs ? `<div class="sr-links">${prereqs}</div>` : ''}
             </article>`;
           }).join('')}
           <p class="mp-sub">${esc(route.summary)} 连线仅表示步骤顺序，不是可走路径。</p>
@@ -157,18 +153,16 @@ window.PBZModes = (() => {
           ${items.length ? items.map(c => {
             const isDone = clDone.has(c.id);
             const active = state.activeCollectId === c.id;
-            const ent = c.entityId ? window.PBZCodex.byId.get(c.entityId) : null;
             return `<div class="cl-item ${active ? 'active' : ''} ${isDone ? 'done' : ''}" data-cl-row="${c.id}">
               <button class="cl-check ${isDone ? 'on' : ''}" data-cl-toggle="${c.id}" aria-pressed="${isDone}" aria-label="勾选 ${esc(c.name)}">${isDone ? '✓' : ''}</button>
               <div class="cl-main">
                 <div class="cl-name-row">
                   <span class="cl-name">${esc(c.name)}</span>
-                  <span class="cx-tag">${esc(c.category)}</span>
+                  <span class="cl-category">${esc(c.category)}</span>
                 </div>
                 <span class="cl-hint">${esc(c.hint)}</span>
                 <div class="cl-actions">
                   <button class="p-loc-btn ${active ? 'active' : ''}" data-cl-focus="${c.id}">${ico('pin')}定位</button>
-                  ${ent ? `<button class="p-codex-btn" data-open-codex="${ent.id}">${ico('clue')}图鉴 · ${esc(ent.name)}</button>` : ''}
                 </div>
               </div>
             </div>`;

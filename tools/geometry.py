@@ -2,7 +2,7 @@
 import json
 import math
 import pathlib
-import re
+import runpy
 import sys
 
 import numpy as np
@@ -25,15 +25,18 @@ def trace(image: np.ndarray, level: int, sigma: float) -> str:
 
 
 def build(raw: pathlib.Path) -> None:
-    used = set(map(int, re.findall(r'\[(\d{6}),', (ROOT / 'quests.js').read_text())))
-    for name in ('routes', 'collectibles', 'entities'):
-        rows = json.loads((ROOT / 'data' / f'{name}.json').read_text(encoding='utf-8'))
-        if name == 'routes':
-            used.update(step['pinId'] for row in rows for step in row['steps'])
-        elif name == 'collectibles':
-            used.update(row['pinId'] for row in rows)
-        else:
-            used.update(pin[0] for row in rows for pin in row['pins'])
+    # 与构建使用同一数据读取方式，保留任务卡和关系引用的地点。
+    read_literal = runpy.run_path(str(ROOT / 'tools' / 'build.py'))['read_quest_literal']
+    source = (ROOT / 'quests.js').read_text(encoding='utf-8')
+    used = {pin for quest in read_literal(source, 'QUESTS') for pin, _ in quest[6]}
+    for card in read_literal(source, 'QUEST_DETAILS').values():
+        used.update(row[3] for row in card.get('loot', []) if row[3] is not None)
+        used.update(row[2] for row in card.get('npcs', []) if row[2] is not None)
+    used.update(read_literal(source, 'SCENES').values())
+    routes = json.loads((ROOT / 'data' / 'routes.json').read_text(encoding='utf-8'))
+    used.update(step['pinId'] for route in routes for step in route['steps'])
+    items = json.loads((ROOT / 'data' / 'collectibles.json').read_text(encoding='utf-8'))
+    used.update(item['pinId'] for item in items)
     regions, marks = {}, {}
     for i in range(251, 259):
         with Image.open(raw / f'{i}.webp') as ref:

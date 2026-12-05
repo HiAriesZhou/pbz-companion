@@ -18,9 +18,6 @@
             "label": "完成陆家村《失心村》开启密道",
             "questId": "m4"
           }
-        ],
-        "entities": [
-          "npc-huangui"
         ]
       },
       {
@@ -36,10 +33,6 @@
             "label": "前置：抵达组织地下酒馆",
             "questId": "m5"
           }
-        ],
-        "entities": [
-          "npc-huangui",
-          "wpn-pipa"
         ]
       },
       {
@@ -55,10 +48,6 @@
             "label": "前置：完成《死镇》",
             "questId": "m5"
           }
-        ],
-        "entities": [
-          "npc-xiexiaorong",
-          "item-qingsheyaoji"
         ]
       },
       {
@@ -69,10 +58,7 @@
         "pinId": 911992,
         "required": true,
         "note": "检查蛇首接取《四大蛇屋》。下列蛇屋为参考访问顺序，不代表最短走法。",
-        "prereqs": [],
-        "entities": [
-          "npc-xiexiaorong"
-        ]
+        "prereqs": []
       },
       {
         "id": "sr-pz-red",
@@ -138,9 +124,6 @@
             "label": "前置：装齐三件蛇首部件",
             "questId": "m7"
           }
-        ],
-        "entities": [
-          "npc-yuer"
         ]
       },
       {
@@ -156,9 +139,6 @@
             "label": "前置：已进入戏梦山庄",
             "questId": "m8"
           }
-        ],
-        "entities": [
-          "npc-yuer"
         ]
       }
     ]
@@ -194,10 +174,7 @@
         "questId": "m2",
         "pinId": 912267,
         "required": true,
-        "note": "击败追命，取得锁镰。沿瀑布北侧洞道进入血色森林。",
-        "entities": [
-          "wpn-chase-sickle"
-        ]
+        "note": "击败追命，取得锁镰。沿瀑布北侧洞道进入血色森林。"
       }
     ]
   },
@@ -302,10 +279,7 @@
         "questId": "pipa",
         "pinId": 911811,
         "required": true,
-        "note": "琴头、背板、琴弦齐全后交幻鬼修复。",
-        "entities": [
-          "wpn-pipa"
-        ]
+        "note": "琴头、背板、琴弦齐全后交幻鬼修复。"
       }
     ]
   },
@@ -357,10 +331,7 @@
         "questId": "m9",
         "pinId": 914075,
         "required": true,
-        "note": "经寒崖冰窟到巨物盘踞处附近高台。",
-        "entities": [
-          "wpn-limb-saw"
-        ]
+        "note": "经寒崖冰窟到巨物盘踞处附近高台。"
       },
       {
         "id": "duanhun-main-913996",

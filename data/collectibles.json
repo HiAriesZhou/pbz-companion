@@ -8,7 +8,6 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "entityId": "npc-zhang",
     "hint": "庞镇寻宝四件之一，交由庞镇妙手小张。"
   },
   {
@@ -20,7 +19,6 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "entityId": "npc-zhang",
     "hint": "庞镇寻宝四件之一，交由庞镇妙手小张。"
   },
   {
@@ -32,7 +30,6 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "entityId": "item-huxingzhenzhi",
     "hint": "天香阁二楼黄壁纸房间，可与《头牌花旦》顺路取得。"
   },
   {
@@ -44,7 +41,6 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "entityId": "npc-zhang",
     "hint": "庞镇寻宝四件之一，交由庞镇妙手小张。"
   },
   {
@@ -56,7 +52,6 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "entityId": "wpn-yueleihuadeng",
     "hint": "戏梦山庄三件珍宝之一，集齐交付得月雷华灯。"
   },
   {
@@ -68,7 +63,6 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "entityId": "wpn-yueleihuadeng",
     "hint": "戏梦山庄三件珍宝之一，集齐交付得月雷华灯。"
   },
   {
@@ -80,7 +74,6 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "entityId": "wpn-yueleihuadeng",
     "hint": "戏梦山庄三件珍宝之一，集齐交付得月雷华灯。"
   },
   {
@@ -158,7 +151,6 @@
     "questId": "zhang-dens",
     "group": "zhang-dens",
     "groupTotal": 5,
-    "entityId": "npc-zhang",
     "hint": "庞镇后街屋下地道，五处藏身处之一。"
   },
   {
@@ -170,7 +162,6 @@
     "questId": "zhang-dens",
     "group": "zhang-dens",
     "groupTotal": 5,
-    "entityId": "npc-zhang",
     "hint": "戏梦山庄竹影道后房屋，五处藏身处之一。"
   },
   {
@@ -809,8 +800,7 @@
     "questId": "m9",
     "group": "limb-saw",
     "groupTotal": 1,
-    "hint": "击败力者与锯者后获得。",
-    "entityId": "wpn-limb-saw"
+    "hint": "击败力者与锯者后获得。"
   },
   {
     "id": "c-baishan-headband-914062",

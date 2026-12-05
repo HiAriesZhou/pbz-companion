@@ -21,7 +21,7 @@ class QuestDataTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix='pbz-quest-data-')
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        for name in ('assets', 'data', 'js'):
+        for name in ('data', 'js'):
             shutil.copytree(ROOT / name, self.root / name)
         for name in ('app.js', 'brand-mark.svg', 'geography.js', 'map.css', 'modes.css',
                      'quests.js', 'shell.html', 'style.css', 'tools/build.py'):
@@ -47,6 +47,19 @@ class QuestDataTests(unittest.TestCase):
         for text in ('玩法数据无效', *diagnostics):
             self.assertIn(str(text), result.stderr)
         self.assertFalse((self.root / 'dist' / 'index.html').exists())
+
+    def test_rebuild_removes_only_retired_codex_output(self):
+        dist = self.root / 'dist'
+        old_files = [dist / name for name in ('js/codex.js', 'data/entities.js', 'assets/codex/portrait.svg')]
+        for path in old_files:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('旧产物', encoding='utf-8')
+        keep = dist / 'assets' / 'keep.txt'
+        keep.write_text('不相关文件', encoding='utf-8')
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(all(not path.exists() for path in old_files))
+        self.assertTrue(keep.is_file())
 
     def test_build_keeps_unpinned_card_entries(self):
         self.replace("loot:[['item','巨凶斧'", r"loot:[['clue','未确认地点','引号\'和分号;',null] /* 注释 ; */, ['item','巨凶斧'")
