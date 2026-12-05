@@ -11,7 +11,7 @@ window.PBZModes = (() => {
   const state = {
     mode: 'quest', // 'quest' | 'speedrun' | 'collect'
     routeId: SPEEDRUN_ROUTES[0].id,
-    stepIndex: 0,
+    stepId: null,
     showOptional: false,
     collectCat: '全部',
     onlyMissing: false
@@ -24,7 +24,10 @@ window.PBZModes = (() => {
     const routes = SPEEDRUN_ROUTES.filter(r => !scope || r.steps.some(s => marks[s.pinId][0] === scope));
     const route = routes.find(r => r.id === state.routeId) || routes.find(r => r.region === scope) || routes[0];
     const steps = route?.steps.filter(s => state.showOptional || s.required) || [];
-    const saved = Math.min(route?.id === state.routeId ? state.stepIndex : 0, Math.max(0, steps.length - 1));
+    // 编号不随地区或可选步骤筛选改变。若当前步骤已隐藏，回到之前最近的可见步骤。
+    const savedPosition = route?.id === state.routeId ? route.steps.findIndex(s => s.id === state.stepId) : -1;
+    const saved = savedPosition < 0 ? 0 : Math.max(0,
+      route.steps.slice(0, savedPosition + 1).filter(s => state.showOptional || s.required).length - 1);
     const firstLocal = steps.findIndex(s => marks[s.pinId][0] === scope);
     const index = scope && firstLocal !== -1 && marks[steps[saved].pinId][0] !== scope ? firstLocal : saved;
     const all = COLLECTIBLES.filter(c => !scope || c.region === scope);

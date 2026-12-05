@@ -274,7 +274,7 @@ def check_gameplay_modes(page, output: Path):
     assert page.locator('.sr-node').count() == 6
     page.locator('[data-sr-nav="1"]').click()
     page.wait_for_function('!target && !frame')
-    assert page.evaluate('PBZModes.state.stepIndex === 1')
+    assert page.evaluate('PBZModes.state.stepId === "sr-pz-2"')
     page.locator('[data-sr-opt]').click()
     assert page.locator('.sr-step').count() == 11
     page.screenshot(path=output / 'slice-speedrun-1280.png')
@@ -366,6 +366,16 @@ def check_resume_cross_region(page):
     assert '第 5/10 步' in page.locator('.mp-progress').inner_text()
     assert page.evaluate('model.scope === 252')
     assert page.locator('.sr-node.active').get_attribute('data-sr-step') == '4'
+
+    page.locator('#home').click()
+    page.locator('[data-sr-card="4"] .sr-head-btn').click()
+    assert page.evaluate('model.scope === 0 && modeView().steps[modeView().index].id === "sr-pz-red"')
+    page.locator('#modes [data-mode="collect"]').click()
+    assert page.evaluate('model.scope === 252'), '应打开当前步骤所在的血色森林，不是路线起点庞镇'
+    page.locator('#modes [data-mode="speedrun"]').click()
+    assert '第 5/10 步' in page.locator('.mp-progress').inner_text()
+    page.locator('[data-sr-nav="1"]').click()
+    assert '第 6/10 步' in page.locator('.mp-progress').inner_text()
 
 
 def check_tablet_focus(page):

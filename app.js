@@ -549,11 +549,13 @@ function update(beforeDraw){
  beforeDraw?.(controls);renderPopup();draw(view,controls);
 }
 function setMode(nextMode){
- if(PBZModes.state.mode===nextMode)return;
+ const previousMode=PBZModes.state.mode;
+ if(previousMode===nextMode)return;
  PBZModes.state.mode=nextMode;
  if(!model.scope&&nextMode!=='quest'){
-  const view=modeView(),step=nextMode==='speedrun'&&view.steps[view.index];
+  const view=modeView(),step=(previousMode==='speedrun'||nextMode==='speedrun')&&view.steps[view.index];
   const region=step?marks[step.pinId][0]:view.route?.region||view.all[0]?.region;
+  if(step&&model.spot?.id===step.pinId){model.scope=model.region=region;autoScoped=true;clear();return}
   if(region){seekRegion(region,true);return}
  }
  if(nextMode==='quest'&&autoScoped){
@@ -586,10 +588,9 @@ function focusModePin(spot){
 function focusSpeedrunStep(idx){
  const {route,steps}=modeView();
  if(!steps.length)return;
- PBZModes.state.routeId=route.id;
- PBZModes.state.stepIndex=clamp(idx,0,steps.length-1);
- const step=steps[PBZModes.state.stepIndex];
- focusModePin({id:step.pinId,label:`第${PBZModes.state.stepIndex+1}步 · ${step.short||step.title}`,quest:step.questId});
+ const index=clamp(idx,0,steps.length-1),step=steps[index];
+ PBZModes.state.routeId=route.id;PBZModes.state.stepId=step.id;
+ focusModePin({id:step.pinId,label:`第${index+1}步 · ${step.short||step.title}`,quest:step.questId});
  $('mode-panel').querySelector('.sr-step.active')?.scrollIntoView({block:'nearest'});
 }
 function focusCollectItem(itemId){
@@ -703,7 +704,7 @@ $('mode-panel').addEventListener('change', e=>{
  if(!e.target.matches('[data-sr-route]'))return;
  const route=modeView().routes.find(r=>r.id===e.target.value);
  if(!route)return;
- PBZModes.state.routeId=route.id;PBZModes.state.stepIndex=0;
+ PBZModes.state.routeId=route.id;PBZModes.state.stepId=null;
  focusSpeedrunStep(0);
 });
 let skipClick=false;
@@ -729,7 +730,12 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}c
  if(d.srStep!==undefined){focusSpeedrunStep(+d.srStep);return}
  if(d.srNav!==undefined){focusSpeedrunStep(modeView().index+Number(d.srNav));return}
  if(d.srDone){PBZModes.toggleSpeedrunStep(d.srDone);update();return}
- if(d.srOpt!==undefined){PBZModes.state.showOptional=!PBZModes.state.showOptional;const view=modeView();if(view.index!==PBZModes.state.stepIndex)model.spot=null;PBZModes.state.stepIndex=view.index;update();return}
+ if(d.srOpt!==undefined){
+  PBZModes.state.showOptional=!PBZModes.state.showOptional;
+  const view=modeView(),stepId=view.steps[view.index]?.id??null;
+  if(stepId!==PBZModes.state.stepId)model.spot=null;
+  PBZModes.state.stepId=stepId;update();return;
+ }
  if(d.srQuest){setMode('quest');pick(d.srQuest);return}
  if(d.clCat){PBZModes.state.collectCat=d.clCat;update();return}
  if(d.clMissing!==undefined){PBZModes.state.onlyMissing=!PBZModes.state.onlyMissing;update();return}
