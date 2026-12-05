@@ -159,11 +159,9 @@ window.PBZModes = (() => {
                 <div class="cl-name-row">
                   <span class="cl-name">${esc(c.name)}</span>
                   <span class="cl-category">${esc(c.category)}</span>
+                  <button type="button" class="p-loc-btn cl-locate ${active ? 'active' : ''}" data-cl-focus="${c.id}" aria-label="定位 ${esc(c.name)}" title="定位">${ico('pin')}</button>
                 </div>
                 <span class="cl-hint">${esc(c.hint)}</span>
-                <div class="cl-actions">
-                  <button class="p-loc-btn ${active ? 'active' : ''}" data-cl-focus="${c.id}">${ico('pin')}定位</button>
-                </div>
               </div>
             </div>`;
           }).join('') : `<p class="mp-sub">${all.length ? '当前筛选条件下没有条目。' : '该区域尚无已录入收集品。'}</p>`}
