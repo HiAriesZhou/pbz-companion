@@ -743,12 +743,21 @@ def run(output: Path) -> None:
         assert '戏梦山庄' in pop_text and '任务流程' in pop_text and '相关人物' in pop_text and '玉儿重逢' in pop_text
         page.screenshot(path=output / 'v7-m8-desktop.png')
 
-        # 测试任务完成标记与跨任务同步
-        page.locator('#popup [data-done="m8"]').click()
-        assert '已完成' in page.locator('#popup [data-done="m8"]').inner_text()
-        assert page.locator('.qnode.done[data-pick="m8"]').count() == 1
-        page.locator('#popup [data-done="m8"]').click()
-        assert page.locator('.qnode.done[data-pick="m8"]').count() == 0
+        # 勾选不应重建任务卡或其它地图标签；键盘用户能在原按钮上连续切换。
+        button = page.locator('#popup [data-done="m8"]')
+        marker = page.locator('.qnode[data-pick="m8"]')
+        body = page.locator('#popup .p-body').element_handle()
+        neighbor = page.locator('.qnode[data-pick="m5"]').element_handle()
+        button.focus()
+        for checked in (True, False):
+            page.keyboard.press('Space')
+            assert button.get_attribute('aria-pressed') == str(checked).lower()
+            assert ('已完成' in button.inner_text()) == checked
+            assert marker.evaluate("el=>el.classList.contains('done')") == checked
+            assert ('已完成' in marker.get_attribute('aria-label')) == checked
+            assert marker.locator('.node-ico').get_attribute('href') == ('#ico-check' if checked else '#ico-main')
+            assert button.evaluate('el=>document.activeElement===el')
+            assert body.evaluate('el=>el.isConnected') and neighbor.evaluate('el=>el.isConnected')
 
         # 点击地图连线直接高亮 Popup 内对应关联条目
         page.locator('.wire-story text', has_text='玉儿重逢').click()

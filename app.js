@@ -139,6 +139,23 @@ function paintCamera(now){
 }
 function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
 const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
+// 保留原来的 8 像素网格和并列时的选择顺序。遇到障碍就跳过整段被挡住的位置。
+function nearestFreeBox(x,y,w,h,taken,best){
+ let distance=Infinity;
+ for(let top=2;top+h<=size.h-2;top+=h+3){
+  const dy2=(top+h/2-y)**2;
+  if(dy2>=distance)continue;
+  const row=taken.filter(b=>top<b.y+b.h+2&&top+h+2>b.y);
+  for(let left=3;left+w<=size.w-3;left+=8){
+   const d=(left+w/2-x)**2+dy2;
+   if(d>=distance)continue;
+   const blocker=row.find(b=>left<b.x+b.w+2&&left+w+2>b.x);
+   if(blocker){left+=8*(Math.ceil((blocker.x+blocker.w+2-left)/8)-1);continue}
+   distance=d;best={x:left,y:top,w,h};
+  }
+ }
+ return best;
+}
 function place(x,y,w,h,taken,center=false,avoid=null){ const bounded=x>=0&&x<=size.w&&y>=0&&y<=size.h;
  let best,score=Infinity;
  const evaluate=(left,top)=>{
@@ -157,11 +174,7 @@ function place(x,y,w,h,taken,center=false,avoid=null){ const bounded=x>=0&&x<=si
  }
  if(score&&bounded){
   // 常用位置排满后再找其它空位，避免密集区域的任务签互相挡住。
-  let distance=Infinity;
-  for(let top=2;top+h<=size.h-2;top+=h+3)for(let left=3;left+w<=size.w-3;left+=8){
-   const d=(left+w/2-x)**2+(top+h/2-y)**2,box={x:left,y:top,w,h};
-   if(d<distance&&!taken.some(b=>hit(box,b))){distance=d;best=box}
-  }
+  best=nearestFreeBox(x,y,w,h,taken,best);
  }
  taken.push(best);return best;
 }
@@ -306,6 +319,7 @@ $('popup').addEventListener('keydown',e=>{
  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
 });
+const doneCaption=checked=>checked?ico('check')+' 已完成':'标为完成';
 function renderPopup(){
  const q=byId.get(model.picked),pop=$('popup'),show=Boolean(q&&model.open);
  pop.hidden=!show;
@@ -327,7 +341,7 @@ function renderPopup(){
  }
  const qAnchor=thread?threadAnchor(q):anchor(q),activePin=qAnchor[0],isDone=done.has(q.id);
  const pins=q.pins.map(([id,l])=>`<button class="chip ${(model.spot?model.spot.id===id:id===activePin)?'active':''}" data-locate="${id}" data-slabel="${esc(l)}" data-owner="${q.id}">${ico('pin')}${esc(l)}</button>`).join('');
- pop.innerHTML=`<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(KIND_ICO[q.kind])}${q.kind}${q.kind==='主线'?' '+q.num:''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(qAnchor[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone?'on':''}" data-done="${q.id}" aria-pressed="${isDone}">${isDone?ico('check')+' 已完成':'标为完成'}</button><button class="p-thread" data-thread-toggle aria-pressed="${Boolean(thread)}">脉络</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
+ pop.innerHTML=`<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(KIND_ICO[q.kind])}${q.kind}${q.kind==='主线'?' '+q.num:''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(qAnchor[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone?'on':''}" data-done="${q.id}" aria-pressed="${isDone}">${doneCaption(isDone)}</button><button class="p-thread" data-thread-toggle aria-pressed="${Boolean(thread)}">脉络</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
  + (isCollectQuest(q)&&!thread?'<div class="p-site-status" hidden><span role="status"></span><button type="button" data-clear-collect-site>清除定位</button></div>':'')
  +`<div class="p-body">`
  +(thread?renderThreads(threadView()):`<p class="p-intro">${esc(q.intro)}</p>`
@@ -426,6 +440,9 @@ function drawWireEntry(i,points,taken,lines){
  const label=esc(`${meta.name}：${badge}，${why}`);
  lines.push(`<g tabindex="0" role="button" class="wire wire-${type} ${activeCls}" data-edge="${i}" aria-label="${label}"><title>${label}</title><path data-map-scale class="line-hit" d="${path} ${lead}"/>${visible}<path data-map-scale class="wire-lead" d="${lead}"/><g class="wire-label" data-ax="${tx}" data-ay="${ty}">${badgeEl}</g></g>`);
 }
+function questNodeLabel(q,entry,checked,guest,junction){
+ return `${q.kind}：${q.name}${entry?'（本区地点）':''}${checked?'（已完成）':''}${guest?'，跨类关联':''}${junction?'，脉络交汇':''}`;
+}
 function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
  const ns=[];
  const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id),entry=!flow&&regionalEntry(q);const name=(q.kind==='主线'?q.num+' ':'')+q.name+(entry?' · 本区地点':''),w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
@@ -443,7 +460,7 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
   const point=flow?`${ring}<circle class="thread-point" cx="${x}" cy="${y}" r="4"/>`:`${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g>`;
   const nameplate=flow?`<rect class="nameplate thread-plate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="5"/>`:plate;
   const location=esc((flow?threadAnchor(q):entry||anchor(q))[1]);
-  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${q.kind}：${q.name}${entry?'（本区地点）':''}${isDone?'（已完成）':''}${guest?'，跨类关联':''}${junction?'，脉络交汇':''}"><title>${q.kind} · ${q.name} · ${location}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path data-map-scale class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark" data-ax="${x}" data-ay="${y}">${point}</g><g class="plate" data-ax="${tx}" data-ay="${ty}">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
+  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${esc(questNodeLabel(q,entry,isDone,guest,junction))}"><title>${q.kind} · ${q.name} · ${location}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path data-map-scale class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark" data-ax="${x}" data-ay="${y}">${point}</g><g class="plate" data-ax="${tx}" data-ay="${ty}">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
  };
  for(const q of baseQs)renderNode(q,false);
  for(const q of guestQs){const [x,y]=mapPoint((regionalEntry(q)||guestAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);renderNode(q,true)}
@@ -692,7 +709,21 @@ function focusSpot(pinId,label,ownerId,moveAnchor=false){
  if(small())$('popup').classList.remove('expanded');
  const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom(),visibleSpotBox());update();
 }
-function toggleDone(id){toggleQuestProgress(id);update()}
+function toggleDone(button){
+ const id=button.dataset.done,q=byId.get(id);
+ toggleQuestProgress(id);
+ // 筛选会改变可见节点；脉络排版还依赖卡片大小。两者仍按完整视图更新。
+ if(model.hideDone||thread||!q||model.picked!==id){update();return}
+ const checked=done.has(id);
+ button.classList.toggle('on',checked);
+ button.setAttribute('aria-pressed',String(checked));
+ button.innerHTML=doneCaption(checked);
+ const node=$('labels').querySelector(`[data-pick="${CSS.escape(id)}"]`);
+ if(!node)return;
+ node.classList.toggle('done',checked);
+ node.setAttribute('aria-label',questNodeLabel(q,node.classList.contains('regional-entry'),checked,node.classList.contains('guest'),false));
+ node.querySelector('.node-ico').setAttribute('href',`#ico-${checked?'check':KIND_ICO[q.kind]}`);
+}
 function refreshProgress(event){
  if(event.type==='pageshow'&&!event.persisted)return;
  if(PBZProgress.sync(event.type==='storage'?event:null).includes(PBZModes.state.mode))update();
@@ -744,7 +775,7 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}c
  if(d.pick){pick(d.pick);return}
  if(d.edge!==undefined){const idx=+d.edge;if(thread){model.edge=idx;renderPopup();draw();return}if(!model.picked){const qid=LINKS[idx]?.[0];if(qid)pick(qid)}model.edge=idx;update();return}
  if(d.r){seekRegion(+d.r);return}
- if(d.done){toggleDone(d.done);return}
+ if(d.done){toggleDone(b);return}
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.collectSite){focusSpot(+d.collectSite,d.slabel,d.owner,true);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}

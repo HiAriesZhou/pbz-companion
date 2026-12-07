@@ -49,6 +49,33 @@ SWITCH = '''async () => {
 }'''
 
 
+# 点击处理和随后的同步布局分别计时；两者都不代表显示器已经呈现下一帧。
+PROGRESS = '''async () => {
+    const click = selector => document.querySelector(selector).dispatchEvent(new MouseEvent('click', {bubbles:true}));
+    click('#home');
+    if (!document.querySelector('[data-lg-kind="全部"][aria-pressed="true"]'))
+        click('[data-lg-kind="全部"]');
+    if (!document.querySelector('#labels [data-pick]')) click('#areas [data-r="251"]');
+    const marker = document.querySelector('#labels [data-pick]');
+    marker.dispatchEvent(new MouseEvent('click', {bubbles:true}));
+    const handler = [], layout = [];
+    for (let i=0; i<12; i++) {
+        await new Promise(requestAnimationFrame);
+        const button = document.querySelector('#popup [data-done]');
+        const checked = button.getAttribute('aria-pressed');
+        const start = performance.now();
+        button.click();
+        const end = performance.now();
+        const current = document.querySelector('#popup [data-done]');
+        current.getBoundingClientRect();
+        layout.push(performance.now()-start);
+        handler.push(end-start);
+        if (current.getAttribute('aria-pressed') === checked) throw Error('任务进度未改变');
+    }
+    return [handler, layout];
+}'''
+
+
 def chrome_metrics(cdp):
     values = {m['name']: m['value'] for m in cdp.send('Performance.getMetrics')['metrics']}
     return [values[k] for k in METRICS]
@@ -68,8 +95,9 @@ def measure(browser, url, width, height, density, slowdown):
         p95 = page.evaluate(WHEEL)
         after = chrome_metrics(cdp)
         switch = median(page.evaluate(SWITCH))
+        handler, progress = map(median, page.evaluate(PROGRESS))
         task, layout, count = [b-a for a, b in zip(before, after)]
-        return (task * 1000, layout * 1000, count, p95, switch)
+        return (task * 1000, layout * 1000, count, p95, switch, handler, progress)
     finally:
         ctx.close()
 
@@ -90,9 +118,10 @@ def main():
                     samples[i].append(measure(browser, urls[i], width, height, density, slowdown))
             print(f'{width}×{height}，处理器降速 {slowdown} 倍，{args.runs} 轮中位数', flush=True)
             for name, rows in zip(('旧版', '新版'), samples):
-                task, layout, count, p95, switch = map(median, zip(*rows))
+                task, layout, count, p95, switch, handler, progress = map(median, zip(*rows))
                 print(f'{name}：缩放主线程 {task:.1f} 毫秒，布局 {layout:.1f} 毫秒 / {count:g} 次，'
-                      f'第 95 百分位帧间隔 {p95:.1f} 毫秒；切换玩法 {switch:.1f} 毫秒', flush=True)
+                      f'第 95 百分位帧间隔 {p95:.1f} 毫秒；切换玩法 {switch:.1f} 毫秒；'
+                      f'勾选任务处理 {handler:.2f} 毫秒，含布局 {progress:.2f} 毫秒', flush=True)
         browser.close()
 
 
