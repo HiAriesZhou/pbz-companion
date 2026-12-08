@@ -1,0 +1,7 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+
+https://:worker.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex

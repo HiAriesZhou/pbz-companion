@@ -254,6 +254,7 @@ def build(site_url: str = '') -> None:
     modes = read_modes()
     DIST.mkdir(parents=True, exist_ok=True)
     copy_file(ROOT / 'LICENSE', DIST / 'LICENSE')
+    copy_file(ROOT / '_headers', DIST / '_headers')
 
     # 分层样式
     copy_file(ROOT / 'style.css', DIST / 'styles' / 'base.css')
