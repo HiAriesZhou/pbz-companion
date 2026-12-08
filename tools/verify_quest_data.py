@@ -23,7 +23,7 @@ class QuestDataTests(unittest.TestCase):
         self.root = Path(temp.name)
         for name in ('assets', 'data', 'js'):
             shutil.copytree(ROOT / name, self.root / name)
-        for name in ('LICENSE', 'app.js', 'geography.js', 'map.css', 'modes.css',
+        for name in ('LICENSE', '_headers', 'app.js', 'geography.js', 'map.css', 'modes.css',
                      'quests.js', 'shell.html', 'style.css', 'tools/build.py'):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -73,6 +73,23 @@ class QuestDataTests(unittest.TestCase):
         deployed = self.root / 'dist' / 'LICENSE'
         self.assertTrue(deployed.is_file(), '部署目录缺少 MIT 许可证')
         self.assertEqual(deployed.read_bytes(), (self.root / 'LICENSE').read_bytes())
+
+    def test_build_distributes_headers_verbatim(self) -> None:
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        deployed = self.root / 'dist' / '_headers'
+        self.assertEqual(deployed.read_bytes(), (self.root / '_headers').read_bytes())
+
+    def test_build_rejects_headers_symlink_without_writing_target(self) -> None:
+        dist = self.root / 'dist'
+        dist.mkdir()
+        target = self.root / 'keep.txt'
+        target.write_text('保留此文件', encoding='utf-8')
+        (dist / '_headers').symlink_to(target)
+        result = self.build()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('构建输出是符号链接：dist/_headers', result.stderr)
+        self.assertEqual(target.read_text(encoding='utf-8'), '保留此文件')
 
     def test_build_requires_regular_license_output(self):
         dist = self.root / 'dist'
