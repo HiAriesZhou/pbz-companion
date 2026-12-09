@@ -293,9 +293,12 @@ def render_service_worker(dist: Path, precache_paths: list[str]) -> str:
         "  if (url.pathname.endsWith('/sw.js')) return;\n"
         '  const rootUrl = new URL(\'./\', self.registration.scope);\n'
         "  if (req.mode === 'navigate') {\n"
+        "    const isAppDoc = url.pathname === rootUrl.pathname || url.pathname === rootUrl.pathname + 'index.html';\n"
+        '    if (!isAppDoc) return;\n'
         '    event.respondWith(\n'
         '      fetch(req).then(res => {\n'
-        '        if (res && res.ok && !res.redirected) {\n'
+        "        const ct = (res && res.headers && res.headers.get('content-type')) || '';\n"
+        "        if (res && res.ok && !res.redirected && ct.includes('text/html')) {\n"
         '          const copy = res.clone();\n'
         '          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(rootUrl, copy)).catch(() => {}));\n'
         '        }\n'

@@ -259,6 +259,8 @@ class QuestDataTests(unittest.TestCase):
         self.assertTrue(any(entry.startswith('./js/app.js?v=') for entry in precache))
         self.assertFalse(any('og-image.jpg' in entry for entry in precache))
         self.assertFalse(any('index.html' in entry for entry in precache))
+        self.assertIn("url.pathname === rootUrl.pathname || url.pathname === rootUrl.pathname + 'index.html'", sw)
+        self.assertIn("ct.includes('text/html')", sw)
 
     def test_build_rejects_manifest_and_sw_symlinks(self) -> None:
         for name in ('manifest.webmanifest', 'sw.js'):
