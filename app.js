@@ -139,30 +139,97 @@ function paintCamera(now){
 }
 function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
 const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
-// 保留原来的 8 像素网格和并列时的选择顺序。遇到障碍就跳过整段被挡住的位置。
+const GRID_CELL=64;
+const gridKey=(gx,gy)=>(gy+32768)*65536+(gx+32768);
+let gridQueryStamp=0;
+function ensureGrid(taken){
+ let g=taken._grid;
+ if(!g){g={cells:new Map(),synced:0,stamps:[]};taken._grid=g}
+ for(let i=g.synced;i<taken.length;i++){
+  const b=taken[i];
+  const x0=Math.floor((b.x-2)/GRID_CELL),x1=Math.floor((b.x+b.w+2)/GRID_CELL);
+  const y0=Math.floor((b.y-2)/GRID_CELL),y1=Math.floor((b.y+b.h+2)/GRID_CELL);
+  for(let gy=y0;gy<=y1;gy++){
+   for(let gx=x0;gx<=x1;gx++){
+    const k=gridKey(gx,gy);
+    let bucket=g.cells.get(k);
+    if(!bucket){bucket=[];g.cells.set(k,bucket)}
+    bucket.push(i);
+   }
+  }
+  g.stamps[i]=0;
+ }
+ g.synced=taken.length;
+ return g;
+}
+function countGridHits(box,taken,g,limit,initial=0){
+ let hits=initial;
+ const stamp=++gridQueryStamp;
+ const x0=Math.floor((box.x-2)/GRID_CELL),x1=Math.floor((box.x+box.w+2)/GRID_CELL);
+ const y0=Math.floor((box.y-2)/GRID_CELL),y1=Math.floor((box.y+box.h+2)/GRID_CELL);
+ for(let gy=y0;gy<=y1;gy++){
+  for(let gx=x0;gx<=x1;gx++){
+   const bucket=g.cells.get(gridKey(gx,gy));
+   if(!bucket)continue;
+   for(let j=0;j<bucket.length;j++){
+    const idx=bucket[j];
+    if(g.stamps[idx]===stamp)continue;
+    g.stamps[idx]=stamp;
+    if(hit(box,taken[idx])&&++hits>=limit)return hits;
+   }
+  }
+ }
+ return hits;
+}
+function firstGridBlockerRight(left,top,w,h,taken,g){
+ const stamp=++gridQueryStamp;
+ const x0=Math.floor((left-2)/GRID_CELL),x1=Math.floor((left+w+2)/GRID_CELL);
+ const y0=Math.floor((top-2)/GRID_CELL),y1=Math.floor((top+h+2)/GRID_CELL);
+ let maxRight=-Infinity;
+ for(let gy=y0;gy<=y1;gy++){
+  for(let gx=x0;gx<=x1;gx++){
+   const bucket=g.cells.get(gridKey(gx,gy));
+   if(!bucket)continue;
+   for(let j=0;j<bucket.length;j++){
+    const idx=bucket[j];
+    if(g.stamps[idx]===stamp)continue;
+    g.stamps[idx]=stamp;
+    const b=taken[idx];
+    if(left<b.x+b.w+2&&left+w+2>b.x&&top<b.y+b.h+2&&top+h+2>b.y){
+     const right=b.x+b.w+2;
+     if(right>maxRight)maxRight=right;
+    }
+   }
+  }
+ }
+ return maxRight;
+}
+// 保留原来的 8 像素网格和并列时的选择顺序。用空间网格加速查询，遇到障碍整段跳过。
 function nearestFreeBox(x,y,w,h,taken,best){
+ const g=ensureGrid(taken);
  let distance=Infinity;
  for(let top=2;top+h<=size.h-2;top+=h+3){
   const dy2=(top+h/2-y)**2;
   if(dy2>=distance)continue;
-  const row=taken.filter(b=>top<b.y+b.h+2&&top+h+2>b.y);
   for(let left=3;left+w<=size.w-3;left+=8){
    const d=(left+w/2-x)**2+dy2;
    if(d>=distance)continue;
-   const blocker=row.find(b=>left<b.x+b.w+2&&left+w+2>b.x);
-   if(blocker){left+=8*(Math.ceil((blocker.x+blocker.w+2-left)/8)-1);continue}
+   const blockRight=firstGridBlockerRight(left,top,w,h,taken,g);
+   if(blockRight>-Infinity){left+=8*(Math.ceil((blockRight-left)/8)-1);continue}
    distance=d;best={x:left,y:top,w,h};
   }
  }
  return best;
 }
 function place(x,y,w,h,taken,center=false,avoid=null){ const bounded=x>=0&&x<=size.w&&y>=0&&y<=size.h;
+ const g=ensureGrid(taken);
  let best,score=Infinity;
  const evaluate=(left,top)=>{
   const box={x:bounded?clamp(left,3,Math.max(3,size.w-w-3)):left,y:bounded?clamp(top,2,size.h-h-2):top,w,h};
   // 密集区域可接受普通标牌重叠，优先让正在定位的标牌露出。
-  let collisions=avoid&&hit(box,avoid)?taken.length+1:0;
-  for(const other of taken)if(hit(box,other)&&++collisions>=score)return false;
+  const base=avoid&&hit(box,avoid)?taken.length+1:0;
+  if(base>=score)return false;
+  const collisions=countGridHits(box,taken,g,score,base);
   if(collisions<score){best=box;score=collisions}
   return collisions===0;
  };
@@ -176,7 +243,7 @@ function place(x,y,w,h,taken,center=false,avoid=null){ const bounded=x>=0&&x<=si
   // 常用位置排满后再找其它空位，避免密集区域的任务签互相挡住。
   best=nearestFreeBox(x,y,w,h,taken,best);
  }
- taken.push(best);return best;
+ taken.push(best);ensureGrid(taken);return best;
 }
 function legendBottom(){
  const lg=$('legend');
@@ -200,7 +267,7 @@ function syncLegendBottom(legend=controlRect($('legend'))){
 }
 function measureControls(){
  const legend=controlRect($('legend')),panel=controlRect($('mode-panel'));
- const boxes=[$('tools'),$('modes'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
+ const boxes=[$('tools'),$('modes'),$('search-btn'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
  if(legend)boxes.push(isLegendCollapsed()?{...legend,h:legendBottom()-legend.y}:legend);
  if(panel)boxes.push(panel);
  return {legend,panel,boxes};
@@ -306,7 +373,7 @@ function renderThreads(view){
 let modalOwner=null,searchModalOpen=false;
 function applyInert(){
  const bgInert=Boolean(modalOwner)||searchModalOpen;
- for(const id of ['map','modes','legend','pinbar','mode-panel','region-bar','tools'])$(id).inert=bgInert;
+ for(const id of ['map','modes','search-btn','legend','pinbar','mode-panel','region-bar','tools'])$(id).inert=bgInert;
  $('popup').inert=searchModalOpen;
 }
 function syncPopupModal(modal,pop){
@@ -352,7 +419,7 @@ function renderPopup(){
  }
  const qAnchor=thread?threadAnchor(q):anchor(q),activePin=qAnchor[0],isDone=done.has(q.id);
  const pins=q.pins.map(([id,l])=>`<button class="chip ${(model.spot?model.spot.id===id:id===activePin)?'active':''}" data-locate="${id}" data-slabel="${esc(l)}" data-owner="${q.id}">${ico('pin')}${esc(l)}</button>`).join('');
- pop.innerHTML=`<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(KIND_ICO[q.kind])}${q.kind}${q.kind==='主线'?' '+q.num:''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(qAnchor[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone?'on':''}" data-done="${q.id}" aria-pressed="${isDone}">${doneCaption(isDone)}</button><button class="p-thread" data-thread-toggle aria-pressed="${Boolean(thread)}">脉络</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
+ pop.innerHTML=`<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(KIND_ICO[q.kind])}${q.kind}${q.kind==='主线'?' '+q.num:''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(qAnchor[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone?'on':''}" data-done="${q.id}" aria-pressed="${isDone}">${doneCaption(isDone)}</button><button class="p-thread" data-thread-toggle aria-pressed="${Boolean(thread)}">脉络</button><button type="button" class="p-icon-btn" data-copy-link aria-label="复制直达链接" title="复制直达链接">${ico('link')}</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
  + (isCollectQuest(q)&&!thread?'<div class="p-site-status" hidden><span role="status"></span><button type="button" data-clear-collect-site>清除定位</button></div>':'')
  +`<div class="p-body">`
  +(thread?renderThreads(threadView()):`<p class="p-intro">${esc(q.intro)}</p>`
@@ -759,7 +826,8 @@ $('mode-panel').addEventListener('change', e=>{
  focusSpeedrunStep(0);
 });
 let skipClick=false;
-document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#search-modal'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-region-jump],[data-locate],[data-spot],[data-done],[data-mode],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-done],[data-lg-spot],[data-lg-clear],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
+document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#search-modal'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-region-jump],[data-copy-link],[data-locate],[data-spot],[data-done],[data-mode],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-done],[data-lg-spot],[data-lg-clear],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
+ if(d.copyLink!==undefined){copyCurrentLink();return}
  if(d.threadToggle!==undefined){toggleThread(b);return}
  if(d.threadGroup!==undefined&&thread){const group=d.threadGroup;thread.group=group||null;model.edge=-1;update(fitThread);$('popup').querySelector(`[data-thread-group="${CSS.escape(group)}"]`)?.focus({preventScroll:true});return}
  if(d.threadNode&&thread){pick(d.threadNode);$('popup').querySelector('[data-thread-toggle]')?.focus({preventScroll:true});return}
@@ -929,6 +997,97 @@ PBZSearch.init({
  onToggle:open=>{searchModalOpen=open;applyInert()},
  onSelect:handleSearchSelect
 });
+let toastTimer=0;
+function showToast(msg){
+ const el=$('toast');if(!el)return;
+ el.textContent=msg;el.hidden=false;el.classList.add('show');
+ clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>{el.classList.remove('show');el.hidden=true},2200);
+}
+function buildShareUrl(){
+ const base=location.href.split('#')[0],p=new URLSearchParams(),mode=PBZModes.state.mode;
+ if(mode==='speedrun'){
+  p.set('mode','speedrun');
+  const v=modeView();
+  if(v.route)p.set('route',v.route.id);
+  if(v.steps[v.index])p.set('step',v.steps[v.index].id);
+  if(model.scope)p.set('region',String(model.scope));
+ }else if(mode==='collect'){
+  p.set('mode','collect');
+  if(model.scope)p.set('region',String(model.scope));
+  if(model.spot?.collectId)p.set('item',model.spot.collectId);
+ }else{
+  if(model.picked)p.set('quest',model.picked);
+  if(model.scope)p.set('region',String(model.scope));
+ }
+ const q=p.toString();
+ return q?`${base}#${q}`:base;
+}
+function fallbackCopy(text){
+ const ta=document.createElement('textarea');
+ ta.value=text;ta.setAttribute('readonly','');
+ ta.style.cssText='position:fixed;top:-999px;opacity:0';
+ document.body.appendChild(ta);ta.select();
+ let ok=false;try{ok=document.execCommand('copy')}catch{}
+ ta.remove();
+ showToast(ok?'已复制直达链接':'复制失败，请手动复制地址栏');
+}
+function copyCurrentLink(){
+ const url=buildShareUrl();
+ if(navigator.clipboard?.writeText){
+  navigator.clipboard.writeText(url).then(()=>showToast('已复制直达链接'),()=>fallbackCopy(url));
+ }else fallbackCopy(url);
+}
+function applyHash(){
+ const raw=location.hash.replace(/^#/,'');
+ if(!raw)return;
+ const p=new URLSearchParams(raw),mode=p.get('mode'),rId=Number(p.get('region'));
+ if(mode==='speedrun'){
+  leaveThread();PBZModes.state.mode='speedrun';autoScoped=false;
+  if(regions[rId]){model.scope=rId;model.region=rId;fitRegion(rId)}else{model.scope=0;model.region=0}
+  const routeId=p.get('route'),stepId=p.get('step');
+  const route=SPEEDRUN_ROUTES.find(r=>r.id===routeId);
+  if(route){
+   PBZModes.state.routeId=route.id;
+   const rawStep=stepId&&route.steps.find(s=>s.id===stepId);
+   if(rawStep&&!rawStep.required)PBZModes.state.showOptional=true;
+  }
+  const v=modeView(),idx=stepId?v.steps.findIndex(s=>s.id===stepId):0;
+  if(idx>=0&&v.steps.length)focusSpeedrunStep(idx);else update();
+  return;
+ }
+ if(mode==='collect'){
+  leaveThread();PBZModes.state.mode='collect';PBZModes.state.collectCat='全部';autoScoped=false;
+  const itemId=p.get('item'),item=itemId&&COLLECTIBLES.find(c=>c.id===itemId);
+  if(item){
+   if(PBZModes.state.onlyMissing&&PBZModes.clDone.has(item.id))PBZModes.state.onlyMissing=false;
+   const targetRegion=regions[rId]?rId:item.region;
+   if(regions[targetRegion]){model.scope=targetRegion;model.region=targetRegion}
+   focusCollectItem(item.id);
+   $('mode-panel').querySelector(`[data-cl-row="${CSS.escape(item.id)}"]`)?.scrollIntoView({block:'nearest'});
+  }else{
+   if(regions[rId]){model.scope=rId;model.region=rId;fitRegion(rId)}
+   update();
+  }
+  return;
+ }
+ const qid=p.get('quest')||p.get('q'),q=qid&&byId.get(qid);
+ if(q){
+  leaveThread();PBZModes.state.mode='quest';autoScoped=false;
+  if(model.kind!=='全部'&&model.kind!==q.kind)model.kind='全部';
+  if(model.hideDone&&done.has(q.id))model.hideDone=false;
+  if(regions[rId]&&hasRegion(q,rId)){model.scope=rId;model.region=rId}
+  else{model.scope=0;model.region=marks[q.pins[0][0]][0]}
+  const here=anchor(q)[0];
+  model.picked=q.id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;
+  $('popup').classList.remove('expanded');
+  const [x,y]=mapPoint(here);fit([x-150,y-120,x+150,y+120],maxZoom(),visibleSpotBox());
+  update();
+  return;
+ }
+ if(regions[rId])seekRegion(rId);
+}
 function layout(){const h=window.self===window.top?innerHeight:(innerWidth<650?685:720);$('atlas').style.setProperty('--screen',h+'px');const r=$('atlas').getBoundingClientRect();mapOrigin=r;size.w=r.width;size.h=r.height;if(thread){update(fitThread);return}if(model.scope)fitRegion(model.scope);else fit(FULL_BOUNDS);update()}
 if(window.ResizeObserver)new ResizeObserver(()=>syncLegendBottom()).observe($('legend'));
-formTerrain();layout();window.addEventListener('resize',layout);
+window.addEventListener('hashchange',applyHash);
+formTerrain();layout();applyHash();window.addEventListener('resize',layout);
