@@ -1,33 +1,191 @@
-# 红绿灯｜《影之刃零》江湖指南
+<div align="center">
+  <a href="https://pbz.arieszhou.com">
+    <img src="assets/og-image.jpg" alt="红绿灯：《影之刃零》江湖指南封面，题字：刀锋所向，皆有迹可循" width="820">
+  </a>
 
-![红蓝刀光交错的指南封面，题字：刀锋所向，皆有迹可循](assets/og-image.jpg)
+  <h1>红绿灯｜《影之刃零》江湖指南</h1>
 
-《影之刃零》的非官方互动地图，覆盖八个区域。
+  <p><strong>刀锋所向，皆有迹可循</strong></p>
 
-部署地址：<https://pbz.arieszhou.com>
+  <p>
+    《影之刃零》非官方互动任务与收集地图。<br>
+    一张共享矢量舆图，串联八个区域、62 项任务、8 组跨区脉络、7 条速通参考路线与 74 项收集点位。<br>
+    零外部依赖，界面不嵌外链，勾选进度保存在当前浏览器。
+  </p>
 
-## 玩法
+  <p>
+    <a href="https://pbz.arieszhou.com"><strong>在线地图（pbz.arieszhou.com）</strong></a>
+    &nbsp;·&nbsp;
+    <a href="#界面预览">界面预览</a>
+    &nbsp;·&nbsp;
+    <a href="#八区收录总览">八区收录总览</a>
+    &nbsp;·&nbsp;
+    <a href="#本地运行与校验">本地运行与校验</a>
+    &nbsp;·&nbsp;
+    <a href="#部署">部署</a>
+    &nbsp;·&nbsp;
+    <a href="REFERENCES.md">参考资料</a>
+  </p>
+</div>
 
-- **任务**：查阅 62 项任务的触发条件、步骤和相关地点。点任务卡上的「脉络」可查看跨区任务关系。
-- **速通**：按步骤查阅 7 条参考路线。连线表示步骤顺序，路线未做实机计时。
-- **全收集**：定位并勾选已录入的 74 项收集内容，可筛选未收集项。
+## 界面预览
 
-进度保存在当前浏览器。
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/preview-quest.webp" alt="任务视图与任务详情卡截图">
+      <br>
+      <sub><strong>任务视图与详情卡</strong>：八区总图与四类任务筛选，查看步骤、易错过提醒与地标定位</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/preview-thread.webp" alt="跨区任务脉络关系网截图">
+      <br>
+      <sub><strong>跨区脉络关系网</strong>：一键展开经过当前任务的全部跨区关系与交汇节点</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/preview-speedrun.webp" alt="速通参考路线视图截图">
+      <br>
+      <sub><strong>速通参考路线</strong>：按区域分段查阅步骤，高亮当前路段并提示前置条件</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/preview-collect.webp" alt="全收集清单视图截图">
+      <br>
+      <sub><strong>全收集清单</strong>：按分类筛选 74 项已录点位，支持「仅看未收集」与逐件勾选</sub>
+    </td>
+  </tr>
+</table>
 
-## 本地预览
+## 三种玩法视图
 
-在仓库根目录运行以下命令。只需 Python 3.9 或更新版本，无需安装额外依赖。
+- **任务视图（62 项任务，231 处点位）**：收录 9 项主线、11 项迷局、33 项异闻与 9 项收集，其中 30 项跨越多个区域。点击任意标牌可查看触发条件、流程步骤、相关人物、易错过提醒，以及只对精确地标开放的定位按钮。在任务卡点击「脉络」，即可在图上展开经过该任务的跨区关系链（共 8 组脉络、36 条任务关系，包含「龙柱与结局」「湖心与琵琶」「落雪后的杀气塔」等）。
+- **速通参考（7 条路线，29 个步骤）**：包含 28 个必经步骤与 1 个可选步骤，默认收起可选分支，可随时手动展开。支持逐步勾选与前后步快捷跳转；切换到其他视图后再回到速通，会自动恢复上次停留的步骤。正道大营与枷笼山属于绕行参考段，并非普通通关必经。
+- **全收集视图（74 项已核对点位）**：按单件唯一编号追踪进度，包含记忆之花 36 项、珍宝 16 项、试炼与龙柱 10 项、藏身处 5 项、红丝带 5 项、武器 1 项与铸魂材料 1 项。跨区收集任务（如《妙手空空》全图 16 件珍宝）在各区分别列出但不重复计数，支持分类筛选与「仅看未收集」。
+
+同一区域内切换三种视图时会保持当前视角与缩放比例。任务、速通和全收集进度均逐项写入当前浏览器的 `localStorage`，同一浏览器打开多个标签页会自动同步，并兼容旧版进度记录。
+
+<details>
+<summary>常用操作与图例说明</summary>
+
+### 地图与键盘操作
+
+| 操作方式 | 作用 |
+| --- | --- |
+| 鼠标拖动 / 单指拖动 | 平移地图 |
+| 滚轮 / 触控板 / 双指捏合 | 围绕指针连续缩放，标签与连线分层绘制不随缩放变形 |
+| 点击区域名称 / 「全图」 | 进入单区视图或复位至八区总图 |
+| `方向键` | 键盘平移地图 |
+| `+` / `=` / `-` | 键盘放大或缩小 |
+| `Home` | 复位至全图 |
+| `Tab` / `Enter` / `空格` | 聚焦并打开任务标牌或关系连线 |
+| `Esc` | 退出当前脉络视图，或收起任务详情卡 |
+
+开启操作系统的「减少动态效果」后，滚轮、按钮与键盘缩放会自动取消缓动动画。
+
+### 关联连线图例
+
+- **道具（琥珀金胶囊）**：任务间传递的关键道具或信物。
+- **材料（松石青胶囊）**：用于修复或合成的部件与材料。
+- **线索（折角纸笺胶囊）**：指向后续事件或隐藏条件的线索。
+- **通路（暗石灰路牌）**：开启新区域或隐藏入口的通路关联。
+- **结局（朱砂胶囊）**：影响终战阶段或结局分支的关键条件。
+- **剧情（青黛虚线）**：人物与支线之间的剧情呼应。
+- **主线（细箭头）**：主线章节间的先后串联。
+
+</details>
+
+## 八区收录总览
+
+下表按主线推进顺序列出八个区域的收录分布。「首次触发任务」按接取或首次拾取所在区域统计，括号内依次为 `主线 / 迷局 / 异闻 / 收集`。
+
+| 区域 | 首次触发任务 | 本区涉及任务 | 已录收集项 | 速通参考段 |
+| --- | --- | --- | --- | --- |
+| 悲泣溪谷 | 14（2 / 5 / 7 / 0） | 16 | 1 | 入谷至瀑布（3 步） |
+| 血色森林 | 11（1 / 1 / 5 / 4） | 17 | 12 | 官道至镜林（3 步） |
+| 陆家村 | 12（1 / 3 / 7 / 1） | 18 | 9 | 水井至密道（3 步） |
+| 庞镇 · 戏梦山庄 | 14（4 / 1 / 8 / 1） | 27 | 17 | 庞镇 · 戏梦山庄速通段（10 必经 + 1 可选） |
+| 正道大营 | 3（0 / 0 / 2 / 1） | 9 | 7 | 琵琶修复绕行（3 步，非普通通关必经） |
+| 梅谷湖 | 2（0 / 1 / 0 / 1） | 15 | 13 | 无独立速通段 |
+| 枷笼山 | 5（0 / 0 / 4 / 1） | 11 | 7 | 囚室绕行（2 步，非普通通关必经） |
+| 断魂山 | 1（1 / 0 / 0 / 0） | 3 | 8 | 雾门至终战（4 步） |
+| **合计** | **62（9 / 11 / 33 / 9）** | **231 处点位** | **74** | **7 条路线（28 必经 + 1 可选）** |
+
+> 跨区任务会出现在所有存在已核对地标的区域，因此「本区涉及任务」之和大于 62；勾选完成状态时全局只计一次。
+
+## 本地运行与校验
+
+构建和预览仅需 Python 3.9 或更高版本，无需安装第三方包，过程也不访问网络。
 
 ```sh
 python3 -I tools/build.py
 python3 -I tools/serve.py
 ```
 
-打开 <http://127.0.0.1:4173/>。修改源文件后，重新执行构建命令再刷新。
+在浏览器打开 <http://127.0.0.1:4173/>。预览脚本启用 HTTP/1.1 长连接与 `Cache-Control: no-store`，修改源文件后重新执行构建命令再刷新即可。
+
+执行 `tools/build.py` 时，脚本会先核验全部任务编号、234 处地标引用、有向关系、脉络分组、速通起点与收集组计数，确认无误后再生成独立的静态产物目录 `dist/`，并为入口 HTML 引用的样式、数据、脚本与资源附加 8 位 SHA-256 内容哈希。部署到正式域名时传入 `--site-url` 参数即可把分享链接和海报地址写成完整 HTTPS 路径：
+
+```sh
+python3 -I tools/build.py --site-url https://pbz.arieszhou.com
+```
+
+### 仓库结构
+
+| 路径 | 用途 |
+| --- | --- |
+| `shell.html`、`style.css`、`map.css`、`modes.css` | 页面骨架、SVG 符号表与三层样式 |
+| `app.js`、`js/modes.js`、`js/progress.js` | 地图渲染、缩放交互、速通与收集视图、跨标签页进度存储 |
+| `quests.js`、`geography.js` | 任务正文、关系脉络与离线区域轮廓、地标坐标 |
+| `data/routes.json`、`data/collectibles.json` | 速通步骤与全收集条目（构建时校验并编译进 `dist/data/`） |
+| `assets/` | 站点图标、徽标与链接分享海报 |
+| `tools/` | 零依赖构建、本地预览、数据校验、浏览器回归与性能测量脚本 |
+| `wrangler.jsonc`、`_headers` | Cloudflare Workers 静态托管配置与安全响应头 |
+| `REFERENCES.md` | 公开攻略出处、收录口径与地标编号索引 |
+
+### 语法检查与回归测试
+
+```sh
+# JavaScript 语法检查
+node --check app.js
+node --check quests.js
+node --check js/progress.js
+node --check js/modes.js
+
+# 任务数据、构建校验与防篡改回归（零依赖即可跑核心用例）
+python3 -I tools/verify_quest_data.py
+```
+
+若本机已安装 Python Playwright 和 Google Chrome，还可运行完整浏览器回归与缩放性能对照：
+
+```sh
+# 核对 62 项任务、八区筛选、地点跳转、跨类连线、键盘缩放与四种屏宽
+python -I tools/verify.py /tmp/pbz-verify http://127.0.0.1:4173/
+
+# 用同一浏览器配置的两个标签页验证本地进度同步
+python -I tools/verify_progress.py http://127.0.0.1:4173/
+
+# 在同一 Chrome 实例中对比两个版本的缩放与切换耗时
+python -I tools/measure.py <旧版构建 URL> [新版构建 URL]
+```
+
+<details>
+<summary>更新离线地理轮廓数据（可选）</summary>
+
+如需基于原始地标重新生成 `geography.js`，先创建一个空临时目录，再从仓库根目录运行抓取脚本，最后在安装了 Pillow、numpy、scipy 与 scikit-image 的 Python 环境中运行轮廓生成脚本：
+
+```sh
+python3 -I tools/research.py <空临时目录>
+python3 -I tools/geometry.py <空临时目录>
+```
+
+数据更新后请重新核对路书顺序与地标引用，并重新执行构建与测试。
+
+</details>
 
 ## 部署
 
-在 Cloudflare 的 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) 中选择 **Create application → GitHub**，导入本仓库。部署只上传 `dist/`，不运行后端代码。
+在 Cloudflare 的 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) 中选择 **Create application → GitHub**，导入本仓库。部署只上传 `dist/` 静态文件，不运行后端代码；构建过程会自动复制 `_headers` 写入安全响应头，并为 `*.workers.dev` 子域名附加 `X-Robots-Tag: noindex`。
 
 | 设置 | 值 |
 | --- | --- |
@@ -37,12 +195,12 @@ python3 -I tools/serve.py
 | 构建命令 | `python3 -I tools/build.py --site-url https://pbz.arieszhou.com` |
 | 部署命令 | `npx --yes wrangler@4.171.1 deploy` |
 
-**Save and Deploy** 会立即触发首次发布，请在点击前确认可以上线。部署成功后，在 **Settings → Domains & Routes → Add → Custom Domain** 添加 `pbz.arieszhou.com`。该域名的解析须由同一 Cloudflare 账号管理。只需要正式站点时，在 **Settings → Build → Branch control** 关闭 **Enable Preview Builds**。
+**Save and Deploy** 会立即触发首次发布，请在点击前确认可以上线。部署成功后，在 **Settings → Domains & Routes → Add → Custom Domain** 添加 `pbz.arieszhou.com`（域名解析须由同一 Cloudflare 账号管理）。如果只需要正式站点，在 **Settings → Build → Branch control** 关闭 **Enable Preview Builds**。
 
-关联后，合并到 `main` 会自动发布。请在合并前确认可以上线。
+完成关联后，合并到 `main` 会自动触发构建并发布，请在合并前确认可以上线。
 
-## 资料与许可
+## 资料口径与许可
 
-地图为示意图。攻略依据公开资料整理，出处见 [参考资料与地标索引](REFERENCES.md)。
-
-原创代码和文档采用 [MIT 许可](LICENSE)。该许可不覆盖第三方游戏名称、商标、素材或地图资料。
+- **地图与路线说明**：地图轮廓基于公开地标坐标与墨图明暗勾勒，属于示意舆图，并非游戏地形测绘。速通连线只表示步骤顺序，未做实机计时。全收集视图只统计本站已录入的 74 项条目，不等于游戏内完整收集率。
+- **参考资料**：攻略与地标数据依据公开中文任务表、逐段实玩路书及多方 Wiki 交叉核对（核对日期 2026-11-27），非作者实机通关记录。详细来源与地标编号见 [参考资料与地标索引](REFERENCES.md)。
+- **开源许可**：本项目原创代码与文档采用 [MIT 许可](LICENSE)。该许可不覆盖第三方游戏名称、商标、素材或地图资料，也不授予使用这些内容的权利。
