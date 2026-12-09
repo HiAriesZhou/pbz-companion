@@ -77,6 +77,18 @@
   <symbol id="ico-link" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M6.7 9.3a3.2 3.2 0 0 0 4.5 0l1.9-1.9a3.2 3.2 0 0 0-4.5-4.5L7.5 4"/><path d="M9.3 6.7a3.2 3.2 0 0 0-4.5 0L2.9 8.6a3.2 3.2 0 0 0 4.5 4.5L8.5 12"/>
   </symbol>
+  <!-- 江湖手札：折册 -->
+  <symbol id="ico-book" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.5 3.2h4.2c.7 0 1.3.5 1.3 1.2v8.8c0-.6-.6-1-1.3-1H2.5V3.2Z"/><path d="M13.5 3.2H9.3c-.7 0-1.3.5-1.3 1.2v8.8c0-.6.6-1 1.3-1h4.2V3.2Z"/>
+  </symbol>
+  <!-- 导出下载 -->
+  <symbol id="ico-download" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 2.5v7.5M5.2 7.5 8 10.3l2.8-2.8M3 13h10"/>
+  </symbol>
+  <!-- 导入上传 -->
+  <symbol id="ico-upload" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 10.5V3M5.2 5.5 8 2.7l2.8 2.8M3 13h10"/>
+  </symbol>
 </defs></svg>
 <main id="atlas" aria-label="影之刃零交互任务地图">
 <div id="map" tabindex="0" role="group" aria-label="任务地图"><svg class="map-grid" aria-hidden="true" width="100%" height="100%"><defs>
@@ -94,6 +106,7 @@
     <p class="brand-slogan">刀锋所向，皆有迹可循</p>
   </div>
 </header>
+<button type="button" id="overview-btn" aria-label="打开江湖手札：真结局追踪、截断点清单与进度备份" title="江湖手札 (G)"><svg class="ico" aria-hidden="true"><use href="#ico-book"/></svg><span class="ov-btn-label">手札</span><span class="ov-btn-count" aria-hidden="true">0/5</span></button>
 <div id="modes" role="group" aria-label="玩法视图"><button data-mode="quest" aria-pressed="true">任务</button><button data-mode="speedrun" aria-pressed="false">速通</button><button data-mode="collect" aria-pressed="false">全收集</button></div>
 <button type="button" id="search-btn" aria-label="搜索任务、地标、人物、道具与收集品" title="全局检索 (⌘K 或 /)"><svg class="ico" aria-hidden="true"><use href="#ico-search"/></svg><span class="search-btn-label">检索</span><kbd class="kbd">/</kbd></button>
 <section id="legend" aria-label="地图图例与快速筛选">
@@ -146,4 +159,24 @@
     <div id="search-list" class="srch-list" role="listbox" aria-label="检索结果"></div>
   </div>
 </div>
-</main><script defer src="data/geography.js"></script><script defer src="data/quests.js"></script><script defer src="data/routes.js"></script><script defer src="data/collectibles.js"></script><script defer src="js/progress.js"></script><script defer src="js/modes.js"></script><script defer src="js/search.js"></script><script defer src="js/app.js"></script></body></html>
+<div id="overview-modal" role="dialog" aria-modal="true" aria-labelledby="overview-title" hidden>
+  <div class="ov-box">
+    <div class="ov-head">
+      <div class="ov-head-title">
+        <svg class="ico ov-head-ico" aria-hidden="true"><use href="#ico-book"/></svg>
+        <div>
+          <h2 id="overview-title">江湖手札</h2>
+          <p class="ov-head-sub">真结局推演 · 易错过关口 · 八区总览 · 进度备份</p>
+        </div>
+      </div>
+      <button type="button" id="overview-close" class="srch-close" aria-label="关闭江湖手札">Esc</button>
+    </div>
+    <div class="ov-tabs" role="tablist" aria-label="手札分页">
+      <button type="button" role="tab" data-ov-tab="ending" aria-selected="true" class="active">真结局与关口</button>
+      <button type="button" role="tab" data-ov-tab="regions" aria-selected="false">八区进度</button>
+      <button type="button" role="tab" data-ov-tab="backup" aria-selected="false">备份与迁移</button>
+    </div>
+    <div id="overview-body" class="ov-body"></div>
+  </div>
+</div>
+</main><script defer src="data/geography.js"></script><script defer src="data/quests.js"></script><script defer src="data/routes.js"></script><script defer src="data/collectibles.js"></script><script defer src="js/progress.js"></script><script defer src="js/modes.js"></script><script defer src="js/search.js"></script><script defer src="js/overview.js"></script><script defer src="js/app.js"></script></body></html>

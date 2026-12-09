@@ -12,6 +12,7 @@ window.PBZProgress = (() => {
   try { storage = window.localStorage; } catch (error) { warnUnavailable(error); }
 
   function loadLegacy(key, ids) {
+    if (!key) return new Set();
     const raw = storage.getItem(key);
     if (raw === null) return new Set();
     try {
@@ -45,7 +46,7 @@ window.PBZProgress = (() => {
     function sync(key) {
       if (!storage) return false;
       try {
-        if (key === null || key === legacyKey) {
+        if (key === null || (legacyKey && key === legacyKey)) {
           legacyDone = loadLegacy(legacyKey, knownIds);
           let changed = false;
           for (const id of knownIds) if (readItem(id)) changed = true;
@@ -60,25 +61,123 @@ window.PBZProgress = (() => {
       }
     }
 
-    function toggle(id) {
-      if (!knownIds.has(id)) return;
-      const checked = !done.has(id);
-      try { storage?.setItem(prefix + id, checked ? '1' : '0'); }
+    function set(id, checked) {
+      if (!knownIds.has(id)) return false;
+      const next = Boolean(checked);
+      try { storage?.setItem(prefix + id, next ? '1' : '0'); }
       catch (error) { warnUnavailable(error); }
-      apply(id, checked);
+      return apply(id, next);
+    }
+
+    function toggle(id) {
+      if (!knownIds.has(id)) return false;
+      return set(id, !done.has(id));
+    }
+
+    function exportList() {
+      const list = [];
+      for (const id of knownIds) if (done.has(id)) list.push(id);
+      return list;
+    }
+
+    function clear() {
+      let removed = 0;
+      const targets = new Set([...done, ...legacyDone]);
+      for (const id of targets) {
+        const had = done.has(id);
+        set(id, false);
+        if (had) removed++;
+      }
+      return removed;
+    }
+
+    function importList(list, { replace = false } = {}) {
+      if (!Array.isArray(list)) return { added: 0, removed: 0, ignored: 0 };
+      const valid = new Set();
+      let ignored = 0;
+      for (const item of list) {
+        if (typeof item === 'string' && knownIds.has(item)) valid.add(item);
+        else ignored++;
+      }
+      let added = 0, removed = 0;
+      if (replace) {
+        const targets = new Set([...done, ...legacyDone]);
+        for (const id of targets) {
+          if (!valid.has(id)) {
+            const had = done.has(id);
+            set(id, false);
+            if (had) removed++;
+          }
+        }
+      }
+      for (const id of valid) {
+        if (!done.has(id)) added++;
+        set(id, true);
+      }
+      return { added, removed, ignored };
     }
 
     sync(null);
-    stores.set(mode, sync);
-    return {done, toggle};
+    const api = { mode, ids: knownIds, done, toggle, set, exportList, importList, clear, sync };
+    stores.set(mode, api);
+    return { done, toggle, set, exportList, importList, clear, ids: knownIds };
+  }
+
+  function getStore(mode) {
+    return stores.get(mode) || null;
+  }
+
+  function exportSnapshot() {
+    const modes = {};
+    for (const [mode, store] of stores) modes[mode] = store.exportList();
+    return {
+      format: 'pbz_progress_backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      modes
+    };
+  }
+
+  function importSnapshot(payload, { replace = false } = {}) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { ok: false, error: '备份内容不是有效的 JSON 对象。' };
+    }
+    const source = payload.modes && typeof payload.modes === 'object' && !Array.isArray(payload.modes)
+      ? payload.modes
+      : null;
+    if (!source) {
+      return { ok: false, error: '备份缺少 modes 字段，请确认使用本手册导出的 JSON 备份。' };
+    }
+    const recognizedModes = [...stores.keys()].filter(m => Array.isArray(source[m]));
+    if (!recognizedModes.length) {
+      return { ok: false, error: '备份中未包含可识别的进度数据。' };
+    }
+    let added = 0, removed = 0, ignored = 0;
+    for (const [mode, store] of stores) {
+      if (Array.isArray(source[mode])) {
+        const res = store.importList(source[mode], { replace });
+        added += res.added;
+        removed += res.removed;
+        ignored += res.ignored;
+      } else if (replace) {
+        removed += store.clear();
+      }
+    }
+    return { ok: true, added, removed, ignored, modes: recognizedModes };
+  }
+
+  function resetAll() {
+    let removed = 0;
+    for (const store of stores.values()) removed += store.clear();
+    return removed;
   }
 
   function sync(event) {
     if (event && event.storageArea !== storage) return [];
     const changed = [];
-    for (const [mode, refresh] of stores) if (refresh(event ? event.key : null)) changed.push(mode);
+    for (const [mode, store] of stores) if (store.sync(event ? event.key : null)) changed.push(mode);
     return changed;
   }
 
-  return {createStore, sync};
+  return { createStore, getStore, exportSnapshot, importSnapshot, resetAll, sync };
 })();
