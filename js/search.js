@@ -178,8 +178,8 @@ window.PBZSearch = (() => {
       seen.add(e);
       picks.push(e);
     };
-    // 优先展示关键剧情/易错过节点与当前区域任务
-    for (const id of ['m9', 'q_lake', 'c_zhang']) {
+    // 优先展示关键剧情/真结局/全图珍宝节点与当前区域任务
+    for (const id of ['m9', 'lake', 'blood', 'zhang-treasures']) {
       push(entries.find(e => e.type === 'quest' && e.id === id));
     }
     for (const e of entries) {
@@ -194,11 +194,19 @@ window.PBZSearch = (() => {
   }
 
   function highlight(text, tokens) {
-    if (!tokens.length) return esc(text);
-    const escaped = tokens.filter(Boolean).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    if (!escaped.length) return esc(text);
-    const re = new RegExp(`(${escaped.join('|')})`, 'gi');
-    return esc(text).replace(re, '<mark>$1</mark>');
+    const str = String(text);
+    const clean = tokens.filter(Boolean).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (!clean.length) return esc(str);
+    clean.sort((a, b) => b.length - a.length);
+    const re = new RegExp(clean.join('|'), 'gi');
+    let out = '', last = 0, m;
+    while ((m = re.exec(str)) !== null) {
+      if (m.index > last) out += esc(str.slice(last, m.index));
+      out += `<mark>${esc(m[0])}</mark>`;
+      last = m.index + m[0].length;
+    }
+    if (last < str.length) out += esc(str.slice(last));
+    return out;
   }
 
   function renderList(query) {
