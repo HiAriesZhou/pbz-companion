@@ -19,7 +19,7 @@
 - 触发和交付参照[游民星空原作者分任务攻略](https://www.gamersky.com/handbook/202610/2236093.shtml)，并用 [PowerPyx 实玩攻略](https://www.powerpyx.com/phantom-blade-zero-all-side-quests-guide/)和[武侠朋克任务对照](https://wuxiapunk.com/zh/story/phantom-blade-zero-side-quests/)核对。PowerPyx 正文收录 32 项异闻，但中文实玩攻略及该页评论都有《入梦祈子》，本站列为第 33 项。
 - 《白雪儿》的交战路线有实玩记录；宽恕路线能否继续，各攻略说法不一。本站推荐已核实可触发的交战路线。对于《再会兄长》《方块》《相煎何急》这类湖区后续，界面提示在入山庄前交付，不把通用建议写成每条任务已经证实的失败判定。
 - 《狡兔三窟》确认以找到五处藏身点为完成条件。中文路书记为获得「养护机油」，PowerPyx 记为无额外奖励，地图不据此保证奖励。
-- `quests.js` 保存逐步地标编号及路书引用。可以在 [原始区域地图](https://www.gamersky.com/tools/map/pb0/?mapId=251)用 `mapId` 和 `landmarkId` 核对。附近的铃铛只用作路标，不冒充人物或物品的精确位置。
+- `data/quests.json` 保存逐步地标编号及路书引用。可以在 [原始区域地图](https://www.gamersky.com/tools/map/pb0/?mapId=251)用 `mapId` 和 `landmarkId` 核对。附近的铃铛只用作路标，不冒充人物或物品的精确位置。
 
 ### 新补异闻的实玩攻略索引
 

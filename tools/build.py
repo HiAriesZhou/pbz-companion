@@ -1,6 +1,5 @@
 """将红绿灯玩家手册构建为模块化高性能静态站点（零外部依赖，支持本地与静态托管）。"""
 from argparse import ArgumentParser, ArgumentTypeError
-import ast
 import hashlib
 from html import escape
 import json
@@ -36,37 +35,23 @@ def require(ok, message):
         raise ValueError(f'玩法数据无效：{message}')
 
 
-# 只读取 quests.js 的数据字面量，不执行 JavaScript，也不需要 Node。
-QUEST_LITERAL_TOKEN = re.compile(
-    r'''(?P<string>'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")'''
-    r'|(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)'
-    r'|(?P<key>[A-Za-z_$][\w$]*(?=\s*:))|(?P<end>;)',
-)
-QUEST_LITERAL_COMMA = re.compile(r'("(?:\\.|[^"\\])*")|,\s*(?=[}\]])')
 QUEST_RELATION_ROLES = {'prereq', 'material', 'optional', 'ending', 'story'}
+QUEST_DATA_KEYS = ('quests', 'links', 'scenes', 'details', 'mainChapters', 'threadGroups')
 
 
-def read_quest_literal(source, name):
-    declaration = re.search(rf'^\s*const\s+{name}\s*=\s*', source, re.M)
-    require(declaration, f'quests.js 缺少 {name}')
-    parts, pos = [], declaration.end()
-    for token in QUEST_LITERAL_TOKEN.finditer(source, pos):
-        parts.append(source[pos:token.start()])
-        pos = token.end()
-        kind = token.lastgroup
-        try:
-            if kind == 'end':
-                literal = QUEST_LITERAL_COMMA.sub(r'\1', ''.join(parts))
-                return json.loads(literal)
-            if kind == 'string':
-                parts.append(json.dumps(ast.literal_eval(token[0])))
-            elif kind == 'key':
-                parts.append(json.dumps(token[0]))
-            else:  # 分开注释两侧的标记，避免无效数据被拼成一个有效字面量。
-                parts.append(' ')
-        except (SyntaxError, ValueError) as error:
-            raise ValueError(f'玩法数据无效：quests.js 的 {name} 不是有效的数据字面量') from error
-    raise ValueError(f'玩法数据无效：quests.js 的 {name} 缺少结束分号')
+def load_json_data(path: Path, label: str):
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))
+    except json.JSONDecodeError as error:
+        raise ValueError(f'玩法数据无效：{label} 不是有效的 JSON（{error.msg}）') from error
+
+
+def read_quest_data(path: Path) -> dict:
+    raw = load_json_data(path, 'data/quests.json')
+    require(isinstance(raw, dict), 'data/quests.json 必须是 JSON 对象')
+    for key in QUEST_DATA_KEYS:
+        require(key in raw, f'data/quests.json 缺少 {key}')
+    return raw
 
 
 def require_quest_pin(marks, quest, pin, label):
@@ -146,22 +131,42 @@ def validate_quest_scenes(scenes, pins_by_quest, marks, linked_pairs):
         require(pin in pins_by_quest[to_id], f'{label} 不在任务 {to_id} 的地点列表')
 
 
+def render_quests_script(quest_data: dict) -> str:
+    chapters = quest_data['mainChapters']
+    links = [list(edge) for edge in quest_data['links']]
+    main_edges = [[chapters[i - 1], chapters[i], 'main', '', '主线章节顺序'] for i in range(1, len(chapters))]
+    links.extend(main_edges)
+    thread_groups = [['chapters', '主线章节', [f'{a}:{b}' for a, b, *_ in main_edges]]] + list(quest_data['threadGroups'])
+
+    def dump(value):
+        return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+
+    return (
+        f'const QUESTS={dump(quest_data["quests"])};\n'
+        f'const LINKS={dump(links)};\n'
+        f'const SCENES={dump(quest_data["scenes"])};\n'
+        f'const QUEST_DETAILS={dump(quest_data["details"])};\n'
+        f'const MAIN_CHAPTERS={dump(chapters)};\n'
+        f'const THREAD_GROUPS={dump(thread_groups)};\n'
+    )
+
+
 def read_modes():
     names = {'routes': 'SPEEDRUN_ROUTES', 'collectibles': 'COLLECTIBLES'}
-    data = {name: json.loads((ROOT / 'data' / f'{name}.json').read_text(encoding='utf-8')) for name in names}
+    data = {name: load_json_data(ROOT / 'data' / f'{name}.json', f'data/{name}.json') for name in names}
     terrain, marks, *_ = json.loads((ROOT / 'geography.js').read_text(encoding='utf-8').removeprefix('const GEO=').strip().removesuffix(';'))
-    quest_source = (ROOT / 'quests.js').read_text(encoding='utf-8')
-    pins_by_quest = read_quest_pins(read_quest_literal(quest_source, 'QUESTS'), marks)
+    quest_data = read_quest_data(ROOT / 'data' / 'quests.json')
+    pins_by_quest = read_quest_pins(quest_data['quests'], marks)
     quests = set(pins_by_quest)
-    validate_quest_cards(read_quest_literal(quest_source, 'QUEST_DETAILS'), quests, marks)
-    linked_pairs = read_quest_links(read_quest_literal(quest_source, 'LINKS'), quests)
-    chapters = read_quest_literal(quest_source, 'MAIN_CHAPTERS')
+    validate_quest_cards(quest_data['details'], quests, marks)
+    linked_pairs = read_quest_links(quest_data['links'], quests)
+    chapters = quest_data['mainChapters']
     require(isinstance(chapters, list) and len(chapters) >= 2 and
             all(isinstance(q, str) and q in quests for q in chapters) and len(chapters) == len(set(chapters)),
             '主线脉络的章节顺序含无效或重复的任务编号')
     linked_pairs.update(zip(chapters, chapters[1:]))
-    validate_thread_groups(read_quest_literal(quest_source, 'THREAD_GROUPS'), linked_pairs)
-    validate_quest_scenes(read_quest_literal(quest_source, 'SCENES'), pins_by_quest, marks, linked_pairs)
+    validate_thread_groups(quest_data['threadGroups'], linked_pairs)
+    validate_quest_scenes(quest_data['scenes'], pins_by_quest, marks, linked_pairs)
 
     def ids(rows):
         values = [row['id'] for row in rows]
@@ -194,7 +199,9 @@ def read_modes():
         total, seen = groups.setdefault(item['group'], (item['groupTotal'], set()))
         require(total == item['groupTotal'] and item['pinId'] not in seen and len(seen) < total, f'{key} 收集组计数或地点重复')
         seen.add(item['pinId'])
-    return {name: f"const {key} = {json.dumps(data[name], ensure_ascii=False, separators=(',', ':'))};\n" for name, key in names.items()}
+    scripts = {name: f"const {key} = {json.dumps(data[name], ensure_ascii=False, separators=(',', ':'))};\n" for name, key in names.items()}
+    scripts['quests'] = render_quests_script(quest_data)
+    return scripts
 
 
 def asset_hash(path: Path) -> str:
@@ -261,9 +268,8 @@ def build(site_url: str = '') -> None:
     copy_file(ROOT / 'map.css', DIST / 'styles' / 'map.css')
     copy_file(ROOT / 'modes.css', DIST / 'styles' / 'modes.css')
 
-    # 模块化数据
+    # 模块化数据（quests/routes/collectibles 均由 data/*.json 校验编译）
     copy_file(ROOT / 'geography.js', DIST / 'data' / 'geography.js')
-    copy_file(ROOT / 'quests.js', DIST / 'data' / 'quests.js')
     for name, script in modes.items():
         checked_output(DIST / 'data' / f'{name}.js').write_text(script, encoding='utf-8')
 

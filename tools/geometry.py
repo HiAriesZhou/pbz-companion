@@ -2,7 +2,6 @@
 import json
 import math
 import pathlib
-import runpy
 import sys
 
 import numpy as np
@@ -25,14 +24,13 @@ def trace(image: np.ndarray, level: int, sigma: float) -> str:
 
 
 def build(raw: pathlib.Path) -> None:
-    # 与构建使用同一数据读取方式，保留任务卡和关系引用的地点。
-    read_literal = runpy.run_path(str(ROOT / 'tools' / 'build.py'))['read_quest_literal']
-    source = (ROOT / 'quests.js').read_text(encoding='utf-8')
-    used = {pin for quest in read_literal(source, 'QUESTS') for pin, _ in quest[6]}
-    for card in read_literal(source, 'QUEST_DETAILS').values():
+    # 与构建使用同一 JSON 数据源，保留任务卡和关系引用的地点。
+    quest_data = json.loads((ROOT / 'data' / 'quests.json').read_text(encoding='utf-8'))
+    used = {pin for quest in quest_data['quests'] for pin, _ in quest[6]}
+    for card in quest_data['details'].values():
         used.update(row[3] for row in card.get('loot', []) if row[3] is not None)
         used.update(row[2] for row in card.get('npcs', []) if row[2] is not None)
-    used.update(read_literal(source, 'SCENES').values())
+    used.update(quest_data['scenes'].values())
     routes = json.loads((ROOT / 'data' / 'routes.json').read_text(encoding='utf-8'))
     used.update(step['pinId'] for route in routes for step in route['steps'])
     items = json.loads((ROOT / 'data' / 'collectibles.json').read_text(encoding='utf-8'))
