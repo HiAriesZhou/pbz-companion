@@ -267,7 +267,7 @@ function syncLegendBottom(legend=controlRect($('legend'))){
 }
 function measureControls(){
  const legend=controlRect($('legend')),panel=controlRect($('mode-panel'));
- const boxes=[$('tools'),$('modes'),$('search-btn'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
+ const boxes=[$('tools'),$('modes'),$('search-btn'),$('overview-btn'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
  if(legend)boxes.push(isLegendCollapsed()?{...legend,h:legendBottom()-legend.y}:legend);
  if(panel)boxes.push(panel);
  return {legend,panel,boxes};
@@ -370,11 +370,14 @@ function renderThreads(view){
  }).join('')}</ul></section>`).join('');
 }
 // 平板任务卡使用遮罩；桌面侧栏和手机抽屉仍允许操作地图。
-let modalOwner=null,searchModalOpen=false;
+let modalOwner=null,searchModalOpen=false,overviewModalOpen=false;
 function applyInert(){
- const bgInert=Boolean(modalOwner)||searchModalOpen;
- for(const id of ['map','modes','search-btn','legend','pinbar','mode-panel','region-bar','tools'])$(id).inert=bgInert;
- $('popup').inert=searchModalOpen;
+ const topModal=searchModalOpen||overviewModalOpen;
+ const bgInert=Boolean(modalOwner)||topModal;
+ for(const id of ['map','modes','search-btn','overview-btn','legend','pinbar','mode-panel','region-bar','tools'])$(id).inert=bgInert;
+ $('popup').inert=topModal;
+ $('search-modal').inert=overviewModalOpen;
+ $('overview-modal').inert=searchModalOpen;
 }
 function syncPopupModal(modal,pop){
  if(modal===Boolean(modalOwner))return;
@@ -655,6 +658,7 @@ function update(beforeDraw){
  const controls=measureControls();
  syncLegendBottom(controls.legend);
  beforeDraw?.(controls);renderPopup();draw(view,controls);
+ PBZOverview?.refresh();
 }
 function setMode(nextMode){
  const previousMode=PBZModes.state.mode;
@@ -814,10 +818,14 @@ function toggleDone(button){
  node.classList.toggle('done',checked);
  node.setAttribute('aria-label',questNodeLabel(q,node.classList.contains('regional-entry'),checked,node.classList.contains('guest'),false));
  node.querySelector('.node-ico').setAttribute('href',`#ico-${checked?'check':KIND_ICO[q.kind]}`);
+ PBZOverview?.refresh();
 }
 function refreshProgress(event){
  if(event.type==='pageshow'&&!event.persisted)return;
- if(PBZProgress.sync(event.type==='storage'?event:null).includes(PBZModes.state.mode))update();
+ const changed=PBZProgress.sync(event.type==='storage'?event:null);
+ if(!changed.length)return;
+ if(changed.includes(PBZModes.state.mode)||changed.includes('collect')||changed.includes('qstep'))update();
+ else PBZOverview?.refresh();
 }
 window.addEventListener('storage',refreshProgress);
 window.addEventListener('pageshow',refreshProgress);
@@ -830,7 +838,7 @@ $('mode-panel').addEventListener('change', e=>{
  focusSpeedrunStep(0);
 });
 let skipClick=false;
-document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#search-modal'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-region-jump],[data-copy-link],[data-locate],[data-spot],[data-done],[data-mode],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-done],[data-lg-spot],[data-lg-clear],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
+document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#search-modal,#overview-modal'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-region-jump],[data-copy-link],[data-locate],[data-spot],[data-done],[data-mode],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-done],[data-lg-spot],[data-lg-clear],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
  if(d.copyLink!==undefined){copyCurrentLink();return}
  if(d.threadToggle!==undefined){toggleThread(b);return}
  if(d.threadGroup!==undefined&&thread){const group=d.threadGroup;thread.group=group||null;model.edge=-1;update(fitThread);$('popup').querySelector(`[data-thread-group="${CSS.escape(group)}"]`)?.focus({preventScroll:true});return}
@@ -872,20 +880,22 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.collectSite){focusSpot(+d.collectSite,d.slabel,d.owner,true);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
- switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':reopenSpot();break;case 'clearspot':if(activeCollectQuest())clearCollectSpot();else{model.spot=null;update()}break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break;case 'search-btn':PBZSearch.open();break}});
+ switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':reopenSpot();break;case 'clearspot':if(activeCollectQuest())clearCollectSpot();else{model.spot=null;update()}break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break;case 'search-btn':PBZOverview?.close(false);PBZSearch.open();break;case 'overview-btn':PBZSearch.close(false);PBZOverview?.open();break}});
 let sheetY=null;
 $('popup').addEventListener('pointerdown',e=>{if(e.target.closest('#grab')){sheetY=e.clientY}});
 window.addEventListener('pointerup',e=>{if(sheetY===null)return;const dy=e.clientY-sheetY;sheetY=null;if(dy>48){if($('popup').classList.contains('expanded'))$('popup').classList.remove('expanded');else clear()}else if(dy<-36)$('popup').classList.add('expanded')});
 window.addEventListener('keydown',e=>{
  const inField=e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
- if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();PBZSearch.open();return}
- if(!inField&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key==='/'){e.preventDefault();PBZSearch.open();return}
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();PBZOverview?.close(false);PBZSearch.open();return}
+ if(!inField&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key==='/'){e.preventDefault();PBZOverview?.close(false);PBZSearch.open();return}
+ if(!inField&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='g'){e.preventDefault();if(PBZOverview?.isOpen())PBZOverview.close(true);else{PBZSearch.close(false);PBZOverview?.open()}return}
  if(e.key==='Escape'){
+  if(PBZOverview?.isOpen()){e.preventDefault();PBZOverview.close(true);return}
   if(PBZSearch.isOpen()){e.preventDefault();PBZSearch.close(true);return}
   if(thread){e.preventDefault();toggleThread($('popup').querySelector('[data-thread-toggle]'));return}
   if(model.open){e.preventDefault();clear();return}
  }
- if(!inField&&!PBZSearch.isOpen()&&!modalOwner&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^[0-8]$/.test(e.key)){
+ if(!inField&&!PBZSearch.isOpen()&&!PBZOverview?.isOpen()&&!modalOwner&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^[0-8]$/.test(e.key)){
   e.preventDefault();
   const n=Number(e.key);
   if(n===0)home();else seekRegion(250+n);
@@ -1001,6 +1011,24 @@ PBZSearch.init({
  getScope:()=>model.scope,
  onToggle:open=>{searchModalOpen=open;applyInert()},
  onSelect:handleSearchSelect
+});
+PBZOverview.init({
+ quests,byId,regions,marks,
+ collectibles:COLLECTIBLES,
+ routes:SPEEDRUN_ROUTES,
+ done,
+ clDone:PBZModes.clDone,
+ srDone:PBZModes.srDone,
+ getScope:()=>model.scope,
+ toggleQuest:id=>toggleQuestProgress(id),
+ toggleCollectible:id=>PBZModes.toggleCollectible(id),
+ onProgressChange:()=>update(),
+ onJumpQuest:id=>handleSearchSelect({type:'quest',id}),
+ onJumpCollect:id=>{const c=COLLECTIBLES.find(x=>x.id===id);if(c)handleSearchSelect({type:'collect',id:c.id,regionId:c.region})},
+ onJumpRegion:rId=>{if(rId)seekRegion(rId);else home()},
+ onJumpMode:mode=>setMode(mode),
+ onToggle:open=>{overviewModalOpen=open;applyInert()},
+ showToast
 });
 let toastTimer=0;
 function showToast(msg){

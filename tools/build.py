@@ -271,6 +271,7 @@ def build(site_url: str = '') -> None:
     copy_file(ROOT / 'js' / 'progress.js', DIST / 'js' / 'progress.js')
     copy_file(ROOT / 'js' / 'modes.js', DIST / 'js' / 'modes.js')
     copy_file(ROOT / 'js' / 'search.js', DIST / 'js' / 'search.js')
+    copy_file(ROOT / 'js' / 'overview.js', DIST / 'js' / 'overview.js')
     copy_file(ROOT / 'app.js', DIST / 'js' / 'app.js')
 
     for name in ('logo.webp', 'favicon.png', 'og-image.jpg'):
