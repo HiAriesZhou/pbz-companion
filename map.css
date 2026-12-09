@@ -162,3 +162,22 @@
 .collect-site:is(:hover,:focus-visible,[aria-pressed=true]) .site-dot{stroke:#f0d298;stroke-width:2}
 .qnode.regional-entry .nameplate{stroke-dasharray:3 2}
 #spot{pointer-events:none}
+
+/* 舆图分级视觉密度（LOD）：仅调节透明度与笔触层次，不改变节点尺寸与锚点，缩放过程零抖动 */
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="world"]:not(.has-pick):not(.thread-open) .qnode.k-迷局,
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="world"]:not(.has-pick):not(.thread-open) .qnode.k-收集{opacity:.84}
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="world"]:not(.has-pick):not(.thread-open) .qnode.k-异闻{opacity:.66}
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="world"]:not(.has-pick):not(.thread-open) .qnode.k-异闻 .lead{stroke-opacity:.24}
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="world"]:not(.has-pick):not(.thread-open) .qnode:is(:hover,:focus-visible){opacity:1}
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="world"]:not(.has-pick):not(.thread-open) .qnode:is(:hover,:focus-visible) .lead{stroke-opacity:.75}
+#atlas[data-mode="quest"][data-lod="world"]:not(.has-pick):not(.thread-open) .area-label text{opacity:.96}
+#atlas[data-mode="quest"][data-lod="world"] .passage{stroke-opacity:.22}
+
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="mid"]:not(.has-pick):not(.thread-open) .qnode.k-迷局,
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="mid"]:not(.has-pick):not(.thread-open) .qnode.k-收集{opacity:.94}
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="mid"]:not(.has-pick):not(.thread-open) .qnode.k-异闻{opacity:.86}
+#atlas[data-mode="quest"][data-filter="全部"][data-lod="mid"]:not(.has-pick):not(.thread-open) .qnode:is(:hover,:focus-visible){opacity:1}
+
+#atlas[data-scope="region"][data-lod="detail"] .area-label:not(.area-count):not(:hover):not(:focus-visible) text{opacity:.48}
+#atlas[data-lod="detail"] .passage{stroke-opacity:.38}
+

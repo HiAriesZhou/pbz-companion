@@ -135,7 +135,7 @@ python3 -I tools/build.py --site-url https://pbz.arieszhou.com
 | 路径 | 用途 |
 | --- | --- |
 | `shell.html`、`style.css`、`map.css`、`modes.css` | 页面骨架、SVG 符号表与三层样式 |
-| `app.js`、`js/modes.js`、`js/progress.js` | 地图渲染、缩放交互、速通与收集视图、跨标签页进度存储 |
+| `app.js`、`js/*.js` | 地图主控与分层缩放、标签避让布局、脉络图、详情卡、速通与收集视图、全局检索、江湖手札与进度存储 |
 | `geography.js` | 离线区域轮廓与地标坐标 |
 | `data/quests.json`、`data/routes.json`、`data/collectibles.json` | 任务正文、关系脉络、速通步骤与全收集条目（构建时校验并编译进 `dist/data/`） |
 | `assets/` | 站点图标、徽标与链接分享海报 |
@@ -148,10 +148,7 @@ python3 -I tools/build.py --site-url https://pbz.arieszhou.com
 ```sh
 # JavaScript 语法检查
 node --check app.js
-node --check js/progress.js
-node --check js/modes.js
-node --check js/search.js
-node --check js/overview.js
+for f in js/*.js; do node --check "$f"; done
 
 # 任务数据与构建校验回归（无需额外依赖即可运行核心用例）
 python3 -I tools/verify_quest_data.py

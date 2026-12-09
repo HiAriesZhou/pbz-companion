@@ -4,10 +4,9 @@ const $=id=>document.getElementById(id), [terrain,marks]=GEO;
 const regions={251:'悲泣溪谷',252:'血色森林',253:'陆家村',254:'庞镇 · 戏梦山庄',255:'正道大营',256:'梅谷湖',257:'枷笼山',258:'断魂山'};
 const sheet={251:[195,550],252:[490,480],253:[590,340],254:[305,340],255:[879,237],256:[610,150],257:[355,76],258:[110,137]};
 const passages=[[251,252],[252,253],[253,254],[253,255],[254,256],[256,257],[254,258]];
-const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const {esc,ico,clamp,textWidth,questCurve,wireArrow}=PBZLayout;
 const counts={},quests=QUESTS.map(([id,name,kind,intro,tasks,cast,pins,refs,warning])=>({id,name,kind,intro,tasks,cast,pins,refs,warning,num:String(counts[kind]=(counts[kind]||0)+1).padStart(2,'0')}));
 const byId=new Map(quests.map(q=>[q.id,q])),colors={'主线':'#c94a35','迷局':'#9c7ad6','异闻':'#b89b66','收集':'#70b5a7'},KIND_ICO={'主线':'main','迷局':'mystery','异闻':'tale','收集':'collect'};
-const ico=(id,cls='')=>`<svg class="ico ${cls}" aria-hidden="true"><use href="#ico-${id}"/></svg>`;
 const pinNames=new Map();for(const q of quests)for(const [id,l] of q.pins)if(!pinNames.has(id))pinNames.set(id,l);
 const pinPlace=id=>`${regions[marks[id][0]]} · ${pinNames.get(id)||marks[id][3]}`;
 const LINK_META={
@@ -29,8 +28,6 @@ for(const c of COLLECTIBLES){
  if(!collectiblesByQuest.has(c.questId))collectiblesByQuest.set(c.questId,[]);
  collectiblesByQuest.get(c.questId).push(c);
 }
-const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-const textWidth=(s,fs)=>[...s].reduce((w,ch)=>w+(/[\x00-\x7f·]/.test(ch)?fs*.56:fs),0);
 const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null,hideDone:false},cam={cx:500,cy:310,k:1},size={w:0,h:0};
 const LEGEND_KEY='pbz-legend-collapsed-v1';
 let legendCollapsed=(()=>{try{return localStorage.getItem(LEGEND_KEY)==='1'}catch{return false}})();
@@ -68,7 +65,20 @@ function home(){autoScoped=false;model.scope=0;model.region=0;clear(({panel})=>f
 function seekRegion(r,auto=false){autoScoped=auto;model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';clear(({panel})=>fitRegion(r,panel))}
 const scene=$('scene'),ink=$('ink'), reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const CAMERA_RESPONSE_MS=55, INPUT_IDLE_MS=100;
-let layoutCam={...cam}, target=null, frame=0, idle=0, lastFrame=0, inputQuiet=true, lastInkScale=NaN, autoScoped=false;
+let layoutCam={...cam}, target=null, frame=0, idle=0, lastFrame=0, inputQuiet=true, lastInkScale=NaN, autoScoped=false, lastLod='';
+function computeLod(){
+ if(thread)return 'detail';
+ const base=size.w>0&&size.h>0?Math.max(0.01,fitScale(FULL_BOUNDS)):1;
+ const ratio=cam.k/base;
+ if(model.scope)return ratio<1.35?'mid':'detail';
+ return ratio<1.45?'world':ratio<2.2?'mid':'detail';
+}
+function syncLod(){
+ const next=computeLod();
+ if(next===lastLod)return;
+ lastLod=next;
+ $('atlas').dataset.lod=next;
+}
 function sceneMatrix(){
  const f=cam.k/layoutCam.k;
  return {f,x:size.w/2*(1-f)+(layoutCam.cx-cam.cx)*cam.k,y:size.h/2*(1-f)+(layoutCam.cy-cam.cy)*cam.k};
@@ -108,6 +118,7 @@ function applyCamera(matrix=sceneMatrix()){
   const scale=f===1?'':`scale(${f})`;
   for(const el of inkPaths)el.style.transform=scale;
  }
+ syncLod();
  if(!target&&inputQuiet&&!fingers.size)scene.style.removeProperty('will-change');
 }
 function cancelMotion(){
@@ -146,113 +157,7 @@ function paintCamera(now){
  if(!target&&inputQuiet&&!fingers.size){refreshRegionTabs(matrix);zoomButtons(cam.k)}
 }
 function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage-casing" d="M${sheet[a]}L${sheet[b]}"/><path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g class="terrain-region region-${r}" transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
-const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
-const GRID_CELL=64;
-const gridKey=(gx,gy)=>(gy+32768)*65536+(gx+32768);
-let gridQueryStamp=0;
-function ensureGrid(taken){
- let g=taken._grid;
- if(!g){g={cells:new Map(),synced:0,stamps:[]};taken._grid=g}
- for(let i=g.synced;i<taken.length;i++){
-  const b=taken[i];
-  const x0=Math.floor((b.x-2)/GRID_CELL),x1=Math.floor((b.x+b.w+2)/GRID_CELL);
-  const y0=Math.floor((b.y-2)/GRID_CELL),y1=Math.floor((b.y+b.h+2)/GRID_CELL);
-  for(let gy=y0;gy<=y1;gy++){
-   for(let gx=x0;gx<=x1;gx++){
-    const k=gridKey(gx,gy);
-    let bucket=g.cells.get(k);
-    if(!bucket){bucket=[];g.cells.set(k,bucket)}
-    bucket.push(i);
-   }
-  }
-  g.stamps[i]=0;
- }
- g.synced=taken.length;
- return g;
-}
-function countGridHits(box,taken,g,limit,initial=0){
- let hits=initial;
- const stamp=++gridQueryStamp;
- const x0=Math.floor((box.x-2)/GRID_CELL),x1=Math.floor((box.x+box.w+2)/GRID_CELL);
- const y0=Math.floor((box.y-2)/GRID_CELL),y1=Math.floor((box.y+box.h+2)/GRID_CELL);
- for(let gy=y0;gy<=y1;gy++){
-  for(let gx=x0;gx<=x1;gx++){
-   const bucket=g.cells.get(gridKey(gx,gy));
-   if(!bucket)continue;
-   for(let j=0;j<bucket.length;j++){
-    const idx=bucket[j];
-    if(g.stamps[idx]===stamp)continue;
-    g.stamps[idx]=stamp;
-    if(hit(box,taken[idx])&&++hits>=limit)return hits;
-   }
-  }
- }
- return hits;
-}
-function firstGridBlockerRight(left,top,w,h,taken,g){
- const stamp=++gridQueryStamp;
- const x0=Math.floor((left-2)/GRID_CELL),x1=Math.floor((left+w+2)/GRID_CELL);
- const y0=Math.floor((top-2)/GRID_CELL),y1=Math.floor((top+h+2)/GRID_CELL);
- let maxRight=-Infinity;
- for(let gy=y0;gy<=y1;gy++){
-  for(let gx=x0;gx<=x1;gx++){
-   const bucket=g.cells.get(gridKey(gx,gy));
-   if(!bucket)continue;
-   for(let j=0;j<bucket.length;j++){
-    const idx=bucket[j];
-    if(g.stamps[idx]===stamp)continue;
-    g.stamps[idx]=stamp;
-    const b=taken[idx];
-    if(left<b.x+b.w+2&&left+w+2>b.x&&top<b.y+b.h+2&&top+h+2>b.y){
-     const right=b.x+b.w+2;
-     if(right>maxRight)maxRight=right;
-    }
-   }
-  }
- }
- return maxRight;
-}
-// 保留原来的 8 像素网格和并列时的选择顺序。用空间网格加速查询，遇到障碍整段跳过。
-function nearestFreeBox(x,y,w,h,taken,best){
- const g=ensureGrid(taken);
- let distance=Infinity;
- for(let top=2;top+h<=size.h-2;top+=h+3){
-  const dy2=(top+h/2-y)**2;
-  if(dy2>=distance)continue;
-  for(let left=3;left+w<=size.w-3;left+=8){
-   const d=(left+w/2-x)**2+dy2;
-   if(d>=distance)continue;
-   const blockRight=firstGridBlockerRight(left,top,w,h,taken,g);
-   if(blockRight>-Infinity){left+=8*(Math.ceil((blockRight-left)/8)-1);continue}
-   distance=d;best={x:left,y:top,w,h};
-  }
- }
- return best;
-}
-function place(x,y,w,h,taken,center=false,avoid=null){ const bounded=x>=0&&x<=size.w&&y>=0&&y<=size.h;
- const g=ensureGrid(taken);
- let best,score=Infinity;
- const evaluate=(left,top)=>{
-  const box={x:bounded?clamp(left,3,Math.max(3,size.w-w-3)):left,y:bounded?clamp(top,2,size.h-h-2):top,w,h};
-  // 密集区域可接受普通标牌重叠，优先让正在定位的标牌露出。
-  const base=avoid&&hit(box,avoid)?taken.length+1:0;
-  if(base>=score)return false;
-  const collisions=countGridHits(box,taken,g,score,base);
-  if(collisions<score){best=box;score=collisions}
-  return collisions===0;
- };
- search: for(let gap=0;gap<=360;gap+=10){
-  for(const dy of gap?[0,-gap,gap]:[0])for(const side of [1,-1]){
-   const left=center?x-w/2+(dy===0?gap*side:0):side===1?x+8+(dy===0?gap:0):x-8-w-(dy===0?gap:0);
-   if(evaluate(left,y-h/2+dy))break search;
-  }
- }
- if(score&&bounded){
-  // 常用位置排满后再找其它空位，避免密集区域的任务签互相挡住。
-  best=nearestFreeBox(x,y,w,h,taken,best);
- }
- taken.push(best);ensureGrid(taken);return best;
-}
+const place=(x,y,w,h,taken,center=false,avoid=null)=>PBZLayout.place(x,y,w,h,taken,size,center,avoid);
 function legendBottom(){
  const lg=$('legend');
  if(lg.hidden)return $('modes').offsetTop+$('modes').offsetHeight;
@@ -280,92 +185,17 @@ function measureControls(){
  if(panel)boxes.push(panel);
  return {legend,panel,boxes};
 }
-function renderRelGroup(title,items){
- if(!items.length)return '';
- return `<div class="p-sec"><h3>${title}</h3><div class="p-rels">${items.map(({i,oid,dir})=>{
-  const [,,type,badge,why]=LINKS[i],meta=LINK_META[type],o=byId.get(oid),isDone=done.has(oid);
-  return `<div class="p-rel ${model.edge===i?'active':''}" data-rel-idx="${i}"><div class="p-rel-top"><span class="f-kind t-${type}">${meta.ico?ico(meta.ico):''}${esc(badge)}</span><button class="p-rel-btn ${isDone?'done':''}" data-pick="${oid}">${isDone?ico('check'):''}${dir} ${esc(o.name)}</button></div><span class="p-rel-why">${esc(why)}</span></div>`;
- }).join('')}</div></div>`;
-}
-function renderLoot(q){
- const items=QUEST_DETAILS[q.id]?.loot||[];
- if(!items.length)return '';
- return `<div class="p-sec"><h3>关键道具与线索</h3><div class="p-cards">${items.map(([type,name,desc,pid])=>{
-  const meta=LINK_META[type]||LINK_META.clue,active=model.spot&&model.spot.id===pid&&model.spot.label===name;
-  const loc=pid?`<button class="p-loc-btn ${active?'active':''}" data-spot="${pid}" data-slabel="${esc(name)}" data-owner="${q.id}">${ico('pin')}${esc(pinPlace(pid))}</button>`:'';
-  return `<div class="p-card"><div class="p-card-top"><span class="p-card-name"><span class="f-kind t-${type}">${meta.ico?ico(meta.ico):''}${meta.name}</span>${esc(name)}</span>${loc}</div><span class="p-card-desc">${esc(desc)}</span></div>`;
- }).join('')}</div></div>`;
-}
-function renderNpcs(q){
- const npcs=QUEST_DETAILS[q.id]?.npcs||[];
- if(!npcs.length)return '';
- return `<div class="p-sec"><h3>相关人物</h3><div class="p-cards">${npcs.map(([name,role,pid])=>{
-  const active=model.spot&&model.spot.id===pid&&model.spot.label===name;
-  const loc=pid?`<button class="p-loc-btn ${active?'active':''}" data-spot="${pid}" data-slabel="${esc(name)}" data-owner="${q.id}">${ico('pin')}${esc(pinPlace(pid))}</button>`:'';
-  return `<div class="p-card"><div class="p-card-top"><span class="p-card-name">${ico('npc')}${esc(name)}</span>${loc}</div><span class="p-card-desc">${esc(role)}</span></div>`;
- }).join('')}</div></div>`;
-}
-function renderCastNote(q,hasNpcs){
- const notes=(q.cast||'').split('|').map(s=>s.trim()).filter(Boolean);
- if(!notes.length)return '';
- return `<div class="p-sec"><h3>${hasNpcs?'要点补充':'相关线索'}</h3><ul class="p-notes">${notes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
-}
-function renderSteps(q){
- const steps=questSteps(q);
- const got=steps.filter((_,i)=>stepDone.has(`${q.id}:${i}`)).length;
- const allDone=steps.length>0&&got===steps.length;
- const rows=steps.map((text,i)=>{
-  const sid=`${q.id}:${i}`,checked=stepDone.has(sid);
-  return `<li class="p-step-item ${checked?'done':''}"><button type="button" class="p-step-btn" data-step-toggle="${sid}" aria-pressed="${checked}"><span class="p-step-box ${checked?'on':''}" aria-hidden="true">${checked?'✓':String(i+1).padStart(2,'0')}</span><span class="p-step-text">${esc(text)}</span></button></li>`;
- }).join('');
- const prompt=steps.length>1&&allDone&&!done.has(q.id)?`<div class="p-step-done-tip"><span>全部流程步骤已勾选</span><button type="button" class="p-suggest-btn" data-done="${q.id}">标为已完成</button></div>`:'';
- return `<div class="p-sec" data-steps-sec><h3>任务流程<span class="p-sec-count ${allDone?'ok':''}">${got}/${steps.length}</span></h3><ol class="p-steps p-steps-check">${rows}</ol>${prompt}</div>`;
-}
-function renderQuestCollectibles(q){
- const items=collectiblesByQuest.get(q.id)||[];
- if(!items.length)return '';
- const got=items.filter(c=>PBZModes.clDone.has(c.id)).length;
- const allDone=got===items.length;
- const rows=items.map(c=>{
-  const checked=PBZModes.clDone.has(c.id);
-  const active=model.spot&&model.spot.id===c.pinId&&model.spot.label===c.name;
-  const rName=regions[c.region]||'';
-  return `<div class="p-cl-row ${checked?'done':''}"><button type="button" class="p-cl-chk ${checked?'on':''}" data-quest-collect="${esc(c.id)}" aria-pressed="${checked}" aria-label="${checked?'取消已收集':'标为已收集'} ${esc(c.name)}">${checked?'✓':''}</button><div class="p-cl-main"><div class="p-cl-top"><span class="p-cl-name">${esc(c.name)}</span><span class="p-cl-tag">${esc(rName)}</span></div><span class="p-cl-hint">${esc(c.hint)}</span></div><button type="button" class="p-loc-btn ${active?'active':''}" data-spot="${c.pinId}" data-slabel="${esc(c.name)}" data-owner="${q.id}" title="地图定位">${ico('pin')}定位</button></div>`;
- }).join('');
- return `<div class="p-sec"><h3>关联收集清单<span class="p-sec-count ${allDone?'ok':''}">${got}/${items.length}</span></h3><div class="p-cl-list">${rows}</div></div>`;
-}
-function renderPinbar(){
- const bar=$('pinbar'),sp=model.spot;
- const show=Boolean(sp&&!model.open);
- bar.hidden=!show;
- if(!show)return;
- const owner=byId.get(sp.quest);
- bar.innerHTML=`<span>${ico('pin')} ${esc(sp.label)} · ${esc(pinPlace(sp.id))}</span>${owner?`<button id="reopen">返回《${esc(owner.name)}》</button>`:''}<button id="clearspot" aria-label="清除定位">×</button>`;
-}
-// 索引只建一次。按显式关系分组，不通过共享节点推断新的依赖。
-const edgeIndices=new Map(LINKS.map(([a,b],i)=>[`${a}:${b}`,i]));
-const threadGroups=THREAD_GROUPS.map(([id,title,keys])=>({id,title,edges:keys.map(key=>edgeIndices.get(key))}));
-const groupedEdges=new Set(threadGroups.flatMap(g=>g.edges));
-LINKS.forEach((e,i)=>{if(!groupedEdges.has(i))threadGroups.push({id:`edge-${e[0]}-${e[1]}`,title:e[3],edges:[i]})});
-const threadColors=['#ebbd75','#81cec0','#ec9988','#c6a7eb','#9bbfe4'];
-const threadDashes=['none','8 4','2 4','10 4 2 4','5 3'];
+PBZThread.init({byId,links:LINKS,linkMeta:LINK_META,rawGroups:THREAD_GROUPS});
+PBZPopup.init({
+ byId,links:LINKS,linkMeta:LINK_META,questDetails:QUEST_DETAILS,
+ neighbors,kindIco:KIND_ICO,regions,marks,pinPlace,
+ done,stepDone,clDone:PBZModes.clDone,model,questSteps,collectiblesByQuest
+});
+const doneCaption=PBZPopup.doneCaption;
+const renderSteps=PBZPopup.renderSteps;
+function renderPinbar(){PBZPopup.renderPinbar($('pinbar'))}
 let thread=null;
-function threadView(){
- if(!thread)return null;
- const groups=threadGroups.filter(g=>g.edges.some(i=>LINKS[i].slice(0,2).includes(model.picked)))
-  .map((g,i)=>({...g,color:threadColors[i%5],dash:threadDashes[(i+Math.floor(i/5))%5]}));
- const shown=groups.filter(g=>!thread.group||g.id===thread.group),edges=new Map(),nodes=new Map([[model.picked,new Set()]]);
- for(const g of shown)for(const i of g.edges){
-  if(!edges.has(i))edges.set(i,[]);
-  edges.get(i).push(g);
-  for(const id of LINKS[i].slice(0,2)){
-   if(!nodes.has(id))nodes.set(id,new Set());
-   nodes.get(id).add(g.title);
-  }
- }
- return {groups,shown,edges,nodes};
-}
-function threadStyle(g){return `--thread-color:${g.color};--thread-dash:${g.dash}`}
+function threadView(){return thread?PBZThread.computeView(model.picked,thread.group):null}
 function threadAnchor(q){return isCollectQuest(q)?collectOrigin(q):q.pins.find(([id])=>q.id===model.picked&&id===model.pin)||q.pins[0]}
 function fitThread(){
  const points=[...threadView().nodes.keys()].map(id=>mapPoint(threadAnchor(byId.get(id))[0]));
@@ -392,15 +222,7 @@ function toggleThread(trigger){
  model.open=true;model.edge=-1;update(fitThread);
  if(!trigger.isConnected||isLegendCollapsed())$('popup').querySelector('[data-thread-toggle]')?.focus({preventScroll:true});
 }
-function renderThreads(view){
- if(!view.groups.length)return '<p class="p-intro">这项任务暂无已收录的脉络。</p>';
- const controls=view.groups.length>1?`<div class="thread-tabs" role="group" aria-label="选择脉络"><button class="chip" data-thread-group="" aria-pressed="${!thread.group}">全部脉络</button>${view.groups.map(g=>`<button class="chip" data-thread-group="${g.id}" aria-pressed="${thread.group===g.id}"><svg aria-hidden="true" viewBox="0 0 18 8" style="${threadStyle(g)}"><path d="M0 4H18"/></svg>${esc(g.title)}</button>`).join('')}</div>`:'';
- const junctions=[...view.nodes].filter(([,groups])=>groups.size>1);
- return controls+(junctions.length?`<p class="thread-note">交汇：${junctions.map(([id,groups])=>`${esc(byId.get(id).name)}（${[...groups].map(esc).join('、')}）`).join('；')}</p>`:'')+view.shown.map(g=>`<section class="p-sec thread-list" style="${threadStyle(g)}"><h3>${esc(g.title)}</h3><ul>${g.edges.map(i=>{
-  const [a,b,type,badge,why]=LINKS[i];
-  return `<li data-rel-idx="${i}" class="${model.edge===i?'active':''}"><div><button data-thread-node="${a}" ${a===model.picked?'aria-current="true"':''}>${esc(byId.get(a).name)}</button><span aria-label="至"> → </span><button data-thread-node="${b}" ${b===model.picked?'aria-current="true"':''}>${esc(byId.get(b).name)}</button></div><small>${esc(badge||LINK_META[type].name)}：${esc(why)}</small></li>`;
- }).join('')}</ul></section>`).join('');
-}
+function renderThreads(view){return PBZThread.renderPanel(view,thread?.group||null,model.picked,model.edge)}
 // 平板任务卡使用遮罩；桌面侧栏和手机抽屉仍允许操作地图。
 let modalOwner=null,searchModalOpen=false,overviewModalOpen=false;
 function applyInert(){
@@ -432,7 +254,6 @@ $('popup').addEventListener('keydown',e=>{
  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
 });
-const doneCaption=checked=>checked?ico('check')+' 已完成':'标为完成';
 function renderPopup(){
  const q=byId.get(model.picked),pop=$('popup'),show=Boolean(q&&model.open);
  pop.hidden=!show;
@@ -444,35 +265,13 @@ function renderPopup(){
  syncPopupModal(modal,pop);
  renderPinbar();
  if(!show)return;
- const rels={prereqs:[],unlocks:[],material:[],optional:[],ending:[],story:[]};
- for(const {i,id} of neighbors(q.id)){
-  const [from,,type,,,role]=LINKS[i];
-  if(type==='main')continue;
-  const incoming=from!==q.id,group=role==='prereq'?(incoming?'prereqs':'unlocks'):role;
-  const dir=role==='optional'||role==='story'?'·':incoming?'←':'→';
-  rels[group].push({i,oid:id,dir});
- }
- const qAnchor=thread?threadAnchor(q):anchor(q),activePin=qAnchor[0],isDone=done.has(q.id);
- const pins=q.pins.map(([id,l])=>`<button class="chip ${(model.spot?model.spot.id===id:id===activePin)?'active':''}" data-locate="${id}" data-slabel="${esc(l)}" data-owner="${q.id}">${ico('pin')}${esc(l)}</button>`).join('');
- pop.innerHTML=`<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(KIND_ICO[q.kind])}${q.kind}${q.kind==='主线'?' '+q.num:''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(qAnchor[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone?'on':''}" data-done="${q.id}" aria-pressed="${isDone}">${doneCaption(isDone)}</button><button class="p-thread" data-thread-toggle aria-pressed="${Boolean(thread)}">脉络</button><button type="button" class="p-icon-btn" data-copy-link aria-label="复制直达链接" title="复制直达链接">${ico('link')}</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
- + (isCollectQuest(q)&&!thread?'<div class="p-site-status" hidden><span role="status"></span><button type="button" data-clear-collect-site>清除定位</button></div>':'')
- +`<div class="p-body">`
- +(thread?renderThreads(threadView()):`<p class="p-intro">${esc(q.intro)}</p>`
- +(q.warning?`<p class="warning">注意：${esc(q.warning)}</p>`:'')
- +renderSteps(q)
- +renderQuestCollectibles(q)
- +`<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div></div>`
- +renderRelGroup('前置条件',rels.prereqs)
- +renderLoot(q)
- +renderRelGroup('道具与材料流转',rels.material)
- +renderNpcs(q)
- +renderCastNote(q,Boolean(QUEST_DETAILS[q.id]?.npcs?.length))
- +(q.id==='m9'?`<div class="p-sec"><h3>结局条件</h3><div class="p-cards"><div class="p-card"><span class="p-card-desc">结局分支在与冷荼开战前锁定：未完成《湖心秘密》→「湮灭」；完成《湖心秘密》但五龙柱不足五胜→「龙吟」；《湖心秘密》完成且龙柱五胜→「决战」（迎战左殇：真龙之躯）。六十六天模式耗尽天数为「饮恨」。</span></div></div></div>`:'')
- +renderRelGroup('结局分支关联',rels.ending)
- +renderRelGroup('后续影响',rels.unlocks)
- +renderRelGroup('可选内容',rels.optional)
- +renderRelGroup('相关剧情',rels.story))
- +`</div>`;
+ const qAnchor=thread?threadAnchor(q):anchor(q);
+ pop.innerHTML=PBZPopup.renderCard(q,{
+  qAnchor,
+  isThread:Boolean(thread),
+  threadHtml:thread?renderThreads(threadView()):'',
+  isCollect:isCollectQuest(q)
+ });
  if(modal){
   const next=control&&pop.querySelector(`[${control.name}="${CSS.escape(control.value)}"]`);
   (next||$('clear')).focus({preventScroll:true});
@@ -516,26 +315,7 @@ function draw(view=modeView(),controls=measureControls()){
  zoomButtons(target?.k??cam.k);
  if(restoreAttr)$('map').querySelector(`[${restoreAttr.name}="${CSS.escape(restoreAttr.value)}"]`)?.focus({preventScroll:true});
 }
-function questCurve(start,end,i){
- const [x,y]=start,[u,v]=end,dx=u-x,dy=v-y,d=Math.hypot(dx,dy);
- // 相反方向的边向各自左侧弯曲；同一点位的关联用短回环。
- const bow=Math.min(34,d*.17),side=1+(i%3)*.18;
- const c1=d<1?[x-23,y-24]:[x+dx*.33-dy/d*bow*side,y+dy*.33+dx/d*bow*side];
- const c2=d<1?[u+23,v-24]:[u-dx*.33-dy/d*bow*side,v-dy*.33+dx/d*bow*side];
- const path=`M${start}C${c1} ${c2} ${end}`;
- const mx=(x+3*c1[0]+3*c2[0]+u)/8,my=(y+3*c1[1]+3*c2[1]+v)/8;
- const angle=Math.atan2(v-y+c2[1]-c1[1],u-x+c2[0]-c1[0])*180/Math.PI;
- return {path,mx,my,angle};
-}
-function wireArrow({mx,my,angle},className){
- return `<g data-ax="${mx}" data-ay="${my}"><path class="${className}" d="M-3 -3L1 0L-3 3" transform="translate(${mx} ${my}) rotate(${angle})"/></g>`;
-}
-function drawThreadWire(i,points,groups){
- const [a,b,type,badge,why]=LINKS[i],curve=questCurve(points.get(a),points.get(b),i),{path}=curve;
- const label=esc(`${byId.get(a).name} → ${byId.get(b).name}：${badge||LINK_META[type].name}。${why}`);
- const paint=groups.length===1?threadStyle(groups[0]):'--thread-color:#e9e0cc;--thread-dash:3 3';
- return `<g class="wire thread-wire${model.edge===i?' active':''}" tabindex="0" role="button" data-edge="${i}" style="${paint}" aria-label="${label}"><title>${groups.map(g=>esc(g.title)).join('、')} · ${label}</title><path data-map-scale class="thread-hit" d="${path}"/><path data-map-scale class="thread-casing" d="${path}"/><path data-map-scale class="visible" d="${path}"/>${wireArrow(curve,'thread-arrow')}</g>`;
-}
+function drawThreadWire(i,points,groups){return PBZThread.drawWire(i,points,groups,model.edge)}
 function drawWireEntry(i,points,taken,lines){
  const [a,b,type,badge,why]=LINKS[i],start=points.get(a),end=points.get(b);if(!start||!end)return;
  const curve=questCurve(start,end,i),{path,mx,my}=curve;
@@ -684,8 +464,13 @@ function update(beforeDraw){
  const view=modeView();
  document.querySelectorAll('#modes [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===PBZModes.state.mode)));
  syncRegionBar();
- $('atlas').dataset.mode=PBZModes.state.mode;
- $('atlas').classList.toggle('thread-open',Boolean(thread));
+ const atlas=$('atlas');
+ atlas.dataset.mode=PBZModes.state.mode;
+ atlas.dataset.filter=model.kind;
+ atlas.dataset.scope=model.scope?'region':'world';
+ atlas.classList.toggle('thread-open',Boolean(thread));
+ atlas.classList.toggle('has-pick',Boolean(model.picked));
+ syncLod();
  PBZModes.renderModePanel(view);
  syncLegend(false);
  const controls=measureControls();
