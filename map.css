@@ -1,6 +1,16 @@
-/* 玄墨石雕地形与等高线 */
+/* 玄墨石雕地形、八区微色差与古道堪舆质感 */
 .contour-0{fill:#141b1a;stroke:#293734}.contour-1{fill:#192321;stroke:#31423e}.contour-2{fill:#202d2a;stroke:#3b4f4a}.contour-3{fill:#283834;stroke:#475f59}#terrain path{stroke-width:.75;vector-effect:non-scaling-stroke}
-.passage{stroke:rgba(202,175,122,.24);stroke-width:1.05;stroke-dasharray:4 6;fill:none;vector-effect:non-scaling-stroke}
+/* 八区水墨地貌微色差：保持暗墨底色统一，轻度区分地域氛围 */
+.region-251 .contour-0{fill:#131b1c;stroke:#26373a}.region-251 .contour-1{fill:#172325;stroke:#2f4448}.region-251 .contour-2{fill:#1d2c2f;stroke:#395257}.region-251 .contour-3{fill:#24373b;stroke:#456268}
+.region-252 .contour-0{fill:#1a1516;stroke:#38292b}.region-252 .contour-1{fill:#221b1c;stroke:#453235}.region-252 .contour-2{fill:#2b2123;stroke:#543c40}.region-252 .contour-3{fill:#35282a;stroke:#64484d}
+.region-253 .contour-0{fill:#171a17;stroke:#30372f}.region-253 .contour-1{fill:#1d211d;stroke:#3a4339}.region-253 .contour-2{fill:#242923;stroke:#465145}.region-253 .contour-3{fill:#2c332b;stroke:#536052}
+.region-254 .contour-0{fill:#191815;stroke:#373228}.region-254 .contour-1{fill:#201f1a;stroke:#443e31}.region-254 .contour-2{fill:#282620;stroke:#524b3b}.region-254 .contour-3{fill:#322f27;stroke:#635a47}
+.region-255 .contour-0{fill:#15191d;stroke:#2a343d}.region-255 .contour-1{fill:#1b2026;stroke:#34414d}.region-255 .contour-2{fill:#212830;stroke:#40505f}.region-255 .contour-3{fill:#29323c;stroke:#4e6173}
+.region-256 .contour-0{fill:#121b1b;stroke:#243939}.region-256 .contour-1{fill:#162323;stroke:#2c4747}.region-256 .contour-2{fill:#1c2d2d;stroke:#365757}.region-256 .contour-3{fill:#223838;stroke:#426969}
+.region-257 .contour-0{fill:#191716;stroke:#362f2c}.region-257 .contour-1{fill:#211d1c;stroke:#443b37}.region-257 .contour-2{fill:#2a2523;stroke:#534843}.region-257 .contour-3{fill:#332d2a;stroke:#645751}
+.region-258 .contour-0{fill:#15181b;stroke:#2c333b}.region-258 .contour-1{fill:#1c2024;stroke:#37404a}.region-258 .contour-2{fill:#24292f;stroke:#45505c}.region-258 .contour-3{fill:#2d343b;stroke:#556372}
+.passage-casing{stroke:rgba(7,9,11,.72);stroke-width:3.2;fill:none;vector-effect:non-scaling-stroke}
+.passage{stroke:rgba(214,185,126,.3);stroke-width:1.15;stroke-dasharray:5 5;stroke-linecap:round;fill:none;vector-effect:non-scaling-stroke}
 /* 地形单独缩放。叠加层跟随平移，线条按地图比例变化，标牌只移动锚点。 */
 #map-overlay{position:absolute;inset:0;overflow:visible;pointer-events:none}
 #ink{pointer-events:auto}
@@ -8,38 +18,45 @@
 #map-overlay text{text-rendering:geometricPrecision}
 .area-label,.qnode,.wire{cursor:pointer}
 .area-label rect{fill:transparent}
-.area-label text{font:700 17px var(--serif);letter-spacing:.12em;fill:#c9b489;paint-order:stroke;stroke:#0b0e10;stroke-width:4.5px;stroke-linejoin:round;opacity:.88;transition:opacity .15s,fill .15s}
-.area-count rect{fill:#191b1b;stroke:#766246;stroke-width:1}
-.area-count text{stroke:none;letter-spacing:.05em}
-.area-count:hover rect,.area-count:focus-visible rect{stroke:#d4b475}
-.area-label:hover text,.area-current text{opacity:1;fill:#f2e2bc}
-.area-current:not(.area-count) rect{fill:rgba(17,22,24,.76);stroke:rgba(214,182,118,.48);stroke-width:1}
+.area-label text{font:700 17px var(--serif);letter-spacing:.14em;fill:#d6be8d;paint-order:stroke;stroke:#0a0d0f;stroke-width:4.8px;stroke-linejoin:round;opacity:.9;transition:opacity .15s,fill .15s}
+.area-count rect{fill:rgba(22,25,26,.92);stroke:rgba(166,139,92,.62);stroke-width:1}
+.area-count text{stroke:none;letter-spacing:.06em}
+.area-count:hover rect,.area-count:focus-visible rect{stroke:#e4c481}
+.area-label:hover text,.area-current text{opacity:1;fill:#f7e8c4}
+.area-current:not(.area-count) rect{fill:rgba(17,22,24,.82);stroke:rgba(218,186,120,.56);stroke-width:1}
 
-/* 任务节点三层漆牌造型（玄墨朱金精磨版） */
-.qnode{transition:opacity .18s ease;filter:drop-shadow(0 2px 5px rgba(0,0,0,.52))}
+/* 任务节点四层漆牌造型（暗墨鎏金精磨版） */
+.qnode{transition:opacity .18s ease;filter:drop-shadow(0 2px 6px rgba(0,0,0,.58))}
 .qnode text{font:500 12.5px var(--sans);letter-spacing:.01em;fill:#e8e0d2}
 
-/* 主线：深墨朱砂漆牌 + 左侧朱砂竖条 + 双刃菱印 */
-.qnode.k-主线 .nameplate{fill:#191615;stroke:#6e3a2f;stroke-width:1.05}
-.qnode.k-主线 .plate-accent{fill:#c94a35}
-.qnode.k-主线 .node-ico{color:#e05c45}
-.qnode.k-主线 text{font-weight:600;fill:#f2eae0}
+/* 主线：深朱墨漆牌 + 鎏金朱砂竖条 + 双刃菱印（最高视觉权重） */
+.qnode.k-主线{filter:drop-shadow(0 3px 8px rgba(0,0,0,.68))}
+.qnode.k-主线 .nameplate{fill:#221614;stroke:#91493a;stroke-width:1.2}
+.qnode.k-主线 .plate-accent{fill:#dd563e}
+.qnode.k-主线 .node-ico{color:#ef7158}
+.qnode.k-主线 text{font-weight:700;fill:#fbf3e6}
 
 /* 迷局：深玄紫玉牌 + 八角切角 + 秘眼菱 */
 .qnode.k-迷局 .nameplate{fill:transparent;stroke:none}
-.qnode.k-迷局 .plate-shape{fill:#181422;stroke:#604987;stroke-width:1.05}
-.qnode.k-迷局 .node-ico{color:#b08be6}
-.qnode.k-迷局 text{font-weight:500;fill:#e4daf5}
+.qnode.k-迷局 .plate-shape{fill:#181422;stroke:#684f92;stroke-width:1.05}
+.qnode.k-迷局 .node-ico{color:#b794ec}
+.qnode.k-迷局 text{font-weight:500;fill:#e7def7}
 
 /* 异闻：深褐古金卷轴签 + 哑光金端线 + 卷轴图标 */
-.qnode.k-异闻 .nameplate{fill:#1a1713;stroke:#6b593f;stroke-width:.95;stroke-dasharray:3.5 2.2}
-.qnode.k-异闻 .scroll-rod{stroke:#a38759;stroke-width:1.5;stroke-linecap:round}
-.qnode.k-异闻 .node-ico{color:#c9ae7a}
-.qnode.k-异闻 text{fill:#dfd3bc}
-/* 收集：松绿漆牌与记忆碎片标记 */
-.qnode.k-收集 .nameplate{fill:#12211f;stroke:#476f67;stroke-width:1.05}
-.qnode.k-收集 .node-ico{color:#83c9bc}
-.qnode.k-收集 text{fill:#d1e7e0}
+.qnode.k-异闻 .nameplate{fill:#1a1713;stroke:#705d42;stroke-width:.95;stroke-dasharray:3.5 2.2}
+.qnode.k-异闻 .scroll-rod{stroke:#b09160;stroke-width:1.5;stroke-linecap:round}
+.qnode.k-异闻 .node-ico{color:#d0b581}
+.qnode.k-异闻 text{fill:#e2d6bf}
+
+/* 收集：松绿漆牌 + 翡翠侧筋 + 记忆碎片标记 */
+.qnode.k-收集 .nameplate{fill:#112220;stroke:#48786f;stroke-width:1.05}
+.qnode.k-收集 .plate-accent{fill:#59bca9}
+.qnode.k-收集 .node-ico{color:#86d3c5}
+.qnode.k-收集 text{fill:#d5ece5}
+
+/* 易错过提醒琥珀微标（完成后淡隐） */
+.warn-pip{fill:#e2a246;stroke:#1a1510;stroke-width:1}
+.qnode.done .warn-pip{opacity:.25}
 
 .qnode.guest .nameplate,.qnode.guest .plate-shape{stroke-dasharray:3 2}
 .qnode:hover .nameplate,.qnode:focus-visible .nameplate,

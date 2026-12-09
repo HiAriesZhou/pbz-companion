@@ -23,7 +23,17 @@ button:disabled{opacity:.3;cursor:default}
 button:focus,[tabindex]:focus,svg:focus,g:focus{outline:none}
 button:focus-visible,a:focus-visible{box-shadow:0 0 0 2px rgba(214,186,130,.45)}
 
-#atlas{position:relative;overflow:hidden;background:radial-gradient(ellipse at 48% 44%,#161c1e 0%,#0e1214 60%,#080a0c 100%);height:var(--screen,760px);min-height:340px}
+#atlas{
+  position:relative;overflow:hidden;
+  background:
+    radial-gradient(ellipse at 50% 42%,rgba(36,42,40,.42) 0%,transparent 58%),
+    radial-gradient(ellipse at 50% 50%,#14191b 0%,#0d1113 62%,#07090b 100%);
+  height:var(--screen,760px);min-height:340px;
+}
+#atlas::after{
+  content:'';position:absolute;inset:0;pointer-events:none;z-index:1;
+  box-shadow:inset 0 0 90px rgba(0,0,0,.52);
+}
 #map{position:absolute;inset:0;z-index:0;display:block;width:100%;height:100%;touch-action:none;user-select:none;cursor:grab}
 #map:active{cursor:grabbing}
 .map-grid,#scene{position:absolute;inset:0}
@@ -36,9 +46,9 @@ header,#tools,#legend{z-index:10}
 h1,h2,h3,p{margin:0}
 .site-brand{pointer-events:none;top:14px;left:22px;display:flex;align-items:center;gap:10px}
 .brand-copy{display:grid;gap:4px;white-space:nowrap}
-.brand-title{color:var(--gold-hi);font-size:12px;font-weight:500;line-height:1.25}
-.brand-slogan{color:var(--mute);font-size:10.5px;line-height:1.25}
-.brand-mark{display:block;width:54px;height:54px;flex:none;border-radius:6px}
+.brand-title{color:var(--gold-hi);font:700 12.5px/1.25 var(--serif);letter-spacing:.05em}
+.brand-slogan{color:var(--mute);font-size:10.5px;line-height:1.25;letter-spacing:.04em}
+.brand-mark{display:block;width:54px;height:54px;flex:none;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.5),0 0 0 1px rgba(207,169,104,.22)}
 
 #tools{background:rgba(16,20,23,.84);backdrop-filter:blur(12px);border:1px solid var(--edge);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,225,.05)}
 #tools button{padding:0 11px;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:#c9c3b6}
@@ -281,7 +291,12 @@ h1,h2,h3,p{margin:0}
 .f-kind.t-story{background:rgba(97,148,138,.16);color:#98ccc1;border:1px solid rgba(97,148,138,.28)}
 .f-kind.t-end{background:rgba(201,74,53,.28);color:#ffbab0;border:1px solid rgba(217,75,56,.48)}
 
-.warning{background:rgba(201,126,46,.12);border:1px solid rgba(212,149,66,.26);border-left:3px solid #d49542;padding:7px 10px;font-size:12px;line-height:1.58;border-radius:0 6px 6px 0;color:#ebd0a2}
+.warning{
+  background:linear-gradient(135deg,rgba(212,149,66,.16),rgba(176,102,36,.08));
+  border:1px solid rgba(224,162,76,.32);border-left:3px solid #e2a246;
+  padding:8px 11px;font-size:12px;line-height:1.6;border-radius:0 7px 7px 0;color:#f2d8ac;
+  box-shadow:inset 0 1px 0 rgba(255,230,175,.08);
+}
 
 /* 脉络使用现有任务卡，线型与地图一致。 */
 .p-thread{min-height:28px;padding:0 7px;border:1px solid var(--edge);border-radius:4px;color:var(--gold-hi);font-size:11.5px;white-space:nowrap}
@@ -314,8 +329,8 @@ h1,h2,h3,p{margin:0}
   #scrim{display:none!important}
   .site-brand{left:12px;top:9px;gap:7px}
   .brand-copy{gap:3px}
-  .brand-title{font-size:10px}
-  .brand-slogan{font-size:9px}
+  .brand-title{font-size:10px;letter-spacing:.02em}
+  .brand-slogan{font-size:9px;letter-spacing:.02em}
   .brand-mark{width:40px;height:40px;border-radius:5px}
   #legend{top:52px;right:10px;width:218px;padding:6px 8px}
   #legend .lg-body{gap:4px}

@@ -137,7 +137,7 @@ function paintCamera(now){
  applyCamera(matrix);
  if(!target&&inputQuiet&&!fingers.size){refreshRegionTabs(matrix);zoomButtons(cam.k)}
 }
-function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
+function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage-casing" d="M${sheet[a]}L${sheet[b]}"/><path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g class="terrain-region region-${r}" transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
 const hit=(a,b)=>a.x<b.x+b.w+2&&a.x+a.w+2>b.x&&a.y<b.y+b.h+2&&a.y+a.h+2>b.y;
 const GRID_CELL=64;
 const gridKey=(gx,gy)=>(gy+32768)*65536+(gx+32768);
@@ -524,22 +524,25 @@ function questNodeLabel(q,entry,checked,guest,junction){
 }
 function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
  const ns=[];
- const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id),entry=!flow&&regionalEntry(q);const name=(q.kind==='主线'?q.num+' ':'')+q.name+(entry?' · 本区地点':''),w=Math.ceil(textWidth(name,12.5))+28;const b=place(x,y,w,24,taken);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
-  const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.2"/><circle cx="${x}" cy="${y}" r="2" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
+ const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id),entry=!flow&&regionalEntry(q),hasWarn=!flow&&Boolean(q.warn);const name=(q.kind==='主线'?q.num+' ':'')+q.name+(entry?' · 本区地点':''),w=Math.ceil(textWidth(name,12.5))+28+(hasWarn?7:0);const b=place(x,y,w,24,taken);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
+  const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.6"/><circle cx="${x}" cy="${y}" r="2.1" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
   const halo=selected===q.id?`<circle class="halo" cx="${x}" cy="${y}" r="11"/>`:'';
   const plate=q.kind==='主线'
-   ?`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="4"/><rect class="plate-accent" x="${b.x}" y="${b.y}" width="3" height="24" rx="1.5"/>`
+   ?`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="4"/><rect class="plate-accent" x="${b.x}" y="${b.y}" width="3.5" height="24" rx="1.5"/>`
    :q.kind==='迷局'
    ?`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24"/><polygon class="plate-shape" points="${b.x+5},${b.y} ${b.x+w-5},${b.y} ${b.x+w},${b.y+5} ${b.x+w},${b.y+19} ${b.x+w-5},${b.y+24} ${b.x+5},${b.y+24} ${b.x},${b.y+19} ${b.x},${b.y+5}"/>`
+   :q.kind==='收集'
+   ?`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="5"/><rect class="plate-accent" x="${b.x}" y="${b.y+4}" width="2.5" height="16" rx="1.2"/>`
    :`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="2"/><line class="scroll-rod" x1="${b.x+1}" y1="${b.y-1.5}" x2="${b.x+1}" y2="${b.y+25.5}"/><line class="scroll-rod" x1="${b.x+w-1}" y1="${b.y-1.5}" x2="${b.x+w-1}" y2="${b.y+25.5}"/>`;
   const nodeIco=`<use class="node-ico" href="#ico-${isDone?'check':KIND_ICO[q.kind]}" x="${b.x+7}" y="${b.y+5.5}" width="13" height="13"/>`;
+  const warnPip=hasWarn?`<circle class="warn-pip" cx="${b.x+w-6.5}" cy="${b.y+12}" r="2.6"/>`:'';
   const dimmed=!flow&&selected&&q.id!==selected&&!nearIds.has(q.id);
   const joined=flow?.nodes.get(q.id),junction=joined?.size>1;
   const ring=junction?`<circle class="thread-junction" cx="${x}" cy="${y}" r="7"/>`:'';
   const point=flow?`${ring}<circle class="thread-point" cx="${x}" cy="${y}" r="4"/>`:`${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g>`;
   const nameplate=flow?`<rect class="nameplate thread-plate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="5"/>`:plate;
   const location=esc((flow?threadAnchor(q):entry||anchor(q))[1]);
-  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${esc(questNodeLabel(q,entry,isDone,guest,junction))}"><title>${q.kind} · ${q.name} · ${location}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path data-map-scale class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark" data-ax="${x}" data-ay="${y}">${point}</g><g class="plate" data-ax="${tx}" data-ay="${ty}">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text></g></g>`);
+  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}${hasWarn?' has-warn':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${esc(questNodeLabel(q,entry,isDone,guest,junction))}"><title>${q.kind} · ${q.name} · ${location}${hasWarn?' · 含易错过提醒':''}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}</title><path data-map-scale class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark" data-ax="${x}" data-ay="${y}">${point}</g><g class="plate" data-ax="${tx}" data-ay="${ty}">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text>${warnPip}</g></g>`);
  };
  for(const q of baseQs)renderNode(q,false);
  for(const q of guestQs){const [x,y]=mapPoint((regionalEntry(q)||guestAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);renderNode(q,true)}
