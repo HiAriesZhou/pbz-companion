@@ -24,10 +24,16 @@
   background:rgba(70,179,157,.2);color:#cef5ec;
   box-shadow:inset 0 0 0 1px rgba(98,204,183,.48);
 }
-.modes-sep{width:1px;height:18px;margin:0 3px;background:var(--edge);flex:none}
-#search-btn{color:#d8cfb9;gap:5px;padding:0 10px}
-#search-btn .ico{width:13px;height:13px;color:var(--gold)}
-#search-btn:hover{color:var(--gold-hi)}
+#search-btn{
+  position:absolute;top:16px;left:calc(50% + 104px);z-index:11;
+  min-height:38px;padding:0 11px;border-radius:6px;font-size:12.5px;
+  display:inline-flex;align-items:center;gap:6px;color:#d8cfb9;white-space:nowrap;
+  background:rgba(16,20,23,.86);backdrop-filter:blur(12px);
+  border:1px solid var(--edge);
+  box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,225,.05);
+}
+#search-btn .ico{width:13.5px;height:13.5px;color:var(--gold)}
+#search-btn:hover{color:var(--gold-hi);border-color:rgba(207,169,104,.42);background:rgba(24,29,33,.92)}
 .kbd{
   display:inline-flex;align-items:center;justify-content:center;
   min-width:18px;height:18px;padding:0 4px;border-radius:3px;
@@ -35,7 +41,8 @@
   background:rgba(255,250,236,.05);border:1px solid rgba(207,169,104,.22);
 }
 
-/* 玩法面板内的筛选开关 */
+/* 玩法面板内的筛选开关与分享按钮 */
+.mp-head-acts{display:inline-flex;align-items:center;gap:5px;flex:none}
 .mp-toggle{
   flex:none;white-space:nowrap;min-height:26px;padding:0 8px;border-radius:4px;font-size:11.5px;
   border:1px solid var(--edge);color:#ccc5b7;background:rgba(255,250,236,.04);
@@ -43,6 +50,13 @@
 .mp-toggle[aria-pressed=true]{
   background:rgba(207,169,104,.18);border-color:rgba(207,169,104,.48);color:var(--gold-hi);
 }
+.mp-icon-btn{
+  flex:none;width:26px;min-height:26px;padding:0;border-radius:4px;
+  border:1px solid var(--edge);color:var(--mute);background:rgba(255,250,236,.03);
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.mp-icon-btn:hover{color:var(--gold-hi);border-color:rgba(207,169,104,.45);background:rgba(207,169,104,.12)}
+.mp-icon-btn .ico{width:12.5px;height:12.5px}
 
 /* 速通 / 全收集左侧面板，手机端放在地图下方 */
 #mode-panel{
@@ -183,12 +197,14 @@
 @media(max-width:820px){
   #mode-panel{width:310px}
 }
-@media(max-width:1023px){#modes{left:auto;right:16px;transform:none}}
+@media(max-width:1023px){
+  #modes{left:auto;right:16px;transform:none}
+  #search-btn{left:auto;right:214px}
+}
 @media(max-width:650px){
   #modes{top:10px;right:10px;z-index:22;padding:2px;gap:1px}
   #modes button{padding:0 6px;min-height:30px;font-size:11px;gap:2px}
-  .modes-sep{height:15px;margin:0 2px}
-  #search-btn{padding:0 7px}
+  #search-btn{top:52px;left:10px;right:auto;z-index:22;min-height:32px;padding:0 9px}
   .search-btn-label,#search-btn .kbd{display:none}
   #mode-panel{
     top:auto;left:0;right:0;bottom:0;width:100%;max-width:none;height:38%;

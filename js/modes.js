@@ -96,7 +96,10 @@ window.PBZModes = (() => {
         <div class="mp-head">
           <div class="mp-head-row">
             <span class="mp-title">${esc(route.name)}</span>
-            <button class="mp-toggle" data-sr-opt aria-pressed="${state.showOptional}">含可选分支</button>
+            <span class="mp-head-acts">
+              <button class="mp-toggle" data-sr-opt aria-pressed="${state.showOptional}">含可选分支</button>
+              <button type="button" class="mp-icon-btn" data-copy-link aria-label="复制当前速通链接" title="复制直达链接">${ico('link')}</button>
+            </span>
           </div>
           ${view.routes.length > 1 ? `<label class="sr-choice">
             <span>路线</span><select data-sr-route>${view.routes.map(r => `<option value="${esc(r.id)}" ${r.id === route.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
@@ -146,7 +149,10 @@ window.PBZModes = (() => {
         <div class="mp-head">
           <div class="mp-head-row">
             <span class="mp-title">${esc(view.name)} · 收集清单</span>
-            <button class="mp-toggle" data-cl-missing aria-pressed="${state.onlyMissing}">仅看未收集</button>
+            <span class="mp-head-acts">
+              <button class="mp-toggle" data-cl-missing aria-pressed="${state.onlyMissing}">仅看未收集</button>
+              <button type="button" class="mp-icon-btn" data-copy-link aria-label="复制当前收集链接" title="复制直达链接">${ico('link')}</button>
+            </span>
           </div>
           <div class="mp-progress">
             <span>已收集 ${got}/${all.length}</span>

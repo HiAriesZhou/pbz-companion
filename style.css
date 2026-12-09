@@ -118,6 +118,9 @@ h1,h2,h3,p{margin:0}
 .p-done{padding:0 10px;min-height:28px;border-radius:99px;font-size:11.5px;font-weight:600;border:1px solid var(--edge);background:rgba(255,250,236,.04);color:#c7c1b4;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
 .p-done.on{background:rgba(52,140,104,.24);border-color:rgba(86,194,148,.48);color:#8ce2be}
 .p-done.on:hover{background:rgba(52,140,104,.34)}
+.p-icon-btn{min-width:28px;min-height:28px;padding:0;border-radius:6px;border:1px solid var(--edge);background:rgba(255,250,236,.03);color:var(--mute);display:inline-flex;align-items:center;justify-content:center}
+.p-icon-btn:hover{color:var(--gold-hi);border-color:rgba(207,169,104,.45);background:rgba(207,169,104,.12)}
+.p-icon-btn .ico{width:13px;height:13px}
 .p-close{min-width:30px;min-height:30px;border-radius:6px;color:var(--mute);font-size:17px;padding:0 6px}
 .p-close:hover{color:var(--ink)}
 
@@ -251,6 +254,16 @@ h1,h2,h3,p{margin:0}
 }
 .srch-item mark{background:rgba(232,203,146,.24);color:#ffefc9;border-radius:2px;padding:0 1px}
 .srch-empty{padding:26px 16px;text-align:center;font-size:12.5px;color:var(--mute);line-height:1.6}
+
+/* 轻提示条 */
+#toast{
+  position:absolute;z-index:35;left:50%;bottom:66px;transform:translateX(-50%);
+  padding:7px 14px;border-radius:99px;font-size:12px;font-weight:600;
+  color:#f7eedc;background:rgba(22,27,30,.95);backdrop-filter:blur(10px);
+  border:1px solid rgba(207,169,104,.45);
+  box-shadow:0 10px 28px rgba(0,0,0,.62),inset 0 1px 0 rgba(232,203,146,.14);
+  pointer-events:none;white-space:nowrap;
+}
 
 /* 语义徽章 */
 .f-kind{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:1.5px 7.5px;border-radius:99px;white-space:nowrap;font-weight:600}
