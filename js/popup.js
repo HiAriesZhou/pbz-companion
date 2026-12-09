@@ -1,0 +1,131 @@
+/* 任务详情卡与定位底条渲染模块：组装任务卡正文、流程勾选、关联收集与关系分组。 */
+'use strict';
+window.PBZPopup = (() => {
+  const { esc, ico } = PBZLayout;
+  let ctx = null;
+
+  function init(options) {
+    ctx = options;
+  }
+
+  const doneCaption = checked => (checked ? ico('check') + ' 已完成' : '标为完成');
+
+  function renderRelGroup(title, items) {
+    if (!items.length) return '';
+    const { links, linkMeta, byId, done, model } = ctx;
+    return `<div class="p-sec"><h3>${title}</h3><div class="p-rels">${items.map(({ i, oid, dir }) => {
+      const [, , type, badge, why] = links[i];
+      const meta = linkMeta[type];
+      const o = byId.get(oid);
+      const isDone = done.has(oid);
+      return `<div class="p-rel ${model.edge === i ? 'active' : ''}" data-rel-idx="${i}"><div class="p-rel-top"><span class="f-kind t-${type}">${meta.ico ? ico(meta.ico) : ''}${esc(badge)}</span><button class="p-rel-btn ${isDone ? 'done' : ''}" data-pick="${oid}">${isDone ? ico('check') : ''}${dir} ${esc(o.name)}</button></div><span class="p-rel-why">${esc(why)}</span></div>`;
+    }).join('')}</div></div>`;
+  }
+
+  function renderLoot(q) {
+    const { questDetails, linkMeta, model, pinPlace } = ctx;
+    const items = questDetails[q.id]?.loot || [];
+    if (!items.length) return '';
+    return `<div class="p-sec"><h3>关键道具与线索</h3><div class="p-cards">${items.map(([type, name, desc, pid]) => {
+      const meta = linkMeta[type] || linkMeta.clue;
+      const active = model.spot && model.spot.id === pid && model.spot.label === name;
+      const loc = pid ? `<button class="p-loc-btn ${active ? 'active' : ''}" data-spot="${pid}" data-slabel="${esc(name)}" data-owner="${q.id}">${ico('pin')}${esc(pinPlace(pid))}</button>` : '';
+      return `<div class="p-card"><div class="p-card-top"><span class="p-card-name"><span class="f-kind t-${type}">${meta.ico ? ico(meta.ico) : ''}${meta.name}</span>${esc(name)}</span>${loc}</div><span class="p-card-desc">${esc(desc)}</span></div>`;
+    }).join('')}</div></div>`;
+  }
+
+  function renderNpcs(q) {
+    const { questDetails, model, pinPlace } = ctx;
+    const npcs = questDetails[q.id]?.npcs || [];
+    if (!npcs.length) return '';
+    return `<div class="p-sec"><h3>相关人物</h3><div class="p-cards">${npcs.map(([name, role, pid]) => {
+      const active = model.spot && model.spot.id === pid && model.spot.label === name;
+      const loc = pid ? `<button class="p-loc-btn ${active ? 'active' : ''}" data-spot="${pid}" data-slabel="${esc(name)}" data-owner="${q.id}">${ico('pin')}${esc(pinPlace(pid))}</button>` : '';
+      return `<div class="p-card"><div class="p-card-top"><span class="p-card-name">${ico('npc')}${esc(name)}</span>${loc}</div><span class="p-card-desc">${esc(role)}</span></div>`;
+    }).join('')}</div></div>`;
+  }
+
+  function renderCastNote(q, hasNpcs) {
+    const notes = (q.cast || '').split('|').map(s => s.trim()).filter(Boolean);
+    if (!notes.length) return '';
+    return `<div class="p-sec"><h3>${hasNpcs ? '要点补充' : '相关线索'}</h3><ul class="p-notes">${notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+  }
+
+  function renderSteps(q) {
+    const { questSteps, stepDone, done } = ctx;
+    const steps = questSteps(q);
+    const got = steps.filter((_, i) => stepDone.has(`${q.id}:${i}`)).length;
+    const allDone = steps.length > 0 && got === steps.length;
+    const rows = steps.map((text, i) => {
+      const sid = `${q.id}:${i}`;
+      const checked = stepDone.has(sid);
+      return `<li class="p-step-item ${checked ? 'done' : ''}"><button type="button" class="p-step-btn" data-step-toggle="${sid}" aria-pressed="${checked}"><span class="p-step-box ${checked ? 'on' : ''}" aria-hidden="true">${checked ? '✓' : String(i + 1).padStart(2, '0')}</span><span class="p-step-text">${esc(text)}</span></button></li>`;
+    }).join('');
+    const prompt = steps.length > 1 && allDone && !done.has(q.id)
+      ? `<div class="p-step-done-tip"><span>全部流程步骤已勾选</span><button type="button" class="p-suggest-btn" data-done="${q.id}">标为已完成</button></div>`
+      : '';
+    return `<div class="p-sec" data-steps-sec><h3>任务流程<span class="p-sec-count ${allDone ? 'ok' : ''}">${got}/${steps.length}</span></h3><ol class="p-steps p-steps-check">${rows}</ol>${prompt}</div>`;
+  }
+
+  function renderQuestCollectibles(q) {
+    const { collectiblesByQuest, clDone, model, regions } = ctx;
+    const items = collectiblesByQuest.get(q.id) || [];
+    if (!items.length) return '';
+    const got = items.filter(c => clDone.has(c.id)).length;
+    const allDone = got === items.length;
+    const rows = items.map(c => {
+      const checked = clDone.has(c.id);
+      const active = model.spot && model.spot.id === c.pinId && model.spot.label === c.name;
+      const rName = regions[c.region] || '';
+      return `<div class="p-cl-row ${checked ? 'done' : ''}"><button type="button" class="p-cl-chk ${checked ? 'on' : ''}" data-quest-collect="${esc(c.id)}" aria-pressed="${checked}" aria-label="${checked ? '取消已收集' : '标为已收集'} ${esc(c.name)}">${checked ? '✓' : ''}</button><div class="p-cl-main"><div class="p-cl-top"><span class="p-cl-name">${esc(c.name)}</span><span class="p-cl-tag">${esc(rName)}</span></div><span class="p-cl-hint">${esc(c.hint)}</span></div><button type="button" class="p-loc-btn ${active ? 'active' : ''}" data-spot="${c.pinId}" data-slabel="${esc(c.name)}" data-owner="${q.id}" title="地图定位">${ico('pin')}定位</button></div>`;
+    }).join('');
+    return `<div class="p-sec"><h3>关联收集清单<span class="p-sec-count ${allDone ? 'ok' : ''}">${got}/${items.length}</span></h3><div class="p-cl-list">${rows}</div></div>`;
+  }
+
+  function renderPinbar(bar) {
+    const { model, byId, pinPlace } = ctx;
+    const sp = model.spot;
+    const show = Boolean(sp && !model.open);
+    bar.hidden = !show;
+    if (!show) return;
+    const owner = byId.get(sp.quest);
+    bar.innerHTML = `<span>${ico('pin')} ${esc(sp.label)} · ${esc(pinPlace(sp.id))}</span>${owner ? `<button id="reopen">返回《${esc(owner.name)}》</button>` : ''}<button id="clearspot" aria-label="清除定位">×</button>`;
+  }
+
+  function renderCard(q, { qAnchor, isThread, threadHtml, isCollect }) {
+    const { links, neighbors, kindIco, regions, marks, done, model, questDetails } = ctx;
+    const rels = { prereqs: [], unlocks: [], material: [], optional: [], ending: [], story: [] };
+    for (const { i, id } of neighbors(q.id)) {
+      const [from, , type, , , role] = links[i];
+      if (type === 'main') continue;
+      const incoming = from !== q.id;
+      const group = role === 'prereq' ? (incoming ? 'prereqs' : 'unlocks') : role;
+      const dir = role === 'optional' || role === 'story' ? '·' : incoming ? '←' : '→';
+      rels[group].push({ i, oid: id, dir });
+    }
+    const activePin = qAnchor[0];
+    const isDone = done.has(q.id);
+    const pins = q.pins.map(([id, l]) => `<button class="chip ${(model.spot ? model.spot.id === id : id === activePin) ? 'active' : ''}" data-locate="${id}" data-slabel="${esc(l)}" data-owner="${q.id}">${ico('pin')}${esc(l)}</button>`).join('');
+    return `<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(kindIco[q.kind])}${q.kind}${q.kind === '主线' ? ' ' + q.num : ''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(qAnchor[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone ? 'on' : ''}" data-done="${q.id}" aria-pressed="${isDone}">${doneCaption(isDone)}</button><button class="p-thread" data-thread-toggle aria-pressed="${isThread}">脉络</button><button type="button" class="p-icon-btn" data-copy-link aria-label="复制直达链接" title="复制直达链接">${ico('link')}</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
+      + (isCollect && !isThread ? '<div class="p-site-status" hidden><span role="status"></span><button type="button" data-clear-collect-site>清除定位</button></div>' : '')
+      + `<div class="p-body">`
+      + (isThread ? threadHtml : `<p class="p-intro">${esc(q.intro)}</p>`
+        + (q.warning ? `<p class="warning">注意：${esc(q.warning)}</p>` : '')
+        + renderSteps(q)
+        + renderQuestCollectibles(q)
+        + `<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div></div>`
+        + renderRelGroup('前置条件', rels.prereqs)
+        + renderLoot(q)
+        + renderRelGroup('道具与材料流转', rels.material)
+        + renderNpcs(q)
+        + renderCastNote(q, Boolean(questDetails[q.id]?.npcs?.length))
+        + (q.id === 'm9' ? `<div class="p-sec"><h3>结局条件</h3><div class="p-cards"><div class="p-card"><span class="p-card-desc">结局分支在与冷荼开战前锁定：未完成《湖心秘密》→「湮灭」；完成《湖心秘密》但五龙柱不足五胜→「龙吟」；《湖心秘密》完成且龙柱五胜→「决战」（迎战左殇：真龙之躯）。六十六天模式耗尽天数为「饮恨」。</span></div></div></div>` : '')
+        + renderRelGroup('结局分支关联', rels.ending)
+        + renderRelGroup('后续影响', rels.unlocks)
+        + renderRelGroup('可选内容', rels.optional)
+        + renderRelGroup('相关剧情', rels.story))
+      + `</div>`;
+  }
+
+  return { init, doneCaption, renderSteps, renderCard, renderPinbar };
+})();
