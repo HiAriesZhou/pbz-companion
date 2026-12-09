@@ -117,13 +117,13 @@ window.PBZModes = (() => {
               <div class="sr-top">
                 <span class="sr-num">${String(idx + 1).padStart(2, '0')}</span>
                 <button class="sr-head-btn" data-sr-step="${idx}">${esc(s.title)}${!s.required ? '<span class="sr-opt-badge">可选</span>' : ''}</button>
-                <button class="sr-chk ${isDone ? 'on' : ''}" data-sr-done="${s.id}" aria-pressed="${isDone}">${isDone ? '✓' : '过'}</button>
+                <button class="sr-chk ${isDone ? 'on' : ''}" data-sr-done="${s.id}" aria-pressed="${isDone}" aria-label="${isDone ? '取消完成' : '标记完成'} ${esc(s.title)}">${isDone ? '✓ 已过' : '标为已过'}</button>
               </div>
               <p class="sr-note">${esc(s.note)}</p>
               ${prereqs ? `<div class="sr-links">${prereqs}</div>` : ''}
             </article>`;
           }).join('')}
-          <p class="mp-sub">${esc(route.summary)} 连线仅表示步骤顺序，不是可走路径。</p>
+          <p class="mp-sub mp-disclaimer">${esc(route.summary.replace(/（未计时验证）/g, ''))} <span>连线仅示步骤先后。</span></p>
         </div>
         <div class="mp-foot">
           <button data-sr-nav="-1" ${index <= 0 ? 'disabled' : ''}>上一步</button>
@@ -137,6 +137,11 @@ window.PBZModes = (() => {
       const {cats, category, items} = view;
       const zhangLocal = all.filter(c => c.group === 'zhang-treasures');
       const zhangGot = zhangLocal.filter(c => clDone.has(c.id)).length;
+      const zhangTotal = zhangLocal.length ? zhangLocal[0].groupTotal : 0;
+      const zhangAllGot = zhangLocal.length ? COLLECTIBLES.filter(c => c.group === 'zhang-treasures' && clDone.has(c.id)).length : 0;
+      const zhangNote = !zhangLocal.length ? '' : view.scope
+        ? `《妙手空空》本区已勾 ${zhangGot}/${zhangLocal.length} 件 · 全图 ${zhangAllGot}/${zhangTotal}`
+        : `《妙手空空》全图已勾 ${zhangAllGot}/${zhangTotal} 件`;
       panel.innerHTML = `
         <div class="mp-head">
           <div class="mp-head-row">
@@ -152,7 +157,7 @@ window.PBZModes = (() => {
           ${cats.map(cat => `<button class="mp-cat" data-cl-cat="${cat}" aria-pressed="${category === cat}">${cat}</button>`).join('')}
         </div>
         <div class="mp-body" tabindex="-1">
-          ${zhangLocal.length ? `<div class="cl-group-note">《妙手空空》已勾 ${zhangGot}/${zhangLocal.length} 件（此视图已录入；原任务共 ${zhangLocal[0].groupTotal} 件）。</div>` : ''}
+          ${zhangNote ? `<div class="cl-group-note">${zhangNote}</div>` : ''}
           ${items.length ? items.map(c => {
             const isDone = clDone.has(c.id);
             const active = view.locatedCollect === c;
@@ -191,6 +196,12 @@ window.PBZModes = (() => {
       }
       document.getElementById('lines').innerHTML = lines.join('');
 
+      // 预先将全部可见步骤坐标点写入避让区域，防止标牌遮挡相邻圆点。
+      for (let i = 0; i < coords.length; i++) {
+        if (!local(steps[i])) continue;
+        const [x, y] = coords[i];
+        taken.push({ x: x - 7, y: y - 7, w: 14, h: 14 });
+      }
       const nodes = steps.map((s, idx) => {
         if (!local(s)) return '';
         const [x, y] = coords[idx];
@@ -214,6 +225,14 @@ window.PBZModes = (() => {
       if (summarize) { renderNodes([]); return true; }
       const visible = new Set(view.items.map(c => c.id));
       const {locatedCollect} = view;
+      // 预先将当前区域收集点坐标圆点写入避让区域，防止标牌遮挡相邻圆点。
+      const seenPins = new Set();
+      for (const c of view.all) {
+        if (seenPins.has(c.pinId)) continue;
+        seenPins.add(c.pinId);
+        const [wx, wy] = mapPoint(c.pinId), x = sx(wx), y = sy(wy);
+        taken.push({ x: x - 7, y: y - 7, w: 14, h: 14 });
+      }
       function placeItem(c, avoid = null) {
         const [wx, wy] = mapPoint(c.pinId), x = sx(wx), y = sy(wy);
         const w = Math.ceil(textWidth('✓ ' + c.name, 11.5)) + 16, h = 22;

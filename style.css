@@ -131,6 +131,9 @@ h1,h2,h3,p{margin:0}
 .p-steps{padding-left:18px;margin:0;font-size:13px;line-height:1.7;color:#d6d0c3}
 .p-steps li+li{margin-top:5px}
 .p-steps li::marker{color:var(--gold);font-weight:600}
+.p-notes{margin:0;padding-left:16px;font-size:12.5px;line-height:1.62;color:#c7c1b4}
+.p-notes li+li{margin-top:4px}
+.p-notes li::marker{color:rgba(207,169,104,.65)}
 
 .p-cards{display:flex;flex-direction:column;gap:7px}
 .p-card{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:7px;background:var(--card);border:1px solid var(--edge-soft)}

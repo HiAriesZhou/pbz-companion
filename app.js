@@ -214,7 +214,7 @@ function renderRelGroup(title,items){
 function renderLoot(q){
  const items=QUEST_DETAILS[q.id]?.loot||[];
  if(!items.length)return '';
- return `<div class="p-sec"><h3>道具与线索</h3><div class="p-cards">${items.map(([type,name,desc,pid])=>{
+ return `<div class="p-sec"><h3>关键道具与线索</h3><div class="p-cards">${items.map(([type,name,desc,pid])=>{
   const meta=LINK_META[type]||LINK_META.clue,active=model.spot&&model.spot.id===pid&&model.spot.label===name;
   const loc=pid?`<button class="p-loc-btn ${active?'active':''}" data-spot="${pid}" data-slabel="${esc(name)}" data-owner="${q.id}">${ico('pin')}${esc(pinPlace(pid))}</button>`:'';
   return `<div class="p-card"><div class="p-card-top"><span class="p-card-name"><span class="f-kind t-${type}">${meta.ico?ico(meta.ico):''}${meta.name}</span>${esc(name)}</span>${loc}</div><span class="p-card-desc">${esc(desc)}</span></div>`;
@@ -228,6 +228,11 @@ function renderNpcs(q){
   const loc=pid?`<button class="p-loc-btn ${active?'active':''}" data-spot="${pid}" data-slabel="${esc(name)}" data-owner="${q.id}">${ico('pin')}${esc(pinPlace(pid))}</button>`:'';
   return `<div class="p-card"><div class="p-card-top"><span class="p-card-name">${ico('npc')}${esc(name)}</span>${loc}</div><span class="p-card-desc">${esc(role)}</span></div>`;
  }).join('')}</div></div>`;
+}
+function renderCastNote(q,hasNpcs){
+ const notes=(q.cast||'').split('|').map(s=>s.trim()).filter(Boolean);
+ if(!notes.length)return '';
+ return `<div class="p-sec"><h3>${hasNpcs?'要点补充':'相关线索'}</h3><ul class="p-notes">${notes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
 }
 function renderPinbar(){
  const bar=$('pinbar'),sp=model.spot;
@@ -346,12 +351,13 @@ function renderPopup(){
  +`<div class="p-body">`
  +(thread?renderThreads(threadView()):`<p class="p-intro">${esc(q.intro)}</p>`
  +(q.warning?`<p class="warning">注意：${esc(q.warning)}</p>`:'')
- +renderRelGroup('前置条件',rels.prereqs)
- +renderRelGroup('材料与任务物品',rels.material)
- +renderLoot(q)
- +(renderNpcs(q)||`<div class="p-sec"><h3>相关线索</h3><p class="p-card-desc">${esc(q.cast.replaceAll('|',' '))}</p></div>`)
  +`<div class="p-sec"><h3>任务流程</h3><ol class="p-steps">${q.tasks.split('|').map(t=>`<li>${esc(t)}</li>`).join('')}</ol></div>`
  +`<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div></div>`
+ +renderRelGroup('前置条件',rels.prereqs)
+ +renderLoot(q)
+ +renderRelGroup('道具与材料流转',rels.material)
+ +renderNpcs(q)
+ +renderCastNote(q,Boolean(QUEST_DETAILS[q.id]?.npcs?.length))
  +(q.id==='m9'?`<div class="p-sec"><h3>结局条件</h3><div class="p-cards"><div class="p-card"><span class="p-card-desc">结局分支在与冷荼开战前锁定：未完成《湖心秘密》→「湮灭」；完成《湖心秘密》但五龙柱不足五胜→「龙吟」；《湖心秘密》完成且龙柱五胜→「决战」（迎战左殇：真龙之躯）。六十六天模式耗尽天数为「饮恨」。</span></div></div></div>`:'')
  +renderRelGroup('结局分支关联',rels.ending)
  +renderRelGroup('后续影响',rels.unlocks)
