@@ -41,7 +41,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "庞镇寻宝四件之一，交由庞镇妙手小张。"
+    "hint": "庞镇寻宝四件之一；需先扑灭市集拱门的火再取，交由庞镇妙手小张。"
   },
   {
     "id": "c-xm-mirror",
@@ -52,7 +52,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "戏梦山庄三件珍宝之一，集齐交付得月雷华灯。"
+    "hint": "位于戏梦山庄演武场侧屋；集齐山庄三件交由小张可得月雷华灯。"
   },
   {
     "id": "c-xm-sachet",
@@ -63,7 +63,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "戏梦山庄三件珍宝之一，集齐交付得月雷华灯。"
+    "hint": "位于戏梦山庄戏园内；集齐山庄三件交由小张可得月雷华灯。"
   },
   {
     "id": "c-xm-hairpin",
@@ -74,7 +74,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "戏梦山庄三件珍宝之一，集齐交付得月雷华灯。"
+    "hint": "位于戏梦山庄完美人偶处；集齐山庄三件交由小张可得月雷华灯。"
   },
   {
     "id": "c-pz-lion1",
@@ -85,7 +85,7 @@
     "questId": "lion-dance",
     "group": "lion-dance",
     "groupTotal": 6,
-    "hint": "庞镇舞狮尊主六段记忆之花之一。"
+    "hint": "庞镇市集敞门屋内；舞狮尊主六段记忆之一。"
   },
   {
     "id": "c-pz-lion2",
@@ -96,7 +96,7 @@
     "questId": "lion-dance",
     "group": "lion-dance",
     "groupTotal": 6,
-    "hint": "庞镇舞狮尊主六段记忆之花之一。"
+    "hint": "庞镇黄家宅邸前路口的手推车旁；舞狮尊主六段记忆之一。"
   },
   {
     "id": "c-pz-lion3",
@@ -107,7 +107,7 @@
     "questId": "lion-dance",
     "group": "lion-dance",
     "groupTotal": 6,
-    "hint": "庞镇舞狮尊主六段记忆之花之一。"
+    "hint": "从庞镇鬼差高手斩骑战场右边上楼拾取；舞狮尊主六段记忆之一。"
   },
   {
     "id": "c-pz-lion4",
@@ -118,7 +118,7 @@
     "questId": "lion-dance",
     "group": "lion-dance",
     "groupTotal": 6,
-    "hint": "庞镇舞狮尊主六段记忆之花之一。"
+    "hint": "经庞镇狭窄民居滑索至对面院落拾取；舞狮尊主六段记忆之一。"
   },
   {
     "id": "c-pz-lion5",
@@ -129,7 +129,7 @@
     "questId": "lion-dance",
     "group": "lion-dance",
     "groupTotal": 6,
-    "hint": "庞镇舞狮尊主六段记忆之花之一。"
+    "hint": "清完青蛇屋左后方屋内敌人，从打开的双门出街拾取；舞狮尊主六段记忆之一。"
   },
   {
     "id": "c-pz-lion6",
@@ -140,7 +140,7 @@
     "questId": "lion-dance",
     "group": "lion-dance",
     "groupTotal": 6,
-    "hint": "庞镇舞狮尊主六段记忆之花之一。"
+    "hint": "祠堂广场败长鸿、探玉儿家后回战场取师门钥匙，开舞狮馆正门于主殿前拾取。"
   },
   {
     "id": "c-pz-den",
@@ -184,7 +184,7 @@
     "questId": "blood",
     "group": "blood",
     "groupTotal": 5,
-    "hint": "入庄后沿连廊西端跳下木平台抵达，五龙柱之一。"
+    "hint": "入庄后沿连廊西端跳下木平台抵达；需击败对手，五龙柱全胜获暗魔天堡面具并解锁真结局二阶段。"
   },
   {
     "id": "c-forest-snuff",
@@ -195,7 +195,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "血色森林三件珍宝之一。"
+    "hint": "血色森林三件珍宝之一，集齐后交由飞贼营地旁的妙手小张。"
   },
   {
     "id": "c-forest-seal",
@@ -206,7 +206,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "血色森林三件珍宝之一。"
+    "hint": "血色森林三件珍宝之一，集齐后交由飞贼营地旁的妙手小张。"
   },
   {
     "id": "c-forest-crossbow",
@@ -217,7 +217,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "血色森林三件珍宝之一。"
+    "hint": "血色森林三件珍宝之一，集齐后交由飞贼营地旁的妙手小张。"
   },
   {
     "id": "c-banyan-912501",
@@ -228,7 +228,7 @@
     "questId": "banyan",
     "group": "banyan",
     "groupTotal": 5,
-    "hint": "完成该地大榕树幻境重战。"
+    "hint": "血色森林迷雾消散处下方大榕树，完成幻境重战得榕树之心。"
   },
   {
     "id": "c-banyan-912961",
@@ -239,7 +239,7 @@
     "questId": "banyan",
     "group": "banyan",
     "groupTotal": 5,
-    "hint": "完成该地大榕树幻境重战。"
+    "hint": "正道大营夕阳小径大榕树，完成幻境重战得榕树之心。"
   },
   {
     "id": "c-banyan-913219",
@@ -250,7 +250,7 @@
     "questId": "banyan",
     "group": "banyan",
     "groupTotal": 5,
-    "hint": "完成该地大榕树幻境重战。"
+    "hint": "梅谷湖湖中榕树岛大榕树，完成幻境重战得榕树之心。"
   },
   {
     "id": "c-banyan-913731",
@@ -261,7 +261,7 @@
     "questId": "banyan",
     "group": "banyan",
     "groupTotal": 5,
-    "hint": "完成该地大榕树幻境重战。"
+    "hint": "枷笼山宗祠外山门大榕树，完成幻境重战得榕树之心。"
   },
   {
     "id": "c-blood-912315",
@@ -272,7 +272,7 @@
     "questId": "blood",
     "group": "blood",
     "groupTotal": 5,
-    "hint": "挑战并击败该处龙柱对手；只发现龙柱不算完成。"
+    "hint": "悲泣溪谷龙柱；挑战并击败对手（只发现不算），五龙柱全胜解锁真结局二阶段。"
   },
   {
     "id": "c-blood-912484",
@@ -283,7 +283,7 @@
     "questId": "blood",
     "group": "blood",
     "groupTotal": 5,
-    "hint": "挑战并击败该处龙柱对手；只发现龙柱不算完成。"
+    "hint": "血色森林镜林龙柱；挑战并击败对手（只发现不算），五龙柱全胜解锁真结局二阶段。"
   },
   {
     "id": "c-blood-913637",
@@ -294,7 +294,7 @@
     "questId": "blood",
     "group": "blood",
     "groupTotal": 5,
-    "hint": "挑战并击败该处龙柱对手；只发现龙柱不算完成。"
+    "hint": "梅谷湖湖中龙柱；挑战并击败对手（只发现不算），五龙柱全胜解锁真结局二阶段。"
   },
   {
     "id": "c-blood-913615",
@@ -305,7 +305,7 @@
     "questId": "blood",
     "group": "blood",
     "groupTotal": 5,
-    "hint": "挑战并击败该处龙柱对手；只发现龙柱不算完成。"
+    "hint": "梅谷湖幻术师遗迹内（需护法四像镜开启）；击败对手，五龙柱全胜解锁真结局二阶段。"
   },
   {
     "id": "c-zhang-dens-912375",
@@ -316,7 +316,7 @@
     "questId": "zhang-dens",
     "group": "zhang-dens",
     "groupTotal": 5,
-    "hint": "在该处寻找妙手小张。"
+    "hint": "从挂笼小道进洞放下悬笼救出小张后，在飞贼营地旁找到第一处藏身处。"
   },
   {
     "id": "c-zhang-dens-912657",
@@ -327,7 +327,7 @@
     "questId": "zhang-dens",
     "group": "zhang-dens",
     "groupTotal": 5,
-    "hint": "在该处寻找妙手小张。"
+    "hint": "陆家村由大廊桥下到河边山洞，五处小张藏身处之一。"
   },
   {
     "id": "c-zhang-dens-913221",
@@ -338,7 +338,7 @@
     "questId": "zhang-dens",
     "group": "zhang-dens",
     "groupTotal": 5,
-    "hint": "在该处寻找妙手小张。"
+    "hint": "梅谷村西岛船坞另一侧，五处小张藏身处之一。"
   },
   {
     "id": "c-zhang-treasures-912640",
@@ -349,7 +349,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "拾取后可交给该地的妙手小张。"
+    "hint": "陆家村三件珍宝之一，集齐后交由大廊桥下河边山洞的妙手小张。"
   },
   {
     "id": "c-zhang-treasures-912700",
@@ -360,7 +360,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "拾取后可交给该地的妙手小张。"
+    "hint": "陆家村三件珍宝之一，集齐后交由大廊桥下河边山洞的妙手小张。"
   },
   {
     "id": "c-zhang-treasures-912771",
@@ -371,7 +371,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "拾取后可交给该地的妙手小张。"
+    "hint": "陆家村三件珍宝之一，集齐后交由大廊桥下河边山洞的妙手小张。"
   },
   {
     "id": "c-zhang-treasures-914534",
@@ -382,7 +382,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "拾取后可交给该地的妙手小张。"
+    "hint": "梅谷湖三件珍宝之一，集齐后交由梅谷村西岛船坞另一侧的妙手小张。"
   },
   {
     "id": "c-zhang-treasures-913518",
@@ -393,7 +393,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "拾取后可交给该地的妙手小张。"
+    "hint": "位于梅谷湖幻术师遗迹内（需护法四像镜开启），梅谷湖三件珍宝之一。"
   },
   {
     "id": "c-zhang-treasures-913363",
@@ -404,7 +404,7 @@
     "questId": "zhang-treasures",
     "group": "zhang-treasures",
     "groupTotal": 16,
-    "hint": "拾取后可交给该地的妙手小张。"
+    "hint": "位于梅谷湖幻术师遗迹内（需护法四像镜开启），梅谷湖三件珍宝之一。"
   },
   {
     "id": "c-resonant-strings-912477",
@@ -415,7 +415,7 @@
     "questId": "resonant-strings",
     "group": "resonant-strings",
     "groupTotal": 6,
-    "hint": "白赤练开战前集齐六朵，可触发弦者助战。"
+    "hint": "镜林入口下方隧道内；白赤练开战前集齐六朵可触发弦者助战。"
   },
   {
     "id": "c-resonant-strings-912488",
@@ -426,7 +426,7 @@
     "questId": "resonant-strings",
     "group": "resonant-strings",
     "groupTotal": 6,
-    "hint": "白赤练开战前集齐六朵，可触发弦者助战。"
+    "hint": "血色森林遗冢地；白赤练开战前集齐六朵可触发弦者助战。"
   },
   {
     "id": "c-resonant-strings-912499",
@@ -437,7 +437,7 @@
     "questId": "resonant-strings",
     "group": "resonant-strings",
     "groupTotal": 6,
-    "hint": "白赤练开战前集齐六朵，可触发弦者助战。"
+    "hint": "迷雾森林中央；白赤练开战前集齐六朵可触发弦者助战。"
   },
   {
     "id": "c-resonant-strings-912504",
@@ -448,7 +448,7 @@
     "questId": "resonant-strings",
     "group": "resonant-strings",
     "groupTotal": 6,
-    "hint": "白赤练开战前集齐六朵，可触发弦者助战。"
+    "hint": "迷雾消散处下方；白赤练开战前集齐六朵可触发弦者助战。"
   },
   {
     "id": "c-resonant-strings-912509",
@@ -459,7 +459,7 @@
     "questId": "resonant-strings",
     "group": "resonant-strings",
     "groupTotal": 6,
-    "hint": "白赤练开战前集齐六朵，可触发弦者助战。"
+    "hint": "镜林深处铃铛旁；白赤练开战前集齐六朵可触发弦者助战。"
   },
   {
     "id": "c-resonant-strings-912513",
@@ -470,7 +470,7 @@
     "questId": "resonant-strings",
     "group": "resonant-strings",
     "groupTotal": 6,
-    "hint": "白赤练开战前集齐六朵，可触发弦者助战。"
+    "hint": "镜林深处铃铛后方通道；白赤练开战前集齐六朵可触发弦者助战。"
   },
   {
     "id": "c-young-mistress-912604",
@@ -481,7 +481,7 @@
     "questId": "young-mistress",
     "group": "young-mistress",
     "groupTotal": 5,
-    "hint": "挑战沐小葵前集齐五条，可解锁第三阶段。"
+    "hint": "进村击败守门人后查看木桥旁的树；战前集齐五条解锁沐小葵第三阶段（可得妖锯）。"
   },
   {
     "id": "c-young-mistress-912625",
@@ -492,7 +492,7 @@
     "questId": "young-mistress",
     "group": "young-mistress",
     "groupTotal": 5,
-    "hint": "挑战沐小葵前集齐五条，可解锁第三阶段。"
+    "hint": "幽蓝萤火之庙前的树枝；战前集齐五条解锁沐小葵第三阶段（可得妖锯）。"
   },
   {
     "id": "c-young-mistress-912679",
@@ -503,7 +503,7 @@
     "questId": "young-mistress",
     "group": "young-mistress",
     "groupTotal": 5,
-    "hint": "挑战沐小葵前集齐五条，可解锁第三阶段。"
+    "hint": "清除大廊桥红丝线并过桥后拾取；战前集齐五条解锁沐小葵第三阶段（可得妖锯）。"
   },
   {
     "id": "c-young-mistress-912693",
@@ -514,7 +514,7 @@
     "questId": "young-mistress",
     "group": "young-mistress",
     "groupTotal": 5,
-    "hint": "挑战沐小葵前集齐五条，可解锁第三阶段。"
+    "hint": "击败毕远掌门残躯后，于圣母雕像场铃铛处拾取；集齐五条解锁沐小葵第三阶段。"
   },
   {
     "id": "c-young-mistress-912795",
@@ -525,7 +525,7 @@
     "questId": "young-mistress",
     "group": "young-mistress",
     "groupTotal": 5,
-    "hint": "挑战沐小葵前集齐五条，可解锁第三阶段。"
+    "hint": "解除三人偶水井封锁后，下井沿路至木桥右侧拾取；集齐五条解锁沐小葵第三阶段。"
   },
   {
     "id": "c-seven-stars-913014",
@@ -536,7 +536,7 @@
     "questId": "seven-stars",
     "group": "seven-stars",
     "groupTotal": 6,
-    "hint": "只记录七星弟子的记忆，不计大师兄战。"
+    "hint": "正道大营栈道、高塔与鸽舍一带；只计七星弟子记忆之花，击败大师兄不代替拾花。"
   },
   {
     "id": "c-seven-stars-913008",
@@ -547,7 +547,7 @@
     "questId": "seven-stars",
     "group": "seven-stars",
     "groupTotal": 6,
-    "hint": "只记录七星弟子的记忆，不计大师兄战。"
+    "hint": "正道大营栈道、高塔与鸽舍一带；只计七星弟子记忆之花，击败大师兄不代替拾花。"
   },
   {
     "id": "c-seven-stars-912999",
@@ -558,7 +558,7 @@
     "questId": "seven-stars",
     "group": "seven-stars",
     "groupTotal": 6,
-    "hint": "只记录七星弟子的记忆，不计大师兄战。"
+    "hint": "正道大营栈道、高塔与鸽舍一带；只计七星弟子记忆之花，击败大师兄不代替拾花。"
   },
   {
     "id": "c-seven-stars-913010",
@@ -569,7 +569,7 @@
     "questId": "seven-stars",
     "group": "seven-stars",
     "groupTotal": 6,
-    "hint": "只记录七星弟子的记忆，不计大师兄战。"
+    "hint": "正道大营栈道、高塔与鸽舍一带；只计七星弟子记忆之花，击败大师兄不代替拾花。"
   },
   {
     "id": "c-seven-stars-913011",
@@ -580,7 +580,7 @@
     "questId": "seven-stars",
     "group": "seven-stars",
     "groupTotal": 6,
-    "hint": "只记录七星弟子的记忆，不计大师兄战。"
+    "hint": "正道大营栈道、高塔与鸽舍一带；只计七星弟子记忆之花，击败大师兄不代替拾花。"
   },
   {
     "id": "c-seven-stars-913007",
@@ -591,7 +591,7 @@
     "questId": "seven-stars",
     "group": "seven-stars",
     "groupTotal": 6,
-    "hint": "只记录七星弟子的记忆，不计大师兄战。"
+    "hint": "正道大营栈道、高塔与鸽舍一带；只计七星弟子记忆之花，击败大师兄不代替拾花。"
   },
   {
     "id": "c-white-shadow-913322",
@@ -602,7 +602,7 @@
     "questId": "white-shadow",
     "group": "white-shadow",
     "groupTotal": 6,
-    "hint": "记录风雪刀客的记忆之花，不计同名武器。"
+    "hint": "梅谷湖沉船与幻术师遗迹一带（遗迹需护法四像镜开启）；与同名武器分开记录。"
   },
   {
     "id": "c-white-shadow-913294",
@@ -613,7 +613,7 @@
     "questId": "white-shadow",
     "group": "white-shadow",
     "groupTotal": 6,
-    "hint": "记录风雪刀客的记忆之花，不计同名武器。"
+    "hint": "梅谷湖沉船与幻术师遗迹一带（遗迹需护法四像镜开启）；与同名武器分开记录。"
   },
   {
     "id": "c-white-shadow-913309",
@@ -624,7 +624,7 @@
     "questId": "white-shadow",
     "group": "white-shadow",
     "groupTotal": 6,
-    "hint": "记录风雪刀客的记忆之花，不计同名武器。"
+    "hint": "梅谷湖沉船与幻术师遗迹一带（遗迹需护法四像镜开启）；与同名武器分开记录。"
   },
   {
     "id": "c-white-shadow-913318",
@@ -635,7 +635,7 @@
     "questId": "white-shadow",
     "group": "white-shadow",
     "groupTotal": 6,
-    "hint": "记录风雪刀客的记忆之花，不计同名武器。"
+    "hint": "梅谷湖沉船与幻术师遗迹一带（遗迹需护法四像镜开启）；与同名武器分开记录。"
   },
   {
     "id": "c-white-shadow-913319",
@@ -646,7 +646,7 @@
     "questId": "white-shadow",
     "group": "white-shadow",
     "groupTotal": 6,
-    "hint": "记录风雪刀客的记忆之花，不计同名武器。"
+    "hint": "梅谷湖沉船与幻术师遗迹一带（遗迹需护法四像镜开启）；与同名武器分开记录。"
   },
   {
     "id": "c-white-shadow-913296",
@@ -657,7 +657,7 @@
     "questId": "white-shadow",
     "group": "white-shadow",
     "groupTotal": 6,
-    "hint": "记录风雪刀客的记忆之花，不计同名武器。"
+    "hint": "梅谷湖沉船与幻术师遗迹一带（遗迹需护法四像镜开启）；与同名武器分开记录。"
   },
   {
     "id": "c-justice-tarnished-913756",
@@ -668,7 +668,7 @@
     "questId": "justice-tarnished",
     "group": "justice-tarnished",
     "groupTotal": 6,
-    "hint": "记录荒行子的记忆之花。"
+    "hint": "枷笼山外侧营地、囚笼道、横刀平台与宗祠一带；击败荒行子不代替拾花。"
   },
   {
     "id": "c-justice-tarnished-913753",
@@ -679,7 +679,7 @@
     "questId": "justice-tarnished",
     "group": "justice-tarnished",
     "groupTotal": 6,
-    "hint": "记录荒行子的记忆之花。"
+    "hint": "枷笼山外侧营地、囚笼道、横刀平台与宗祠一带；击败荒行子不代替拾花。"
   },
   {
     "id": "c-justice-tarnished-913754",
@@ -690,7 +690,7 @@
     "questId": "justice-tarnished",
     "group": "justice-tarnished",
     "groupTotal": 6,
-    "hint": "记录荒行子的记忆之花。"
+    "hint": "枷笼山外侧营地、囚笼道、横刀平台与宗祠一带；击败荒行子不代替拾花。"
   },
   {
     "id": "c-justice-tarnished-913751",
@@ -701,7 +701,7 @@
     "questId": "justice-tarnished",
     "group": "justice-tarnished",
     "groupTotal": 6,
-    "hint": "记录荒行子的记忆之花。"
+    "hint": "枷笼山外侧营地、囚笼道、横刀平台与宗祠一带；击败荒行子不代替拾花。"
   },
   {
     "id": "c-justice-tarnished-913752",
@@ -712,7 +712,7 @@
     "questId": "justice-tarnished",
     "group": "justice-tarnished",
     "groupTotal": 6,
-    "hint": "记录荒行子的记忆之花。"
+    "hint": "枷笼山外侧营地、囚笼道、横刀平台与宗祠一带；击败荒行子不代替拾花。"
   },
   {
     "id": "c-justice-tarnished-913755",
@@ -723,7 +723,7 @@
     "questId": "justice-tarnished",
     "group": "justice-tarnished",
     "groupTotal": 6,
-    "hint": "记录荒行子的记忆之花。"
+    "hint": "枷笼山外侧营地、囚笼道、横刀平台与宗祠一带；击败荒行子不代替拾花。"
   },
   {
     "id": "c-duanhun-memories-914010",
@@ -734,7 +734,7 @@
     "questId": "m9",
     "group": "duanhun-memories",
     "groupTotal": 6,
-    "hint": "断魂山段记录的记忆之花。"
+    "hint": "断魂山段记录的记忆之花，可在推进主线《断魂》途中顺路拾取。"
   },
   {
     "id": "c-duanhun-memories-914012",
@@ -745,7 +745,7 @@
     "questId": "m9",
     "group": "duanhun-memories",
     "groupTotal": 6,
-    "hint": "断魂山段记录的记忆之花。"
+    "hint": "断魂山段记录的记忆之花，可在推进主线《断魂》途中顺路拾取。"
   },
   {
     "id": "c-duanhun-memories-914009",
@@ -756,7 +756,7 @@
     "questId": "m9",
     "group": "duanhun-memories",
     "groupTotal": 6,
-    "hint": "断魂山段记录的记忆之花。"
+    "hint": "断魂山段记录的记忆之花，可在推进主线《断魂》途中顺路拾取。"
   },
   {
     "id": "c-duanhun-memories-914011",
@@ -767,7 +767,7 @@
     "questId": "m9",
     "group": "duanhun-memories",
     "groupTotal": 6,
-    "hint": "断魂山段记录的记忆之花。"
+    "hint": "断魂山段记录的记忆之花，可在推进主线《断魂》途中顺路拾取。"
   },
   {
     "id": "c-duanhun-memories-914014",
@@ -778,7 +778,7 @@
     "questId": "m9",
     "group": "duanhun-memories",
     "groupTotal": 6,
-    "hint": "断魂山段记录的记忆之花。"
+    "hint": "断魂山段记录的记忆之花，可在推进主线《断魂》途中顺路拾取。"
   },
   {
     "id": "c-duanhun-memories-914013",
@@ -789,7 +789,7 @@
     "questId": "m9",
     "group": "duanhun-memories",
     "groupTotal": 6,
-    "hint": "断魂山段记录的记忆之花。"
+    "hint": "断魂山段记录的记忆之花，可在推进主线《断魂》途中顺路拾取。"
   },
   {
     "id": "c-limb-saw-914086",
