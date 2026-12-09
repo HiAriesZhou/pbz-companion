@@ -21,6 +21,13 @@ const LINK_META={
 };
 const STORE_KEY='pb0-quest-done-v1';
 const {done,toggle:toggleQuestProgress}=PBZProgress.createStore('quest',STORE_KEY,byId.keys());
+const stepIds=quests.flatMap(q=>q.tasks.split('|').map((_,i)=>`${q.id}:${i}`));
+const {done:stepDone,toggle:toggleStepProgress}=PBZProgress.createStore('qstep',null,stepIds);
+const collectiblesByQuest=new Map();
+for(const c of COLLECTIBLES){
+ if(!collectiblesByQuest.has(c.questId))collectiblesByQuest.set(c.questId,[]);
+ collectiblesByQuest.get(c.questId).push(c);
+}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const textWidth=(s,fs)=>[...s].reduce((w,ch)=>w+(/[\x00-\x7f·]/.test(ch)?fs*.56:fs),0);
 const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null,hideDone:false},cam={cx:500,cy:310,k:1},size={w:0,h:0};
@@ -302,6 +309,30 @@ function renderCastNote(q,hasNpcs){
  if(!notes.length)return '';
  return `<div class="p-sec"><h3>${hasNpcs?'要点补充':'相关线索'}</h3><ul class="p-notes">${notes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
 }
+function renderSteps(q){
+ const steps=q.tasks.split('|').map(s=>s.trim()).filter(Boolean);
+ const got=steps.filter((_,i)=>stepDone.has(`${q.id}:${i}`)).length;
+ const allDone=steps.length>0&&got===steps.length;
+ const rows=steps.map((text,i)=>{
+  const sid=`${q.id}:${i}`,checked=stepDone.has(sid);
+  return `<li class="p-step-item ${checked?'done':''}"><button type="button" class="p-step-btn" data-step-toggle="${sid}" aria-pressed="${checked}"><span class="p-step-box ${checked?'on':''}" aria-hidden="true">${checked?'✓':String(i+1).padStart(2,'0')}</span><span class="p-step-text">${esc(text)}</span></button></li>`;
+ }).join('');
+ const prompt=steps.length>1&&allDone&&!done.has(q.id)?`<div class="p-step-done-tip"><span>全部流程步骤已勾选</span><button type="button" class="p-suggest-btn" data-done="${q.id}">标为已完成</button></div>`:'';
+ return `<div class="p-sec"><h3>任务流程<span class="p-sec-count ${allDone?'ok':''}">${got}/${steps.length}</span></h3><ol class="p-steps p-steps-check">${rows}</ol>${prompt}</div>`;
+}
+function renderQuestCollectibles(q){
+ const items=collectiblesByQuest.get(q.id)||[];
+ if(!items.length)return '';
+ const got=items.filter(c=>PBZModes.clDone.has(c.id)).length;
+ const allDone=got===items.length;
+ const rows=items.map(c=>{
+  const checked=PBZModes.clDone.has(c.id);
+  const active=model.spot&&model.spot.id===c.pinId&&model.spot.label===c.name;
+  const rName=regions[c.region]||'';
+  return `<div class="p-cl-row ${checked?'done':''}"><button type="button" class="p-cl-chk ${checked?'on':''}" data-quest-collect="${esc(c.id)}" aria-pressed="${checked}" aria-label="${checked?'取消已收集':'标为已收集'} ${esc(c.name)}">${checked?'✓':''}</button><div class="p-cl-main"><div class="p-cl-top"><span class="p-cl-name">${esc(c.name)}</span><span class="p-cl-tag">${esc(rName)}</span></div><span class="p-cl-hint">${esc(c.hint)}</span></div><button type="button" class="p-loc-btn ${active?'active':''}" data-spot="${c.pinId}" data-slabel="${esc(c.name)}" data-owner="${q.id}" title="地图定位">${ico('pin')}定位</button></div>`;
+ }).join('');
+ return `<div class="p-sec"><h3>关联收集清单<span class="p-sec-count ${allDone?'ok':''}">${got}/${items.length}</span></h3><div class="p-cl-list">${rows}</div></div>`;
+}
 function renderPinbar(){
  const bar=$('pinbar'),sp=model.spot;
  const show=Boolean(sp&&!model.open);
@@ -427,7 +458,8 @@ function renderPopup(){
  +`<div class="p-body">`
  +(thread?renderThreads(threadView()):`<p class="p-intro">${esc(q.intro)}</p>`
  +(q.warning?`<p class="warning">注意：${esc(q.warning)}</p>`:'')
- +`<div class="p-sec"><h3>任务流程</h3><ol class="p-steps">${q.tasks.split('|').map(t=>`<li>${esc(t)}</li>`).join('')}</ol></div>`
+ +renderSteps(q)
+ +renderQuestCollectibles(q)
  +`<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div></div>`
  +renderRelGroup('前置条件',rels.prereqs)
  +renderLoot(q)
@@ -810,14 +842,29 @@ function toggleDone(button){
  // 筛选会改变可见节点；脉络排版还依赖卡片大小。两者仍按完整视图更新。
  if(model.hideDone||thread||!q||model.picked!==id){update();return}
  const checked=done.has(id);
- button.classList.toggle('on',checked);
- button.setAttribute('aria-pressed',String(checked));
- button.innerHTML=doneCaption(checked);
+ const headBtn=$('popup').querySelector(`.p-done[data-done="${CSS.escape(id)}"]`);
+ if(headBtn){
+  headBtn.classList.toggle('on',checked);
+  headBtn.setAttribute('aria-pressed',String(checked));
+  headBtn.innerHTML=doneCaption(checked);
+ }
+ $('popup').querySelector('.p-step-done-tip')?.remove();
  const node=$('labels').querySelector(`[data-pick="${CSS.escape(id)}"]`);
- if(!node)return;
- node.classList.toggle('done',checked);
- node.setAttribute('aria-label',questNodeLabel(q,node.classList.contains('regional-entry'),checked,node.classList.contains('guest'),false));
- node.querySelector('.node-ico').setAttribute('href',`#ico-${checked?'check':KIND_ICO[q.kind]}`);
+ if(node){
+  node.classList.toggle('done',checked);
+  node.setAttribute('aria-label',questNodeLabel(q,node.classList.contains('regional-entry'),checked,node.classList.contains('guest'),false));
+  node.querySelector('.node-ico').setAttribute('href',`#ico-${checked?'check':KIND_ICO[q.kind]}`);
+ }
+ PBZOverview?.refresh();
+}
+function togglePopupPreservingScroll(fn,focusSelector){
+ const body=$('popup').querySelector('.p-body');
+ const scroll=body?body.scrollTop:0;
+ fn();
+ renderPopup();
+ const nextBody=$('popup').querySelector('.p-body');
+ if(nextBody)nextBody.scrollTop=scroll;
+ if(focusSelector)$('popup').querySelector(focusSelector)?.focus({preventScroll:true});
  PBZOverview?.refresh();
 }
 function refreshProgress(event){
@@ -877,6 +924,8 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.r){seekRegion(+d.r);return}
  if(d.regionJump!==undefined){const r=+d.regionJump;if(r===0)home();else seekRegion(r);return}
  if(d.done){toggleDone(b);return}
+ if(d.stepToggle){const sid=d.stepToggle;togglePopupPreservingScroll(()=>toggleStepProgress(sid),`[data-step-toggle="${CSS.escape(sid)}"]`);return}
+ if(d.questCollect){const cid=d.questCollect;togglePopupPreservingScroll(()=>PBZModes.toggleCollectible(cid),`[data-quest-collect="${CSS.escape(cid)}"]`);return}
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.collectSite){focusSpot(+d.collectSite,d.slabel,d.owner,true);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
