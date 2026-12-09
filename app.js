@@ -1050,3 +1050,6 @@ function layout(){const h=window.self===window.top?innerHeight:(innerWidth<650?6
 if(window.ResizeObserver)new ResizeObserver(()=>syncLegendBottom()).observe($('legend'));
 window.addEventListener('hashchange',applyHash);
 formTerrain();layout();applyHash();window.addEventListener('resize',layout);
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1'||location.hostname==='localhost')){
+ window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{})},{once:true});
+}

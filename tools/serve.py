@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PreviewHandler(SimpleHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.webmanifest': 'application/manifest+json'}
 
     def end_headers(self) -> None:
         self.send_header('Cache-Control', 'no-store')

@@ -124,7 +124,7 @@ python3 -I tools/serve.py
 
 在浏览器打开 <http://127.0.0.1:4173/>。预览脚本启用 HTTP/1.1 长连接与 `Cache-Control: no-store`，修改源文件后重新执行构建命令再刷新即可。
 
-执行 `tools/build.py` 时，脚本会先核验全部任务编号、地标引用、有向关系、脉络分组、速通起点与收集组计数，确认无误后再生成独立的静态产物目录 `dist/`，并为入口 HTML 引用的样式、数据、脚本与资源附加 8 位 SHA-256 内容哈希。部署到正式域名时传入 `--site-url` 参数即可把分享链接和海报地址写成完整 HTTPS 路径：
+执行 `tools/build.py` 时，脚本会先核验全部任务编号、地标引用、有向关系、脉络分组、速通起点与收集组计数，确认无误后再生成独立的静态产物目录 `dist/`，为入口 HTML 与 Web 应用清单（Web App Manifest）引用的样式、数据、脚本与图标附加 8 位 SHA-256 内容哈希，并按产物指纹生成离线缓存脚本 `dist/sw.js`（Service Worker）。部署到正式域名时传入 `--site-url` 参数即可把分享链接和海报地址写成完整 HTTPS 路径：
 
 ```sh
 python3 -I tools/build.py --site-url https://pbz.arieszhou.com
@@ -135,12 +135,13 @@ python3 -I tools/build.py --site-url https://pbz.arieszhou.com
 | 路径 | 用途 |
 | --- | --- |
 | `shell.html`、`style.css`、`map.css`、`modes.css` | 页面骨架、SVG 符号表与三层样式 |
+| `manifest.webmanifest` | 渐进式 Web 应用（PWA）安装清单，构建时注入图标内容哈希并由 `dist/sw.js` 提供离线缓存 |
 | `app.js`、`js/*.js` | 地图主控与分层缩放、标签避让布局、脉络图、详情卡、速通与收集视图、全局检索、江湖手札与进度存储 |
 | `geography.js` | 离线区域轮廓与地标坐标 |
 | `data/quests.json`、`data/routes.json`、`data/collectibles.json` | 任务正文、关系脉络、速通步骤与全收集条目（构建时校验并编译进 `dist/data/`） |
 | `assets/` | 站点图标、徽标与链接分享海报 |
 | `tools/` | 零依赖构建、本地预览、数据校验、浏览器回归与性能测量脚本 |
-| `wrangler.jsonc`、`_headers` | Cloudflare Workers 静态托管配置与安全响应头 |
+| `wrangler.jsonc`、`_headers` | Cloudflare Workers 静态托管配置、分层缓存策略与安全响应头 |
 | `REFERENCES.md` | 公开攻略出处、收录口径与地标编号索引 |
 
 ### 语法检查与回归测试
