@@ -69,6 +69,10 @@
   <symbol id="ico-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="8" cy="8" r="6.2"/><path d="M5.2 8.2L7.1 10.1L11 6"/>
   </symbol>
+  <!-- 检索：放大镜 -->
+  <symbol id="ico-search" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14"/>
+  </symbol>
 </defs></svg>
 <main id="atlas" aria-label="影之刃零交互任务地图">
 <div id="map" tabindex="0" role="group" aria-label="任务地图"><svg class="map-grid" aria-hidden="true" width="100%" height="100%"><defs>
@@ -86,7 +90,7 @@
     <p class="brand-slogan">刀锋所向，皆有迹可循</p>
   </div>
 </header>
-<div id="modes" role="group" aria-label="玩法视图"><button data-mode="quest" aria-pressed="true">任务</button><button data-mode="speedrun" aria-pressed="false">速通</button><button data-mode="collect" aria-pressed="false">全收集</button></div>
+<div id="modes" role="group" aria-label="玩法视图"><button data-mode="quest" aria-pressed="true">任务</button><button data-mode="speedrun" aria-pressed="false">速通</button><button data-mode="collect" aria-pressed="false">全收集</button><span class="modes-sep" aria-hidden="true"></span><button type="button" id="search-btn" aria-label="搜索任务、地标、人物、道具与收集品" title="全局检索 (⌘K 或 /)"><svg class="ico" aria-hidden="true"><use href="#ico-search"/></svg><span class="search-btn-label">检索</span><kbd class="kbd">/</kbd></button></div>
 <section id="legend" aria-label="地图图例与快速筛选">
   <div class="lg-head">
     <span class="lg-head-left">
@@ -123,5 +127,17 @@
 <div id="scrim" hidden></div>
 <section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
 <section id="mode-panel" role="region" aria-label="玩法路线与收集清单" hidden></section>
+<nav id="region-bar" aria-label="地区快速切换"><button type="button" data-region-jump="0" aria-pressed="true">全图</button><button type="button" data-region-jump="251" aria-pressed="false">悲泣溪谷</button><button type="button" data-region-jump="252" aria-pressed="false">血色森林</button><button type="button" data-region-jump="253" aria-pressed="false">陆家村</button><button type="button" data-region-jump="254" aria-pressed="false">庞镇</button><button type="button" data-region-jump="255" aria-pressed="false">正道大营</button><button type="button" data-region-jump="256" aria-pressed="false">梅谷湖</button><button type="button" data-region-jump="257" aria-pressed="false">枷笼山</button><button type="button" data-region-jump="258" aria-pressed="false">断魂山</button></nav>
 <div id="tools" role="group" aria-label="地图操作"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="home">全图</button></div>
-</main><script defer src="data/geography.js"></script><script defer src="data/quests.js"></script><script defer src="data/routes.js"></script><script defer src="data/collectibles.js"></script><script defer src="js/progress.js"></script><script defer src="js/modes.js"></script><script defer src="js/app.js"></script></body></html>
+<div id="search-modal" role="dialog" aria-modal="true" aria-label="全局检索" hidden>
+  <div class="srch-box">
+    <div class="srch-input-row">
+      <svg class="ico srch-ico" aria-hidden="true"><use href="#ico-search"/></svg>
+      <input id="search-input" type="search" autocomplete="off" spellcheck="false" placeholder="检索任务、人物、道具、地标、收集品、速通步骤…（支持空格分词）" aria-label="全局检索关键词">
+      <button type="button" id="search-close" class="srch-close" aria-label="关闭检索">Esc</button>
+    </div>
+    <div class="srch-meta"><span id="search-count">常用直达</span><span class="srch-keys">↑↓ 切换 · Enter 直达 · 0–8 切区</span></div>
+    <div id="search-list" class="srch-list" role="listbox" aria-label="检索结果"></div>
+  </div>
+</div>
+</main><script defer src="data/geography.js"></script><script defer src="data/quests.js"></script><script defer src="data/routes.js"></script><script defer src="data/collectibles.js"></script><script defer src="js/progress.js"></script><script defer src="js/modes.js"></script><script defer src="js/search.js"></script><script defer src="js/app.js"></script></body></html>
