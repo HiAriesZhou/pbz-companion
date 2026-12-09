@@ -36,7 +36,7 @@ window.PBZModes = (() => {
     const matching = all.filter(c => category === '全部' || c.category === category);
     const items = matching.filter(c => !state.onlyMissing || !clDone.has(c.id));
     const locatedCollect = items.find(c => c.id === locatedCollectId);
-    return {route, routes, steps, index, all, cats, category, items, locatedCollect, scope, marks, name: regions[scope] || '全图'};
+    return {route, routes, steps, index, all, cats, category, items, locatedCollect, scope, marks, regions, name: regions[scope] || '全图'};
   }
 
   function refreshPanel(view) {
@@ -92,7 +92,9 @@ window.PBZModes = (() => {
       if (!route) { panel.innerHTML = '<p class="mp-head">该区域尚无速通路线。</p>'; return; }
       const doneCount = steps.filter(s => srDone.has(s.id)).length;
       const pct = steps.length ? Math.round(doneCount / steps.length * 100) : 0;
+      const shortRegion = r => (view.regions?.[r] || '').split(' · ')[0];
       panel.innerHTML = `
+        <button type="button" class="m-grab" id="mode-grab" aria-label="展开或收起抽屉"></button>
         <div class="mp-head">
           <div class="mp-head-row">
             <span class="mp-title">${esc(route.name)}</span>
@@ -113,13 +115,17 @@ window.PBZModes = (() => {
           ${steps.map((s, idx) => {
             const active = idx === index;
             const isDone = srDone.has(s.id);
+            const stepRegion = view.marks[s.pinId][0];
+            const crossBadge = view.scope && stepRegion !== view.scope
+              ? `<span class="sr-region-badge">${esc(shortRegion(stepRegion))}</span>`
+              : '';
             const prereqs = (s.prereqs || []).map(p =>
               `<button class="sr-chip prereq" data-sr-quest="${p.questId || ''}">${esc(p.label)}</button>`
             ).join('');
             return `<article class="sr-step ${active ? 'active' : ''} ${isDone ? 'done' : ''}" data-sr-card="${idx}">
               <div class="sr-top">
                 <span class="sr-num">${String(idx + 1).padStart(2, '0')}</span>
-                <button class="sr-head-btn" data-sr-step="${idx}">${esc(s.title)}${!s.required ? '<span class="sr-opt-badge">可选</span>' : ''}</button>
+                <button class="sr-head-btn" data-sr-step="${idx}">${esc(s.title)}${crossBadge}${!s.required ? '<span class="sr-opt-badge">可选</span>' : ''}</button>
                 <button class="sr-chk ${isDone ? 'on' : ''}" data-sr-done="${s.id}" aria-pressed="${isDone}" aria-label="${isDone ? '取消完成' : '标记完成'} ${esc(s.title)}">${isDone ? '✓ 已过' : '标为已过'}</button>
               </div>
               <p class="sr-note">${esc(s.note)}</p>
@@ -146,6 +152,7 @@ window.PBZModes = (() => {
         ? `《妙手空空》本区已勾 ${zhangGot}/${zhangLocal.length} 件 · 全图 ${zhangAllGot}/${zhangTotal}`
         : `《妙手空空》全图已勾 ${zhangAllGot}/${zhangTotal} 件`;
       panel.innerHTML = `
+        <button type="button" class="m-grab" id="mode-grab" aria-label="展开或收起抽屉"></button>
         <div class="mp-head">
           <div class="mp-head-row">
             <span class="mp-title">${esc(view.name)} · 收集清单</span>
@@ -200,7 +207,6 @@ window.PBZModes = (() => {
         const marker = i === index ? 'marker-end="url(#arrow-end)"' : 'marker-end="url(#arrow-main)"';
         lines.push(`<path data-map-scale class="${cls}" d="M${x1} ${y1}L${x2} ${y2}" ${marker}/>`);
       }
-      document.getElementById('lines').innerHTML = lines.join('');
 
       // 预先将全部可见步骤坐标点写入避让区域，防止标牌遮挡相邻圆点。
       for (let i = 0; i < coords.length; i++) {
@@ -222,6 +228,54 @@ window.PBZModes = (() => {
           <g class="plate" data-ax="${tx}" data-ay="${ty}"><rect class="sr-badge-bg" x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="5"/><text x="${b.x + 10}" y="${b.y + 16}">${esc(label)}</text></g>
         </g>`;
       });
+
+      // 单区速通视图中，为跨区衔接的前后步骤绘制可点击路牌与虚线指引。
+      if (view.scope) {
+        const shortRegion = r => (view.regions?.[r] || '').split(' · ')[0];
+        const exits = [];
+        for (let i = 0; i < steps.length - 1; i++) {
+          const aLocal = local(steps[i]), bLocal = local(steps[i + 1]);
+          if (aLocal && !bLocal) {
+            const toRegion = view.marks[steps[i + 1].pinId][0];
+            exits.push({
+              kind: 'out',
+              fromIdx: i,
+              toIdx: i + 1,
+              regionName: shortRegion(toRegion),
+              label: `去${shortRegion(toRegion)} · 第${i + 2}步 →`,
+              active: i === index
+            });
+          } else if (!aLocal && bLocal) {
+            const fromRegion = view.marks[steps[i].pinId][0];
+            exits.push({
+              kind: 'in',
+              fromIdx: i + 1,
+              toIdx: i,
+              regionName: shortRegion(fromRegion),
+              label: `← 接${shortRegion(fromRegion)} · 第${i + 1}步`,
+              active: i + 1 === index
+            });
+          }
+        }
+        for (const ex of exits) {
+          const [ax, ay] = coords[ex.fromIdx];
+          const w = Math.ceil(textWidth(ex.label, 11.5)) + 20, h = 23;
+          const b = place(ax, ay, w, h, taken);
+          const tx = clampVal(ax, b.x, b.x + w), ty = clampVal(ay, b.y, b.y + h);
+          const rayCls = ex.active ? 'sr-exit-line active' : 'sr-exit-line';
+          const rayMarker = ex.kind === 'out'
+            ? (ex.active ? 'marker-end="url(#arrow-end)"' : 'marker-end="url(#arrow-main)"')
+            : '';
+          lines.push(`<path data-map-scale class="${rayCls}" d="M${ax} ${ay}L${tx} ${ty}" ${rayMarker}/>`);
+          const aria = ex.kind === 'out'
+            ? `跨区跳转：前往${ex.regionName}执行第${ex.toIdx + 1}步（${steps[ex.toIdx].title}）`
+            : `跨区回看：来自${ex.regionName}的第${ex.toIdx + 1}步（${steps[ex.toIdx].title}）`;
+          nodes.push(`<g tabindex="0" role="button" data-sr-exit="${ex.kind}:${ex.fromIdx}:${ex.toIdx}" data-sr-step="${ex.toIdx}" class="sr-exit ${ex.kind} ${ex.active ? 'active' : ''}" aria-label="${esc(aria)}">
+            <g class="plate" data-ax="${tx}" data-ay="${ty}"><rect class="sr-exit-bg" x="${b.x}" y="${b.y}" width="${w}" height="${h}" rx="11.5"/><text x="${b.x + 10}" y="${b.y + 15.5}">${esc(ex.label)}</text></g>
+          </g>`);
+        }
+      }
+      document.getElementById('lines').innerHTML = lines.join('');
       renderNodes(nodes);
       return true;
     }
@@ -268,7 +322,7 @@ window.PBZModes = (() => {
     const labels = document.getElementById('labels');
     const draft = labels.cloneNode(false);
     draft.innerHTML = nodes.join('');
-    syncRows(labels, draft, '.sr-node,.cl-node');
+    syncRows(labels, draft, '.sr-node,.sr-exit,.cl-node');
   }
 
   function clampVal(n, a, b) { return Math.max(a, Math.min(b, n)); }

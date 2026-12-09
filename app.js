@@ -478,10 +478,36 @@ function update(beforeDraw){
  beforeDraw?.(controls);renderPopup();draw(view,controls);
  PBZOverview?.refresh();
 }
+const POPUP_SHARE={peek:'18%',half:'46%',full:'82%'};
+const MODE_DRAWER_H={peek:'112px',half:'40%',full:'78%'};
+let skipSheetClick=false;
+function setPopupSheet(stage='half'){
+ const pop=$('popup');if(!pop)return;
+ pop.dataset.sheet=stage;
+ pop.classList.toggle('expanded',stage==='full');
+ $('atlas')?.style.setProperty('--drawer-share',POPUP_SHARE[stage]||'46%');
+}
+function cyclePopupSheet(){
+ const cur=$('popup').dataset.sheet||'half';
+ setPopupSheet(cur==='half'?'full':cur==='full'?'peek':'half');
+}
+function setModeSheet(stage='half'){
+ const panel=$('mode-panel');if(!panel)return;
+ panel.dataset.sheet=stage;
+ $('atlas')?.style.setProperty('--mode-drawer-h',MODE_DRAWER_H[stage]||'40%');
+}
+function cycleModeSheet(){
+ const cur=$('mode-panel').dataset.sheet||'half';
+ setModeSheet(cur==='half'?'full':cur==='full'?'peek':'half');
+}
+function modeSheetHeight(stage=$('mode-panel')?.dataset.sheet||'half'){
+ return stage==='peek'?112:size.h*(stage==='full'?0.78:0.4);
+}
 function setMode(nextMode){
  const previousMode=PBZModes.state.mode;
  if(previousMode===nextMode)return;
  PBZModes.state.mode=nextMode;
+ if(nextMode!=='quest')setModeSheet('half');
  if(!model.scope&&nextMode!=='quest'){
   const view=modeView(),step=(previousMode==='speedrun'||nextMode==='speedrun')&&view.steps[view.index];
   const region=step?marks[step.pinId][0]:view.route?.region||view.all[0]?.region;
@@ -497,27 +523,28 @@ function modeBox(panel=controlRect($('mode-panel'))){
  const box=safe();
  if(!panel||PBZModes.state.mode==='quest')return box;
  if(small()){
-  box.b=Math.min(box.b,panel.y-12);
+  box.b=Math.min(box.b,size.h-modeSheetHeight()-12);
   box.t=Math.min(box.b-24,Math.max(box.t,legendBottom()+12));
  }else box.l=Math.max(box.l,panel.x+panel.w+20);
  return box;
 }
 function focusModePin(spot){
- const region=marks[spot.id][0];
+ const region=marks[spot.id][0],switchedRegion=Boolean(model.scope&&model.scope!==region);
  if(model.scope)model.scope=region;
  model.region=region;model.spot=spot;
  update(({panel})=>{
   const [x,y]=mapPoint(spot.id),b=modeBox(panel);
   const k=clamp(Math.max(cam.k,fitScale([x-120,y-96,x+120,y+96],b)),minZoom(),maxZoom());
   const next={k,cx:x-(b.l+b.r-size.w)/2/k,cy:y-(b.t+b.b-size.h)/2/k};
-  // 按定位后的视野排收集标牌，避免动画结束时它们挤到一起。
-  if(spot.collectId)layoutCam={...next};
+  // 按定位后的视野排标牌，避免跨区跳转或定位收集品后动画结束时标牌挤到一起。
+  if(spot.collectId||switchedRegion)layoutCam={...next};
   setTarget(next);
  });
 }
 function focusSpeedrunStep(idx){
  const {route,steps}=modeView();
  if(!steps.length)return;
+ if(small()&&$('mode-panel').dataset.sheet==='full')setModeSheet('half');
  const index=clamp(idx,0,steps.length-1),step=steps[index];
  PBZModes.state.routeId=route.id;PBZModes.state.stepId=step.id;
  focusModePin({id:step.pinId,label:`第${index+1}步 · ${step.short||step.title}`,quest:step.questId});
@@ -526,6 +553,7 @@ function focusSpeedrunStep(idx){
 function focusCollectItem(itemId){
  const item=modeView().items.find(c=>c.id===itemId);
  if(!item)return;
+ if(small()&&$('mode-panel').dataset.sheet==='full')setModeSheet('half');
  if(!model.scope&&small())model.scope=item.region;
  focusModePin({id:item.pinId,label:item.name,quest:item.questId,collectId:item.id});
 }
@@ -537,9 +565,9 @@ function pick(id){
  if(model.picked===id&&model.open&&model.edge===-1){clear();return}
  const q=byId.get(id);
  if(model.scope&&!hasRegion(q,model.scope)){model.scope=marks[q.pins[0][0]][0];model.region=model.scope;fitRegion(model.scope)}
- const here=anchor(q)[0];model.picked=id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;$('popup').classList.remove('expanded');update();
+ const here=anchor(q)[0];model.picked=id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;setPopupSheet('half');update();
 }
-function clear(beforeDraw){leaveThread();model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;$('popup').classList.remove('expanded');update(beforeDraw)}
+function clear(beforeDraw){leaveThread();model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;setPopupSheet('half');update(beforeDraw)}
 function visibleSpotBox(){
  const box=safe();
  if(small()&&model.open){
@@ -583,7 +611,7 @@ function focusCollectSite(pinId,label,quest){
  collectLegendExpanded=false;
  model.spot={id:pinId,label,quest:quest.id};
  const pop=$('popup');
- pop.classList.remove('expanded');
+ setPopupSheet('half');
  syncLegend();syncCollectPopup();
  if(model.open&&(isModal()||small()&&collectSpotBox().b-collectSpotBox().t<48)){
   collectPopupScroll=pop.querySelector('.p-body')?.scrollTop||0;
@@ -619,7 +647,7 @@ function focusSpot(pinId,label,ownerId,moveAnchor=false){
  }
  model.spot={id:pinId,label,quest:ownerId};
  if(isModal())model.open=false;
- if(small())$('popup').classList.remove('expanded');
+ if(small())setPopupSheet('half');
  const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom(),visibleSpotBox());update();
 }
 function toggleDone(button){
@@ -718,10 +746,67 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.collectSite){focusSpot(+d.collectSite,d.slabel,d.owner,true);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
- switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':reopenSpot();break;case 'clearspot':if(activeCollectQuest())clearCollectSpot();else{model.spot=null;update()}break;case 'grab':$('popup').classList.toggle('expanded');break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break;case 'search-btn':PBZOverview?.close(false);PBZSearch.open();break;case 'overview-btn':PBZSearch.close(false);PBZOverview?.open();break}});
-let sheetY=null;
-$('popup').addEventListener('pointerdown',e=>{if(e.target.closest('#grab')){sheetY=e.clientY}});
-window.addEventListener('pointerup',e=>{if(sheetY===null)return;const dy=e.clientY-sheetY;sheetY=null;if(dy>48){if($('popup').classList.contains('expanded'))$('popup').classList.remove('expanded');else clear()}else if(dy<-36)$('popup').classList.add('expanded')});
+ switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':reopenSpot();break;case 'clearspot':if(activeCollectQuest())clearCollectSpot();else{model.spot=null;update()}break;case 'grab':if(!skipSheetClick)cyclePopupSheet();break;case 'mode-grab':if(!skipSheetClick)cycleModeSheet();break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break;case 'search-btn':PBZOverview?.close(false);PBZSearch.open();break;case 'overview-btn':PBZSearch.close(false);PBZOverview?.open();break}});
+function bindSheetDrag(kind,elId,grabSelector,getStage,setStage,onDismiss){
+ const el=$(elId);if(!el)return;
+ let drag=null;
+ el.addEventListener('pointerdown',e=>{
+  const grab=e.target.closest(grabSelector);
+  if(!small()||!grab)return;
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  const h=el.getBoundingClientRect().height;
+  drag={id:e.pointerId,startY:e.clientY,startH:h,lastY:e.clientY,lastT:e.timeStamp,vy:0,moved:false,curH:h,startStage:getStage()};
+  try{grab.setPointerCapture(e.pointerId)}catch{}
+ });
+ window.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const dy=e.clientY-drag.startY;
+  if(!drag.moved&&Math.abs(dy)<=6)return;
+  if(!drag.moved){
+   drag.moved=true;
+   el.classList.add('dragging');
+   $('atlas').classList.add('sheet-dragging');
+  }
+  const dt=Math.max(1,e.timeStamp-drag.lastT);
+  drag.vy=(e.clientY-drag.lastY)/dt;
+  drag.lastY=e.clientY;drag.lastT=e.timeStamp;
+  const maxH=(size.h||innerHeight)*(kind==='popup'?0.86:0.84);
+  const minH=kind==='popup'?48:92;
+  const nextH=clamp(drag.startH-dy,minH,maxH);
+  drag.curH=nextH;
+  if(kind==='popup')el.style.maxHeight=nextH+'px';
+  else{el.style.height=nextH+'px';$('atlas').style.setProperty('--mode-drawer-h',nextH+'px')}
+ });
+ const finish=e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  const d=drag;drag=null;
+  el.classList.remove('dragging');
+  $('atlas').classList.remove('sheet-dragging');
+  if(!d.moved)return;
+  skipSheetClick=true;setTimeout(()=>skipSheetClick=false,0);
+  if(kind==='popup')el.style.maxHeight='';
+  else el.style.height='';
+  const H=size.h||innerHeight,peekH=112,halfH=H*(kind==='popup'?0.46:0.4),fullH=H*(kind==='popup'?0.82:0.78);
+  let next;
+  if(d.vy<-0.45)next=d.startStage==='peek'?'half':'full';
+  else if(d.vy>0.45){
+   if(d.startStage==='full')next='half';
+   else if(d.startStage==='half')next='peek';
+   else next=onDismiss?'close':'peek';
+  }else if(onDismiss&&d.curH<76)next='close';
+  else{
+   const dists=[['peek',Math.abs(d.curH-peekH)],['half',Math.abs(d.curH-halfH)],['full',Math.abs(d.curH-fullH)]];
+   dists.sort((a,b)=>a[1]-b[1]);
+   next=dists[0][0];
+  }
+  if(next==='close'){onDismiss();return}
+  setStage(next);
+ };
+ window.addEventListener('pointerup',finish);
+ window.addEventListener('pointercancel',finish);
+}
+bindSheetDrag('popup','popup','#grab',()=>$('popup').dataset.sheet||'half',setPopupSheet,()=>clear());
+bindSheetDrag('mode','mode-panel','#mode-grab',()=>$('mode-panel').dataset.sheet||'half',setModeSheet,null);
 window.addEventListener('keydown',e=>{
  const inField=e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();PBZOverview?.close(false);PBZSearch.open();return}
@@ -792,7 +877,7 @@ function handleSearchSelect(item){
   if(model.scope&&!hasRegion(q,model.scope)){model.scope=rId;model.region=rId}
   const here=anchor(q)[0];
   model.picked=q.id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;
-  $('popup').classList.remove('expanded');
+  setPopupSheet('half');
   const [x,y]=mapPoint(here);
   fit([x-150,y-120,x+150,y+120],maxZoom(),visibleSpotBox());
   update();
@@ -954,7 +1039,7 @@ function applyHash(){
   else{model.scope=0;model.region=marks[q.pins[0][0]][0]}
   const here=anchor(q)[0];
   model.picked=q.id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;
-  $('popup').classList.remove('expanded');
+  setPopupSheet('half');
   const [x,y]=mapPoint(here);fit([x-150,y-120,x+150,y+120],maxZoom(),visibleSpotBox());
   update();
   return;
