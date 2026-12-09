@@ -220,8 +220,21 @@ def site_base(value: str) -> str:
     return value.rstrip('/') + '/'
 
 
+def render_manifest(raw: str, dist: Path) -> str:
+    manifest = json.loads(raw)
+    for icon in manifest.get('icons', []):
+        rel = icon.get('src', '').split('?', 1)[0]
+        target = dist / rel
+        if not rel or not target.is_file():
+            raise ValueError(f'Web App 清单引用了不存在的图标文件：{rel!r}')
+        icon['src'] = f'{rel}?v={asset_hash(target)}'
+    return json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
+
+
 def render_html(html: str, dist: Path, site_url: str) -> str:
-    pattern = re.compile(r'((?:href|src)="|<meta property="og:image" content=")((?:styles|data|js|assets)/[^"?]+)(")')
+    pattern = re.compile(
+        r'((?:href|src)="|<meta property="og:image" content=")((?:styles|data|js|assets)/[^"?]+|manifest\.webmanifest)(")'
+    )
 
     def replace(match: re.Match) -> str:
         prefix, rel, suffix = match.groups()
@@ -235,6 +248,76 @@ def render_html(html: str, dist: Path, site_url: str) -> str:
     if site_url:
         html = html.replace('</head>', f'  <meta property="og:url" content="{escape(site_url)}">\n</head>', 1)
     return html
+
+
+def render_service_worker(dist: Path, precache_paths: list[str]) -> str:
+    precache = ['./']
+    digest = hashlib.sha256()
+    digest.update((dist / 'index.html').read_bytes())
+    for rel in precache_paths:
+        target = dist / rel
+        if not target.is_file():
+            raise ValueError(f'离线缓存清单引用了不存在的产物文件：{rel}')
+        h = asset_hash(target)
+        digest.update(f'{rel}:{h}\n'.encode('utf-8'))
+        precache.append(f'./{rel}?v={h}')
+    version = digest.hexdigest()[:12]
+    items_json = json.dumps(precache, ensure_ascii=False, indent=2)
+    return (
+        '/* 离线缓存与版本更新服务（由 tools/build.py 自动生成，请勿手改） */\n'
+        "'use strict';\n"
+        f"const CACHE_NAME = 'pbz-companion-{version}';\n"
+        f'const PRECACHE = {items_json};\n\n'
+        "self.addEventListener('install', event => {\n"
+        '  event.waitUntil(\n'
+        '    caches.open(CACHE_NAME)\n'
+        '      .then(cache => cache.addAll(PRECACHE))\n'
+        '      .then(() => self.skipWaiting())\n'
+        '  );\n'
+        '});\n\n'
+        "self.addEventListener('activate', event => {\n"
+        '  event.waitUntil(\n'
+        '    caches.keys()\n'
+        '      .then(keys => Promise.all(\n'
+        "        keys.filter(key => key.startsWith('pbz-companion-') && key !== CACHE_NAME)\n"
+        '          .map(key => caches.delete(key))\n'
+        '      ))\n'
+        '      .then(() => self.clients.claim())\n'
+        '  );\n'
+        '});\n\n'
+        "self.addEventListener('fetch', event => {\n"
+        '  const req = event.request;\n'
+        "  if (req.method !== 'GET') return;\n"
+        '  const url = new URL(req.url);\n'
+        '  if (url.origin !== self.location.origin) return;\n'
+        "  if (url.pathname.endsWith('/sw.js')) return;\n"
+        '  const rootUrl = new URL(\'./\', self.registration.scope);\n'
+        "  if (req.mode === 'navigate') {\n"
+        '    event.respondWith(\n'
+        '      fetch(req).then(res => {\n'
+        '        if (res && res.ok && !res.redirected) {\n'
+        '          const copy = res.clone();\n'
+        '          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(rootUrl, copy)).catch(() => {}));\n'
+        '        }\n'
+        '        return res;\n'
+        '      }).catch(() => caches.match(rootUrl))\n'
+        '    );\n'
+        '    return;\n'
+        '  }\n'
+        '  event.respondWith(\n'
+        '    caches.match(req).then(cached => {\n'
+        '      if (cached) return cached;\n'
+        '      return fetch(req).then(res => {\n'
+        "        if (res && res.ok && res.type === 'basic') {\n"
+        '          const copy = res.clone();\n'
+        '          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(req, copy)).catch(() => {}));\n'
+        '        }\n'
+        '        return res;\n'
+        '      });\n'
+        '    })\n'
+        '  );\n'
+        '});\n'
+    )
 
 
 def clean_retired_assets(dist: Path) -> None:
@@ -282,9 +365,34 @@ def build(site_url: str = '') -> None:
         asset = Path('assets') / name
         copy_file(ROOT / asset, DIST / asset)
 
+    manifest_raw = (ROOT / 'manifest.webmanifest').read_text(encoding='utf-8')
+    checked_output(DIST / 'manifest.webmanifest').write_text(render_manifest(manifest_raw, DIST), encoding='utf-8')
+
     # 入口 HTML 附加静态资源内容哈希，防止跨版本缓存混搭。
     shell_html = (ROOT / 'shell.html').read_text(encoding='utf-8')
     checked_output(DIST / 'index.html').write_text(render_html(shell_html, DIST, site_url), encoding='utf-8')
+
+    precache_paths = [
+        'manifest.webmanifest',
+        'styles/base.css',
+        'styles/map.css',
+        'styles/modes.css',
+        'data/geography.js',
+        'data/quests.js',
+        'data/routes.js',
+        'data/collectibles.js',
+        'js/progress.js',
+        'js/layout.js',
+        'js/thread.js',
+        'js/popup.js',
+        'js/modes.js',
+        'js/search.js',
+        'js/overview.js',
+        'js/app.js',
+        'assets/logo.webp',
+        'assets/favicon.png',
+    ]
+    checked_output(DIST / 'sw.js').write_text(render_service_worker(DIST, precache_paths), encoding='utf-8')
 
     clean_retired_assets(DIST)
 

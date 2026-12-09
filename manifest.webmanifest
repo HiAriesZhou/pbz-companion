@@ -1,0 +1,23 @@
+{
+  "name": "红绿灯｜《影之刃零》江湖指南",
+  "short_name": "红绿灯指南",
+  "description": "刀锋所向，皆有迹可循。《影之刃零》非官方互动任务、速通与全收集地图。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c1012",
+  "theme_color": "#0c1012",
+  "icons": [
+    {
+      "src": "assets/favicon.png",
+      "sizes": "48x48",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/logo.webp",
+      "sizes": "160x160",
+      "type": "image/webp"
+    }
+  ]
+}

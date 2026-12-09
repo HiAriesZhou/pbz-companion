@@ -23,8 +23,8 @@ class QuestDataTests(unittest.TestCase):
         self.root = Path(temp.name)
         for name in ('assets', 'data', 'js'):
             shutil.copytree(ROOT / name, self.root / name)
-        for name in ('LICENSE', '_headers', 'app.js', 'geography.js', 'map.css', 'modes.css',
-                     'shell.html', 'style.css', 'tools/build.py'):
+        for name in ('LICENSE', '_headers', 'app.js', 'geography.js', 'manifest.webmanifest',
+                     'map.css', 'modes.css', 'shell.html', 'style.css', 'tools/build.py'):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
@@ -233,6 +233,47 @@ class QuestDataTests(unittest.TestCase):
 
         self.mutate_quests(swap_scene)
         self.assert_build_rejected('m6:cui', 914655, '没有对应的任务关系')
+
+    def test_build_generates_hashed_manifest_and_service_worker(self) -> None:
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dist = self.root / 'dist'
+        html = (dist / 'index.html').read_text(encoding='utf-8')
+        manifest_match = re.search(r'<link rel="manifest" href="(manifest\.webmanifest\?v=[0-9a-f]{8})">', html)
+        self.assertIsNotNone(manifest_match, '入口 HTML 缺少带内容哈希的 manifest 链接')
+
+        manifest = json.loads((dist / 'manifest.webmanifest').read_text(encoding='utf-8'))
+        icon_srcs = [icon['src'] for icon in manifest['icons']]
+        self.assertEqual(len(icon_srcs), 2)
+        for src in icon_srcs:
+            self.assertRegex(src, r'^assets/(favicon\.png|logo\.webp)\?v=[0-9a-f]{8}$')
+
+        sw = (dist / 'sw.js').read_text(encoding='utf-8')
+        self.assertRegex(sw, r"const CACHE_NAME = 'pbz-companion-[0-9a-f]{12}';")
+        precache_match = re.search(r'const PRECACHE = (\[[\s\S]*?\]);', sw)
+        self.assertIsNotNone(precache_match, 'sw.js 缺少 PRECACHE 清单')
+        precache = json.loads(precache_match.group(1))
+        self.assertIn('./', precache)
+        self.assertIn(f'./{manifest_match.group(1)}', precache)
+        self.assertTrue(any(entry.startswith('./data/quests.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./js/app.js?v=') for entry in precache))
+        self.assertFalse(any('og-image.jpg' in entry for entry in precache))
+        self.assertFalse(any('index.html' in entry for entry in precache))
+
+    def test_build_rejects_manifest_and_sw_symlinks(self) -> None:
+        for name in ('manifest.webmanifest', 'sw.js'):
+            with self.subTest(output=name):
+                dist = self.root / 'dist'
+                if dist.exists():
+                    shutil.rmtree(dist)
+                dist.mkdir()
+                target = self.root / f'keep-{name}.txt'
+                target.write_text('保留此文件', encoding='utf-8')
+                (dist / name).symlink_to(target)
+                result = self.build()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f'构建输出是符号链接：dist/{name}', result.stderr)
+                self.assertEqual(target.read_text(encoding='utf-8'), '保留此文件')
 
     def test_unknown_route_start_names_quest_and_landmark(self):
         path = self.root / 'data' / 'routes.json'
