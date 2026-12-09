@@ -24,17 +24,22 @@ class QuestDataTests(unittest.TestCase):
         for name in ('assets', 'data', 'js'):
             shutil.copytree(ROOT / name, self.root / name)
         for name in ('LICENSE', '_headers', 'app.js', 'geography.js', 'map.css', 'modes.css',
-                     'quests.js', 'shell.html', 'style.css', 'tools/build.py'):
+                     'shell.html', 'style.css', 'tools/build.py'):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, target)
-        self.quests = self.root / 'quests.js'
+        self.quests = self.root / 'data' / 'quests.json'
 
     def build(self, *args):
         # Python 自带的标准库应足以构建；PATH 中没有 Node 或其他构建工具。
         return subprocess.run([sys.executable, '-I', self.root / 'tools/build.py', *args],
                               cwd=self.root, env={**os.environ, 'PATH': ''},
                               capture_output=True, text=True, encoding='utf-8', timeout=15)
+
+    def mutate_quests(self, mutator):
+        data = json.loads(self.quests.read_text(encoding='utf-8'))
+        mutator(data)
+        self.quests.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
 
     def replace(self, old, new):
         source = self.quests.read_text(encoding='utf-8')
@@ -122,27 +127,31 @@ class QuestDataTests(unittest.TestCase):
                     self.assertIn(f'<meta property="og:url" content="{base}">', html)
 
     def test_thread_group_rejects_unknown_edge(self):
-        self.replace("'flower:m8'", "'flower:m88'")
+        self.replace('"flower:m8"', '"flower:m88"')
         self.assert_build_rejected('脉络', '玉儿', 'flower:m88')
 
     def test_thread_group_rejects_reversed_edge(self):
-        self.replace("'flower:m8'", "'m8:flower'")
+        self.replace('"flower:m8"', '"m8:flower"')
         self.assert_build_rejected('脉络', '玉儿', 'm8:flower')
 
     def test_build_keeps_unpinned_card_entries(self):
-        self.replace("loot:[['item','巨凶斧'", r"loot:[['clue','未确认地点','引号\'和分号;',null] /* 注释 ; */, ['item','巨凶斧'")
+        def add_unpinned(data):
+            data['details']['m1']['loot'].insert(0, ['clue', '未确认地点', '引号"和分号;', None])
+
+        self.mutate_quests(add_unpinned)
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.root / 'dist' / 'index.html').is_file())
-        self.assertEqual((self.root / 'dist' / 'data' / 'quests.js').read_bytes(), self.quests.read_bytes())
+        output = (self.root / 'dist' / 'data' / 'quests.js').read_text(encoding='utf-8')
+        self.assertIn('["clue","未确认地点","引号\\"和分号;",null]', output)
 
     def test_cui_delivery_and_headband_have_distinct_locations(self):
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stderr)
         output = (self.root / 'dist' / 'data' / 'quests.js').read_text(encoding='utf-8')
-        self.assertRegex(output, r"\['陆解元（小翠父母）','[^']*先交付遗物[^']*',914655\]")
-        self.assertRegex(output, r"\['mat','白山派头带','[^']*战前[^']*交付遗物[^']*击败力者与锯者后[^']*',914062\]")
-        self.assertIn("[914655,'小翠父母']", output)
+        self.assertRegex(output, r'\["陆解元（小翠父母）","[^"]*先交付遗物[^"]*",914655\]')
+        self.assertRegex(output, r'\["mat","白山派头带","[^"]*战前[^"]*交付遗物[^"]*击败力者与锯者后[^"]*",914062\]')
+        self.assertIn('[914655,"小翠父母"]', output)
 
     @unittest.skipUnless(find_spec('playwright'), '未安装 Playwright，跳过浏览器任务卡检查')
     def test_card_relations_use_roles_instead_of_edge_direction(self):
@@ -172,42 +181,57 @@ class QuestDataTests(unittest.TestCase):
                     self.assertEqual(groups(quest), expected)
 
     def test_unknown_primary_landmark(self):
-        self.replace("[911723,'溪谷起点']", f"[{MISSING_PIN},'溪谷起点']")
+        self.mutate_quests(lambda d: d['quests'][0][6][0].__setitem__(0, MISSING_PIN))
         self.assert_build_rejected('任务 m1', '逆流而上', '主地标', MISSING_PIN)
 
     def test_unknown_secondary_landmark(self):
-        self.replace("[912267,'大瀑布决战']", f"[{MISSING_PIN},'大瀑布决战']")
+        self.mutate_quests(lambda d: d['quests'][1][6][1].__setitem__(0, MISSING_PIN))
         self.assert_build_rejected('任务 m2', '相关地点', MISSING_PIN)
 
     def test_unknown_card_item_landmark(self):
-        source = self.quests.read_text(encoding='utf-8')
-        row = re.search(r"\['mat','白山派头带','[^']+',\d+\]", source)
-        self.assertIsNotNone(row)
-        self.replace(row[0], f"{row[0].rsplit(',', 1)[0]},{MISSING_PIN}]")
+        def break_headband(data):
+            for entry in data['details']['cui']['loot']:
+                if entry[1] == '白山派头带':
+                    entry[3] = MISSING_PIN
+                    return
+            self.fail('缺少白山派头带条目')
+
+        self.mutate_quests(break_headband)
         self.assert_build_rejected('任务 cui', '道具与线索', '白山派头带', MISSING_PIN)
 
     def test_invalid_card_character_landmark_is_not_unpinned(self):
-        self.replace("'溪谷头目，击败后取得巨凶斧',null", "'溪谷头目，击败后取得巨凶斧',0")
+        def zero_pin(data):
+            for entry in data['details']['m1']['npcs']:
+                if entry[0] == '斧老大':
+                    entry[2] = 0
+                    return
+            self.fail('缺少斧老大条目')
+
+        self.mutate_quests(zero_pin)
         self.assert_build_rejected('任务 m1', '相关人物', '斧老大', '地标编号 0')
 
-    def test_only_javascript_null_can_omit_a_landmark(self):
-        self.replace("'溪谷头目，击败后取得巨凶斧',null", "'溪谷头目，击败后取得巨凶斧',None")
-        self.assert_build_rejected('quests.js', 'QUEST_DETAILS', '不是有效的数据字面量')
+    def test_only_json_null_can_omit_a_landmark(self):
+        self.replace('"溪谷头目，击败后取得巨凶斧",\n          null', '"溪谷头目，击败后取得巨凶斧",\n          None')
+        self.assert_build_rejected('data/quests.json', '不是有效的 JSON')
 
     def test_missing_relation_role_cannot_break_the_popup(self):
-        self.replace("'击败追命取得，可钩上塔顶拿钥匙','prereq'", "'击败追命取得，可钩上塔顶拿钥匙'")
+        self.mutate_quests(lambda d: d['links'][0].pop())
         self.assert_build_rejected('m2', 'val', '缺少关系类型')
 
     def test_unknown_relation_landmark(self):
-        self.replace("'m9:cui':914655", f"'m9:cui':{MISSING_PIN}")
+        self.mutate_quests(lambda d: d['scenes'].__setitem__('m9:cui', MISSING_PIN))
         self.assert_build_rejected('任务 cui', '与 m9 的关系地点', MISSING_PIN)
 
     def test_relation_landmark_must_belong_to_target_quest(self):
-        self.replace("'m9:cui':914655", "'m9:cui':913992")
+        self.mutate_quests(lambda d: d['scenes'].__setitem__('m9:cui', 913992))
         self.assert_build_rejected('m9:cui', '任务 cui', 913992)
 
     def test_scene_requires_an_existing_relation(self):
-        self.replace("'m9:cui':914655", "'m6:cui':914655")
+        def swap_scene(data):
+            pin = data['scenes'].pop('m9:cui')
+            data['scenes']['m6:cui'] = pin
+
+        self.mutate_quests(swap_scene)
         self.assert_build_rejected('m6:cui', 914655, '没有对应的任务关系')
 
     def test_unknown_route_start_names_quest_and_landmark(self):
