@@ -305,8 +305,10 @@ function draw(view=modeView(),controls=measureControls()){
  $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview||summarize,counts)).join('');
  if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
  else drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow});
- const hasCollectLabel=mode==='collect'&&!summarize&&view.locatedCollect;
- if(flow)$('spot').replaceChildren();else renderSpot(!hasCollectLabel);
+ const activeStep=mode==='speedrun'?view.steps[view.index]:null;
+ const hasModeLabel=mode==='collect'&&!summarize&&Boolean(view.locatedCollect)
+  ||Boolean(activeStep&&model.spot?.id===activeStep.pinId&&(!model.scope||marks[activeStep.pinId][0]===model.scope));
+ if(flow)$('spot').replaceChildren();else renderSpot(!hasModeLabel);
  drawCollectSites();
  cacheInk();
  const matrix=sceneMatrix();
@@ -783,18 +785,18 @@ function bindSheetDrag(kind,elId,grabSelector,getStage,setStage,onDismiss){
   el.classList.remove('dragging');
   $('atlas').classList.remove('sheet-dragging');
   if(!d.moved)return;
-  skipSheetClick=true;setTimeout(()=>skipSheetClick=false,0);
   if(kind==='popup')el.style.maxHeight='';
   else el.style.height='';
+  if(e.type==='pointercancel'){setStage(d.startStage);return}
+  skipSheetClick=true;setTimeout(()=>skipSheetClick=false,0);
   const H=size.h||innerHeight,peekH=112,halfH=H*(kind==='popup'?0.46:0.4),fullH=H*(kind==='popup'?0.82:0.78);
   let next;
-  if(d.vy<-0.45)next=d.startStage==='peek'?'half':'full';
+  if(onDismiss&&d.curH<(d.vy>0.45?96:76))next='close';
+  else if(d.vy<-0.45)next=d.curH>=(halfH+fullH)/2?'full':d.startStage==='peek'?'half':'full';
   else if(d.vy>0.45){
-   if(d.startStage==='full')next='half';
-   else if(d.startStage==='half')next='peek';
-   else next=onDismiss?'close':'peek';
-  }else if(onDismiss&&d.curH<76)next='close';
-  else{
+   if(d.curH<=(peekH+halfH)/2)next=d.startStage==='peek'&&onDismiss?'close':'peek';
+   else next=d.startStage==='full'?'half':d.startStage==='half'?'peek':onDismiss?'close':'peek';
+  }else{
    const dists=[['peek',Math.abs(d.curH-peekH)],['half',Math.abs(d.curH-halfH)],['full',Math.abs(d.curH-fullH)]];
    dists.sort((a,b)=>a[1]-b[1]);
    next=dists[0][0];
