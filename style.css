@@ -596,7 +596,10 @@ h1,h2,h3,p{margin:0}
   .srch-keys{display:none}
   #atlas{--drawer-share:46%}
   #popup{top:auto;bottom:0;left:0;right:0;width:100%;max-width:none;max-height:var(--drawer-share);border-radius:14px 14px 0 0;border-bottom:0;border-left:0;border-right:0;box-shadow:0 -12px 36px rgba(0,0,0,.72);padding-bottom:env(safe-area-inset-bottom);transition:max-height .2s ease}
-  #popup.expanded{max-height:78%}
+  #popup[data-sheet="peek"]{max-height:112px}
+  #popup[data-sheet="half"]{max-height:46%}
+  #popup[data-sheet="full"],#popup.expanded{max-height:82%}
+  #popup.dragging{transition:none}
   .p-grab{display:flex;justify-content:center;align-items:center;width:100%;min-height:22px;padding:7px 0 3px;background:rgba(24,28,31,.96);cursor:pointer;touch-action:none;flex-shrink:0}
   .p-grab:hover{background:rgba(24,28,31,.96)}
   .p-grab::before{content:'';width:38px;height:3.5px;border-radius:99px;background:rgba(207,169,104,.4)}
