@@ -464,7 +464,8 @@ function draw(view=modeView(),controls=measureControls()){
  const selected=model.picked,near=neighbors(selected),nearIds=new Set(near.map(e=>e.id));
  const guestQs=!flow&&selected?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(!overview&&(q.id===selected||nearIds.has(q.id))||q.id===selected&&isCollectQuest(q))):[];
  const pts=new Map();
- if(flow&&!isModal()&&!$('popup').hidden){taken.push(controlRect($('popup')))}
+ const popBox=flow&&!isModal()&&!$('popup').hidden?controlRect($('popup')):null;
+ if(popBox)taken.push(popBox);
  for(const q of baseQs){const [x,y]=mapPoint((flow?threadAnchor(q):regionalEntry(q)||baseAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
  $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview||summarize,counts)).join('');
  if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
@@ -951,10 +952,10 @@ function handleSearchSelect(item){
  }
  if(item.type==='collect'){
   leaveThread();
-  PBZModes.state.mode='collect';
+  PBZModes.state.mode='collect';autoScoped=false;
   PBZModes.state.collectCat='全部';
   if(PBZModes.state.onlyMissing&&PBZModes.clDone.has(item.id))PBZModes.state.onlyMissing=false;
-  if(model.scope&&model.scope!==item.regionId)model.scope=item.regionId;
+  if(model.scope&&model.scope!==item.regionId){model.scope=item.regionId;model.region=item.regionId}
   focusCollectItem(item.id);
   $('mode-panel').querySelector(`[data-cl-row="${CSS.escape(item.id)}"]`)?.scrollIntoView({block:'nearest'});
   return;
@@ -972,9 +973,10 @@ function handleSearchSelect(item){
  }
  if(item.type==='speedrun'){
   leaveThread();
-  PBZModes.state.mode='speedrun';
+  PBZModes.state.mode='speedrun';autoScoped=false;
   PBZModes.state.routeId=item.routeId;
   if(!item.required)PBZModes.state.showOptional=true;
+  if(model.scope&&model.scope!==item.regionId){model.scope=item.regionId;model.region=item.regionId}
   const {steps}=modeView();
   const idx=steps.findIndex(s=>s.id===item.stepId);
   if(idx>=0)focusSpeedrunStep(idx);else update();
@@ -1047,14 +1049,17 @@ function applyHash(){
  const p=new URLSearchParams(raw),mode=p.get('mode'),rId=Number(p.get('region'));
  if(mode==='speedrun'){
   leaveThread();PBZModes.state.mode='speedrun';autoScoped=false;
-  if(regions[rId]){model.scope=rId;model.region=rId;fitRegion(rId)}else{model.scope=0;model.region=0}
   const routeId=p.get('route'),stepId=p.get('step');
   const route=SPEEDRUN_ROUTES.find(r=>r.id===routeId);
+  const rawStep=route&&stepId?route.steps.find(s=>s.id===stepId):null;
   if(route){
    PBZModes.state.routeId=route.id;
-   const rawStep=stepId&&route.steps.find(s=>s.id===stepId);
    if(rawStep&&!rawStep.required)PBZModes.state.showOptional=true;
   }
+  const routeFits=rId&&(!route||route.steps.some(s=>marks[s.pinId][0]===rId));
+  if(regions[rId]&&routeFits){model.scope=rId;model.region=rId;fitRegion(rId)}
+  else if(rawStep){const sr=marks[rawStep.pinId][0];model.scope=sr;model.region=sr;fitRegion(sr)}
+  else{model.scope=0;model.region=0}
   const v=modeView(),idx=stepId?v.steps.findIndex(s=>s.id===stepId):0;
   if(idx>=0&&v.steps.length)focusSpeedrunStep(idx);else update();
   return;
@@ -1064,7 +1069,7 @@ function applyHash(){
   const itemId=p.get('item'),item=itemId&&COLLECTIBLES.find(c=>c.id===itemId);
   if(item){
    if(PBZModes.state.onlyMissing&&PBZModes.clDone.has(item.id))PBZModes.state.onlyMissing=false;
-   const targetRegion=regions[rId]?rId:item.region;
+   const targetRegion=item.region;
    if(regions[targetRegion]){model.scope=targetRegion;model.region=targetRegion}
    focusCollectItem(item.id);
    $('mode-panel').querySelector(`[data-cl-row="${CSS.escape(item.id)}"]`)?.scrollIntoView({block:'nearest'});
