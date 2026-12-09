@@ -300,7 +300,7 @@ window.PBZSearch = (() => {
       if (e.key === 'ArrowDown') { e.preventDefault(); setActive(activeIdx + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(activeIdx - 1); }
       else if (e.key === 'Enter') { e.preventDefault(); choose(activeIdx); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     });
     listEl.addEventListener('click', e => {
       const btn = e.target.closest('[data-srch-idx]');

@@ -270,7 +270,8 @@ window.PBZOverview = (() => {
           </div>
         </div>
         <div class="ov-btn-row">
-          <label class="ov-btn ov-file-label">${ico('upload')}从 JSON 文件读取<input type="file" id="ov-file-input" accept="application/json,.json" hidden></label>
+          <button type="button" class="ov-btn" data-ov-pick-file>${ico('upload')}从 JSON 文件读取</button>
+          <input type="file" id="ov-file-input" accept="application/json,.json" hidden>
         </div>
         <textarea id="ov-import-text" class="ov-textarea" rows="5" spellcheck="false" placeholder="也可直接在此粘贴导出的 JSON 备份文本…">${esc(backupDraft)}</textarea>
         <div class="ov-btn-row">
@@ -294,6 +295,20 @@ window.PBZOverview = (() => {
     `;
   }
 
+  function captureBodyFocus() {
+    const el = document.activeElement;
+    if (!bodyEl || !el || !bodyEl.contains(el)) return null;
+    if (el.id) return { sel: `#${CSS.escape(el.id)}`, idx: 0 };
+    for (const attr of el.attributes) {
+      if (attr.name.startsWith('data-ov-')) {
+        const sel = `[${attr.name}="${CSS.escape(attr.value)}"]`;
+        const list = [...bodyEl.querySelectorAll(sel)];
+        return { sel, idx: Math.max(0, list.indexOf(el)) };
+      }
+    }
+    return null;
+  }
+
   function render() {
     if (!modalEl || modalEl.hidden || !ctx) return;
     modalEl.querySelectorAll('[data-ov-tab]').forEach(btn => {
@@ -302,10 +317,15 @@ window.PBZOverview = (() => {
       btn.classList.toggle('active', on);
     });
     const scroll = bodyEl.scrollTop;
+    const focusInfo = captureBodyFocus();
     if (tab === 'ending') bodyEl.innerHTML = renderEndingTab();
     else if (tab === 'regions') bodyEl.innerHTML = renderRegionsTab();
     else bodyEl.innerHTML = renderBackupTab();
     bodyEl.scrollTop = scroll;
+    if (focusInfo) {
+      const list = bodyEl.querySelectorAll(focusInfo.sel);
+      (list[focusInfo.idx] || list[0])?.focus({ preventScroll: true });
+    }
     updateTriggerBadge();
   }
 
@@ -393,8 +413,8 @@ window.PBZOverview = (() => {
     if (res.ignored) parts.push(`忽略无效 ${res.ignored} 项`);
     const summary = parts.length ? parts.join('，') : '内容与当前进度一致，无变更';
     backupNotice = { ok: true, text: `${replace ? '覆盖' : '合并'}导入完成：${summary}。` };
-    ctx.onProgressChange?.();
-    render();
+    if (ctx.onProgressChange) ctx.onProgressChange();
+    else render();
     ctx.showToast?.(`${replace ? '覆盖' : '合并'}导入完成`);
   }
 
@@ -413,8 +433,8 @@ window.PBZOverview = (() => {
     resetArmed = false;
     const removed = PBZProgress.resetAll();
     backupNotice = { ok: true, text: removed ? `已清空 ${removed} 项本地进度记录。` : '当前没有任何已保存的进度记录。' };
-    ctx.onProgressChange?.();
-    render();
+    if (ctx.onProgressChange) ctx.onProgressChange();
+    else render();
     ctx.showToast?.('已清空本地进度');
   }
 
@@ -465,15 +485,15 @@ window.PBZOverview = (() => {
       const qChk = e.target.closest('[data-ov-quest]');
       if (qChk) {
         ctx.toggleQuest(qChk.dataset.ovQuest);
-        ctx.onProgressChange?.();
-        render();
+        if (ctx.onProgressChange) ctx.onProgressChange();
+        else render();
         return;
       }
       const cChk = e.target.closest('[data-ov-collect]');
       if (cChk) {
         ctx.toggleCollectible(cChk.dataset.ovCollect);
-        ctx.onProgressChange?.();
-        render();
+        if (ctx.onProgressChange) ctx.onProgressChange();
+        else render();
         return;
       }
       const jQuest = e.target.closest('[data-ov-jump-quest]');
@@ -500,6 +520,7 @@ window.PBZOverview = (() => {
         ctx.onJumpMode(jMode.dataset.ovMode);
         return;
       }
+      if (e.target.closest('[data-ov-pick-file]')) { document.getElementById('ov-file-input')?.click(); return; }
       if (e.target.closest('[data-ov-export-file]')) { downloadBackup(); return; }
       if (e.target.closest('[data-ov-copy-json]')) { copyBackup(); return; }
       const imp = e.target.closest('[data-ov-import]');
@@ -534,7 +555,7 @@ window.PBZOverview = (() => {
     });
 
     modalEl.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
       if (e.key !== 'Tab') return;
       const focusable = [...modalEl.querySelectorAll('button:not(:disabled),textarea,input:not([hidden]),[tabindex]:not([tabindex="-1"])')]
         .filter(el => el.getClientRects().length);
