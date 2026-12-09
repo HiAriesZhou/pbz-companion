@@ -21,7 +21,8 @@ const LINK_META={
 };
 const STORE_KEY='pb0-quest-done-v1';
 const {done,toggle:toggleQuestProgress}=PBZProgress.createStore('quest',STORE_KEY,byId.keys());
-const stepIds=quests.flatMap(q=>q.tasks.split('|').map((_,i)=>`${q.id}:${i}`));
+const questSteps=q=>q.tasks.split('|').map(s=>s.trim()).filter(Boolean);
+const stepIds=quests.flatMap(q=>questSteps(q).map((_,i)=>`${q.id}:${i}`));
 const {done:stepDone,toggle:toggleStepProgress}=PBZProgress.createStore('qstep',null,stepIds);
 const collectiblesByQuest=new Map();
 for(const c of COLLECTIBLES){
@@ -310,7 +311,7 @@ function renderCastNote(q,hasNpcs){
  return `<div class="p-sec"><h3>${hasNpcs?'要点补充':'相关线索'}</h3><ul class="p-notes">${notes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
 }
 function renderSteps(q){
- const steps=q.tasks.split('|').map(s=>s.trim()).filter(Boolean);
+ const steps=questSteps(q);
  const got=steps.filter((_,i)=>stepDone.has(`${q.id}:${i}`)).length;
  const allDone=steps.length>0&&got===steps.length;
  const rows=steps.map((text,i)=>{
@@ -318,7 +319,7 @@ function renderSteps(q){
   return `<li class="p-step-item ${checked?'done':''}"><button type="button" class="p-step-btn" data-step-toggle="${sid}" aria-pressed="${checked}"><span class="p-step-box ${checked?'on':''}" aria-hidden="true">${checked?'✓':String(i+1).padStart(2,'0')}</span><span class="p-step-text">${esc(text)}</span></button></li>`;
  }).join('');
  const prompt=steps.length>1&&allDone&&!done.has(q.id)?`<div class="p-step-done-tip"><span>全部流程步骤已勾选</span><button type="button" class="p-suggest-btn" data-done="${q.id}">标为已完成</button></div>`:'';
- return `<div class="p-sec"><h3>任务流程<span class="p-sec-count ${allDone?'ok':''}">${got}/${steps.length}</span></h3><ol class="p-steps p-steps-check">${rows}</ol>${prompt}</div>`;
+ return `<div class="p-sec" data-steps-sec><h3>任务流程<span class="p-sec-count ${allDone?'ok':''}">${got}/${steps.length}</span></h3><ol class="p-steps p-steps-check">${rows}</ol>${prompt}</div>`;
 }
 function renderQuestCollectibles(q){
  const items=collectiblesByQuest.get(q.id)||[];
@@ -843,12 +844,15 @@ function toggleDone(button){
  if(model.hideDone||thread||!q||model.picked!==id){update();return}
  const checked=done.has(id);
  const headBtn=$('popup').querySelector(`.p-done[data-done="${CSS.escape(id)}"]`);
+ const fromSuggest=button.classList.contains('p-suggest-btn');
  if(headBtn){
   headBtn.classList.toggle('on',checked);
   headBtn.setAttribute('aria-pressed',String(checked));
   headBtn.innerHTML=doneCaption(checked);
  }
- $('popup').querySelector('.p-step-done-tip')?.remove();
+ const stepSec=$('popup').querySelector('[data-steps-sec]');
+ if(stepSec)stepSec.outerHTML=renderSteps(q);
+ if(fromSuggest&&headBtn)headBtn.focus({preventScroll:true});
  const node=$('labels').querySelector(`[data-pick="${CSS.escape(id)}"]`);
  if(node){
   node.classList.toggle('done',checked);
