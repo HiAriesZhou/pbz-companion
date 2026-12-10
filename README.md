@@ -32,27 +32,38 @@
 
 <table>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/preview-quest.webp" alt="任务视图与任务详情卡截图">
       <br>
-      <sub><strong>任务视图与详情卡</strong>：八区总图与四类任务筛选，查看步骤、易错过提醒与地标定位</sub>
+      <strong>任务视图与详情卡</strong>
+      <br>
+      <sub>八区总图、四类筛选与步骤地标定位</sub>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/preview-thread.webp" alt="跨区任务脉络关系网截图">
       <br>
-      <sub><strong>跨区脉络关系网</strong>：一键展开经过当前任务的全部跨区关系与交汇节点</sub>
+      <strong>跨区脉络关系网</strong>
+      <br>
+      <sub>一键展开当前任务的跨区关系与交汇点</sub>
     </td>
   </tr>
+</table>
+
+<table>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/preview-speedrun.webp" alt="速通参考路线视图截图">
       <br>
-      <sub><strong>速通参考路线</strong>：按区域分段查阅步骤，高亮当前路段并提示前置条件</sub>
+      <strong>速通参考路线</strong>
+      <br>
+      <sub>按区查阅步骤、高亮路段与前置条件</sub>
     </td>
-    <td width="50%" align="center">
+    <td width="50%" valign="top" align="center">
       <img src="docs/preview-collect.webp" alt="全收集清单视图截图">
       <br>
-      <sub><strong>全收集清单</strong>：按分类筛选 74 项已录点位，支持「仅看未收集」与逐件勾选</sub>
+      <strong>全收集清单</strong>
+      <br>
+      <sub>分类筛选 74 项点位与「仅看未收集」</sub>
     </td>
   </tr>
 </table>
