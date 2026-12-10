@@ -134,6 +134,20 @@ class QuestDataTests(unittest.TestCase):
         self.replace('"flower:m8"', '"m8:flower"')
         self.assert_build_rejected('脉络', '玉儿', 'm8:flower')
 
+    def test_checkpoint_rejects_unknown_quest(self):
+        self.mutate_quests(lambda data: data['checkpoints'][0]['quests'].append('ghost-quest'))
+        self.assert_build_rejected('关口 cp-white-snake', 'ghost-quest')
+
+    def test_checkpoint_anchor_must_be_main_quest(self):
+        def set_anchor(data):
+            data['checkpoints'][1]['anchorQuest'] = 'lake'
+        self.mutate_quests(set_anchor)
+        self.assert_build_rejected('关口 cp-manor', '锚点', 'lake')
+
+    def test_checkpoint_rejects_quest_in_two_gates(self):
+        self.mutate_quests(lambda data: data['checkpoints'][2]['quests'].append('lake'))
+        self.assert_build_rejected('任务 lake', 'cp-manor', 'cp-duanhun')
+
     def test_build_keeps_unpinned_card_entries(self):
         def add_unpinned(data):
             data['details']['m1']['loot'].insert(0, ['clue', '未确认地点', '引号"和分号;', None])

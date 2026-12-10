@@ -36,7 +36,7 @@ def require(ok, message):
 
 
 QUEST_RELATION_ROLES = {'prereq', 'material', 'optional', 'ending', 'story'}
-QUEST_DATA_KEYS = ('quests', 'links', 'scenes', 'details', 'mainChapters', 'threadGroups')
+QUEST_DATA_KEYS = ('quests', 'links', 'scenes', 'details', 'mainChapters', 'threadGroups', 'checkpoints')
 
 
 def load_json_data(path: Path, label: str):
@@ -131,6 +131,28 @@ def validate_quest_scenes(scenes, pins_by_quest, marks, linked_pairs):
         require(pin in pins_by_quest[to_id], f'{label} 不在任务 {to_id} 的地点列表')
 
 
+def validate_checkpoints(checkpoints, rows) -> None:
+    require(isinstance(checkpoints, list) and checkpoints, 'CHECKPOINTS 必须是非空的关口列表')
+    kinds = {row[0]: row[2] for row in rows}
+    ids, owners = set(), {}
+    for gate in checkpoints:
+        require(isinstance(gate, dict), f'关口记录格式错误：{gate!r}')
+        key = gate.get('id')
+        require(isinstance(key, str) and re.fullmatch('[a-z0-9-]+', key) and key not in ids,
+                f'关口编号无效或重复：{key!r}')
+        ids.add(key)
+        for field in ('title', 'short', 'desc'):
+            require(isinstance(gate.get(field), str) and gate[field].strip(), f'关口 {key} 缺少 {field}')
+        anchor = gate.get('anchorQuest')
+        require(kinds.get(anchor) == '主线', f'关口 {key} 的锚点 {anchor!r} 不是已知主线任务')
+        members = gate.get('quests')
+        require(isinstance(members, list) and members, f'关口 {key} 缺少任务')
+        for quest in members:
+            require(isinstance(quest, str) and quest in kinds, f'关口 {key} 引用的任务不存在：{quest!r}')
+            require(quest not in owners, f'任务 {quest} 同时属于关口 {owners.get(quest)} 和 {key}')
+            owners[quest] = key
+
+
 def render_quests_script(quest_data: dict) -> str:
     chapters = quest_data['mainChapters']
     links = [list(edge) for edge in quest_data['links']]
@@ -148,6 +170,7 @@ def render_quests_script(quest_data: dict) -> str:
         f'const QUEST_DETAILS={dump(quest_data["details"])};\n'
         f'const MAIN_CHAPTERS={dump(chapters)};\n'
         f'const THREAD_GROUPS={dump(thread_groups)};\n'
+        f'const CHECKPOINTS={dump(quest_data["checkpoints"])};\n'
     )
 
 
@@ -167,6 +190,7 @@ def read_modes():
     linked_pairs.update(zip(chapters, chapters[1:]))
     validate_thread_groups(quest_data['threadGroups'], linked_pairs)
     validate_quest_scenes(quest_data['scenes'], pins_by_quest, marks, linked_pairs)
+    validate_checkpoints(quest_data['checkpoints'], quest_data['quests'])
 
     def ids(rows):
         values = [row['id'] for row in rows]
