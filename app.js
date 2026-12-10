@@ -746,7 +746,8 @@ function refreshProgress(event){
  if(event.type==='pageshow'&&!event.persisted)return;
  const changed=PBZProgress.sync(event.type==='storage'?event:null);
  if(!changed.length)return;
- if(changed.includes(PBZModes.state.mode)||changed.includes('collect')||changed.includes('qstep'))update();
+ if(changed.includes('slots'))revealedQuestId=null;
+ if(changed.includes('slots')||changed.includes(PBZModes.state.mode)||changed.includes('collect')||changed.includes('qstep'))update();
  else PBZOverview?.refresh();
 }
 window.addEventListener('storage',refreshProgress);
@@ -1016,6 +1017,7 @@ PBZOverview.init({
  toggleQuest:id=>toggleQuestWithHint(id),
  toggleCollectible:id=>PBZModes.toggleCollectible(id),
  onProgressChange:()=>update(),
+ onSlotChange:()=>{revealedQuestId=null;update()},
  onJumpQuest:id=>handleSearchSelect({type:'quest',id}),
  onJumpCollect:id=>{const c=COLLECTIBLES.find(x=>x.id===id);if(c)handleSearchSelect({type:'collect',id:c.id,regionId:c.region})},
  onJumpRegion:rId=>{if(rId)seekRegion(rId);else home()},

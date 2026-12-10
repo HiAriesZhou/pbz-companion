@@ -174,10 +174,11 @@
         <svg class="ico ov-head-ico" aria-hidden="true"><use href="#ico-book"/></svg>
         <div>
           <h2 id="overview-title">江湖手札</h2>
-          <p class="ov-head-sub">无剧透红线 · 真结局推演 · 八区总览 · 进度备份</p>
+          <p class="ov-head-sub">无剧透红线 · 真结局推演 · 多周目存档 · 进度备份</p>
         </div>
       </div>
       <div class="ov-head-acts">
+        <button type="button" class="ov-slot-pill" data-ov-open-slots title="查看或切换多周目存档槽位"><span>存档：</span><strong data-ov-active-slot>一周目</strong></button>
         <button type="button" class="ov-spoiler-btn" data-ov-spoiler aria-pressed="false" title="开启后全站隐去剧情剧透、终局名与未到达阶段，仅展示防错过红线"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
         <button type="button" id="overview-close" class="srch-close" aria-label="关闭江湖手札">Esc</button>
       </div>
@@ -186,7 +187,7 @@
       <button type="button" role="tab" data-ov-tab="guardrails" aria-selected="false">防错过红线</button>
       <button type="button" role="tab" data-ov-tab="ending" aria-selected="true" class="active">真结局与关口</button>
       <button type="button" role="tab" data-ov-tab="regions" aria-selected="false">八区进度</button>
-      <button type="button" role="tab" data-ov-tab="backup" aria-selected="false">备份与迁移</button>
+      <button type="button" role="tab" data-ov-tab="backup" aria-selected="false">存档与备份</button>
     </div>
     <div id="overview-body" class="ov-body"></div>
   </div>
