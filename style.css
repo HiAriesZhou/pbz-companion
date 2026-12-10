@@ -90,7 +90,8 @@ h1,h2,h3,p{margin:0}
 .lg-toggle:hover{color:var(--gold-hi);border-color:rgba(207,169,104,.42);background:rgba(207,169,104,.12)}
 .lg-wrap{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .22s cubic-bezier(.16,1,.3,1),opacity .18s ease}
 #legend.collapsed .lg-wrap{grid-template-rows:0fr;opacity:0}
-.lg-body{overflow:hidden;min-height:0;display:flex;flex-direction:column;gap:6px}
+.lg-body{overflow:hidden;min-height:0;display:flex;flex-direction:column;gap:6px;padding:0 3px 3px;margin:0 -3px -3px}
+#legend.collapsed .lg-body{padding-bottom:0;margin-bottom:0}
 .lg-body>.lg-group:first-child{margin-top:6px;padding-top:6px;border-top:1px solid rgba(207,169,104,.14)}
 @media(prefers-reduced-motion:reduce){.lg-wrap{transition:none}}
 .lg-group{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:6px}
@@ -99,10 +100,11 @@ h1,h2,h3,p{margin:0}
 .lg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
 .lg-grid .f-kind{justify-content:center;min-height:22px;height:22px;padding:0 4px;line-height:1.2;width:100%;cursor:pointer;transition:background .12s,border-color .12s,box-shadow .12s,opacity .12s}
 .lg-grid .f-kind .ico{width:11px;height:11px}
-.lg-grid .f-kind:hover:not([aria-disabled="true"]){filter:brightness(1.16);border-color:rgba(232,203,146,.52)}
-.lg-grid .f-kind[aria-pressed="true"]{box-shadow:0 0 0 1px rgba(232,203,146,.72),inset 0 0 0 1px rgba(255,248,232,.18);filter:brightness(1.18)}
+.lg-grid .f-kind:hover:not([aria-disabled="true"]){filter:brightness(1.14);border-color:rgba(232,203,146,.52)}
+.lg-grid .f-kind[aria-pressed="true"]{border-color:rgba(232,203,146,.82);box-shadow:inset 0 1px 0 rgba(255,248,232,.18),0 0 6px rgba(207,169,104,.16);filter:brightness(1.14)}
 .lg-grid .f-kind[aria-disabled="true"]{opacity:.48;cursor:default}
-.lg-grid .f-kind.lg-ready{box-shadow:0 0 0 1px rgba(224,90,66,.48)}
+.lg-grid .f-kind.lg-ready{border-color:rgba(229,112,88,.72);box-shadow:inset 0 1px 0 rgba(255,220,210,.16)}
+#legend .lg-grid .f-kind:focus-visible{box-shadow:0 0 0 2px rgba(214,186,130,.52)}
 .lg-status{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:5px;border-top:1px solid rgba(207,169,104,.12);font-size:10.5px;line-height:1.3;color:#d6ceb9}
 .lg-status-acts{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
 .lg-clear{min-height:19px;padding:0 6px;border-radius:4px;font-size:10px;color:var(--gold-hi);background:rgba(207,169,104,.14);border:1px solid rgba(207,169,104,.3)}
@@ -611,6 +613,7 @@ h1,h2,h3,p{margin:0}
 /* 关口灯：图例开关、任务卡标签与手札判定。 */
 .lg-grid .f-kind.t-gate{grid-column:1 / -1;justify-content:space-between;padding:0 7px;gap:4px}
 .f-kind.t-gate{background:rgba(229,81,60,.14);color:#f6a493;border:1px solid rgba(229,81,60,.3)}
+.lg-grid .f-kind.t-gate[aria-pressed="true"]{border-color:rgba(232,126,102,.72);box-shadow:inset 0 1px 0 rgba(255,224,214,.16),0 0 6px rgba(229,81,60,.14);filter:none}
 .f-kind.t-gate[aria-pressed="false"]{background:rgba(255,250,236,.04);color:#a9a397;border-color:var(--edge-soft)}
 .gate-key-title{flex:none;font-weight:600}
 .gate-key-dots{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:500;color:#d6ceb9}
@@ -643,7 +646,7 @@ h1,h2,h3,p{margin:0}
 /* 防剧透护栏：图例开关、手札无剧透红线与任务卡遮罩。 */
 .lg-grid .f-kind.t-spoiler{grid-column:1 / -1;justify-content:space-between;padding:0 7px;gap:6px}
 .f-kind.t-spoiler{background:rgba(255,250,236,.04);color:#b9b2a4;border:1px solid var(--edge-soft)}
-.f-kind.t-spoiler[aria-pressed="true"]{background:rgba(52,140,104,.22);color:#9bf0cc;border-color:rgba(86,194,148,.5)}
+.lg-grid .f-kind.t-spoiler[aria-pressed="true"]{background:rgba(52,140,104,.24);color:#9bf0cc;border-color:rgba(102,212,166,.74);box-shadow:inset 0 1px 0 rgba(196,255,230,.16),0 0 6px rgba(86,194,148,.16);filter:none}
 .f-kind.t-spoiler .gate-key-title{display:inline-flex;align-items:center;gap:4px}
 .spoiler-key-state{font-size:10px;font-weight:600;padding:1px 5px;border-radius:99px;background:rgba(255,255,255,.06);color:#9a9488}
 .f-kind.t-spoiler[aria-pressed="true"] .spoiler-key-state{background:rgba(86,194,148,.24);color:#b7f7dc}
