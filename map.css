@@ -181,3 +181,9 @@
 #atlas[data-scope="region"][data-lod="detail"] .area-label:not(.area-count):not(:hover):not(:focus-visible) text{opacity:.48}
 #atlas[data-lod="detail"] .passage{stroke-opacity:.38}
 
+/* 关口灯：红实点为当前关口前必清，黄空心圈为后续关口，灰点带斜线为关口已过但未勾选（形状与颜色双重区分）。 */
+.gate-pip.now{fill:#e5513c;stroke:#2a0f0a;stroke-width:1.2;filter:drop-shadow(0 0 2.5px rgba(229,81,60,.85))}
+.gate-pip.later{fill:none;stroke:#e5b24d;stroke-width:1.6}
+.gate-pip.missed{fill:#5d625f;stroke:#151819;stroke-width:1}
+.gate-slash{stroke:#c9ccc8;stroke-width:1.2;stroke-linecap:round;fill:none}
+.qnode.gate-now .nameplate{stroke:rgba(229,81,60,.7)}

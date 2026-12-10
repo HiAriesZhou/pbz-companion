@@ -51,6 +51,20 @@ window.PBZPopup = (() => {
     return `<div class="p-sec"><h3>${hasNpcs ? '要点补充' : '相关线索'}</h3><ul class="p-notes">${notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
   }
 
+  const GATE_TAG = {
+    now: g => `${g.short} · 当前必清`,
+    later: g => `${g.short}前完成`,
+    missed: g => `${g.short}已过 · 可能已关闭`
+  };
+
+  function renderWarning(q) {
+    const gate = PBZOverview.gateState(ctx.done).byQuest.get(q.id);
+    if (!q.warning && !gate) return '';
+    const tag = gate ? `<strong class="gate-tag ${gate.state}">${esc(GATE_TAG[gate.state](gate.gate))}</strong>` : '';
+    const body = q.warning ? `注意：${esc(q.warning)}` : esc(gate.gate.desc);
+    return `<p class="warning">${tag}${body}</p>`;
+  }
+
   function renderSteps(q) {
     const { questSteps, stepDone, done } = ctx;
     const steps = questSteps(q);
@@ -110,7 +124,7 @@ window.PBZPopup = (() => {
       + (isCollect && !isThread ? '<div class="p-site-status" hidden><span role="status"></span><button type="button" data-clear-collect-site>清除定位</button></div>' : '')
       + `<div class="p-body">`
       + (isThread ? threadHtml : `<p class="p-intro">${esc(q.intro)}</p>`
-        + (q.warning ? `<p class="warning">注意：${esc(q.warning)}</p>` : '')
+        + renderWarning(q)
         + renderSteps(q)
         + renderQuestCollectibles(q)
         + `<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div></div>`

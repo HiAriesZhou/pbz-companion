@@ -6,29 +6,19 @@ window.PBZOverview = (() => {
 
   const REGION_ORDER = [251, 252, 253, 254, 255, 256, 257, 258];
   const PILLAR_ORDER = ['c-blood-912315', 'c-blood-912484', 'c-blood-913637', 'c-blood-913615', 'c-xm-pillar'];
-  const CHECKPOINTS = [
-    {
-      id: 'cp-white-snake',
-      title: '关口一 · 击败血色森林「白赤练」前',
-      anchorQuest: 'm3',
-      desc: '击败镜林深处的白赤练后，驿站与飞贼营地多条前期委托会永久关闭或转移。',
-      quests: ['purge-sect', 'festering-secret', 'apprentice-healer', 'flower', 'honor-thieves', 'healer-mercy', 'baishan-secret', 'resonant-strings']
-    },
-    {
-      id: 'cp-manor',
-      title: '关口二 · 离开陆家村 / 进入「戏梦山庄」前',
-      anchorQuest: 'm8',
-      desc: '试验场通往庞镇后先回报村中故人；入山庄前优先清完《湖心秘密》与梅谷湖支线。',
-      quests: ['young-mistress', 'journey-home', 'young-lan', 'lake', 'brother', 'cube', 'kin-against-kin']
-    },
-    {
-      id: 'cp-duanhun',
-      title: '关口三 · 踏入「断魂山」越过雾门前',
-      anchorQuest: 'm9',
-      desc: '真结局分支在「最后的挽回之地」与冷荼开战前锁定；山庄龙柱须入庄后挑战。',
-      quests: ['blood', 'dark-sect', 'heroic-spirit', 'atonement', 'bai-xue', 'chaos', 'cui', 'forget-me-not']
-    }
-  ];
+  // 已过关口 = 最后一个已勾选锚点主线之前的全部关口；只看锚点，避免漏勾前一章时误判。
+  function gateState(done) {
+    let index = 0;
+    CHECKPOINTS.forEach((cp, i) => { if (done.has(cp.anchorQuest)) index = i + 1; });
+    const byQuest = new Map();
+    CHECKPOINTS.forEach((cp, i) => {
+      for (const id of cp.quests) {
+        if (done.has(id)) continue;
+        byQuest.set(id, { state: i < index ? 'missed' : i === index ? 'now' : 'later', gate: cp });
+      }
+    });
+    return { index, gate: CHECKPOINTS[index] || null, byQuest };
+  }
 
   let ctx = null;
   let modalEl = null;
@@ -96,24 +86,44 @@ window.PBZOverview = (() => {
       </div>`;
     }).join('');
 
-    const cpCards = CHECKPOINTS.map(cp => {
+    const gs = gateState(ctx.done);
+    const anchorQ = gs.gate && ctx.byId.get(gs.gate.anchorQuest);
+    const gateNote = gs.gate
+      ? `<section class="ov-gate-now" data-gate-index="${gs.index}">
+          <div class="ov-gate-text">
+            <strong>当前关口：${esc(gs.gate.title)}</strong>
+            <span>依据：主线《${esc(anchorQ?.name || gs.gate.anchorQuest)}》尚未勾选。地图上红点为当前必清，黄圈为后续关口。</span>
+          </div>
+          <button type="button" class="ov-mini-btn" data-ov-quest="${esc(gs.gate.anchorQuest)}" aria-pressed="false">标记《${esc(anchorQ?.name || gs.gate.anchorQuest)}》已完成</button>
+        </section>`
+      : '<section class="ov-gate-now done" data-gate-index="done"><div class="ov-gate-text"><strong>三道关口均已通过</strong><span>未勾选的关口任务已标为「可能已关闭」。可在下方已通过关口取消勾选对应主线。</span></div></section>';
+
+    const cpCards = CHECKPOINTS.map((cp, cpIndex) => {
       const items = cp.quests.map(id => ctx.byId.get(id)).filter(Boolean);
       const finished = items.filter(q => ctx.done.has(q.id)).length;
       const allDone = finished === items.length && items.length > 0;
-      return `<section class="ov-sec ov-cp ${allDone ? 'all-done' : ''}">
+      const phase = cpIndex < gs.index ? 'passed' : cpIndex === gs.index ? 'current' : 'ahead';
+      const phaseText = { passed: '已通过', current: '当前关口', ahead: '尚未到达' }[phase];
+      const cpAnchor = ctx.byId.get(cp.anchorQuest);
+      const anchorDone = ctx.done.has(cp.anchorQuest);
+      const undoBtn = anchorDone
+        ? `<button type="button" class="ov-mini-btn on" data-ov-quest="${esc(cp.anchorQuest)}" aria-pressed="true" title="取消勾选主线《${esc(cpAnchor?.name || cp.anchorQuest)}》">✓ 《${esc(cpAnchor?.name || cp.anchorQuest)}》</button>`
+        : '';
+      return `<section class="ov-sec ov-cp ${allDone ? 'all-done' : ''} cp-${phase}">
         <div class="ov-sec-head">
           <div>
-            <h3>${esc(cp.title)}</h3>
+            <h3>${esc(cp.title)}<span class="ov-cp-phase">${phaseText}</span></h3>
             <p class="ov-sec-desc">${esc(cp.desc)}</p>
           </div>
-          <span class="ov-count ${allDone ? 'ok' : ''}">${finished}/${items.length}</span>
+          <span class="ov-cp-acts">${undoBtn}<span class="ov-count ${allDone ? 'ok' : ''}">${finished}/${items.length}</span></span>
         </div>
         <div class="ov-list">
           ${items.map(q => {
             const checked = ctx.done.has(q.id);
             const rName = ctx.regions[ctx.marks[q.pins[0][0]][0]] || '';
-            const tip = q.warning || q.intro;
-            return `<div class="ov-row ${checked ? 'done' : ''}">
+            const missed = gs.byQuest.get(q.id)?.state === 'missed';
+            const tip = (missed ? '关口已过，可能已关闭。' : '') + (q.warning || q.intro);
+            return `<div class="ov-row ${checked ? 'done' : ''}${missed ? ' missed' : ''}">
               <button type="button" class="ov-chk ${checked ? 'on' : ''}" data-ov-quest="${esc(q.id)}" aria-pressed="${checked}" aria-label="${checked ? '取消完成' : '标记完成'} ${esc(q.name)}">${checked ? '✓' : ''}</button>
               <div class="ov-row-main">
                 <div class="ov-row-top">
@@ -172,6 +182,7 @@ window.PBZOverview = (() => {
         <div class="ov-list">${pillarRows}</div>
       </section>
 
+      ${gateNote}
       ${cpCards}
     `;
   }
@@ -566,5 +577,5 @@ window.PBZOverview = (() => {
     });
   }
 
-  return { init, open, close, isOpen, refresh: () => { updateTriggerBadge(); if (isOpen()) render(); } };
+  return { init, open, close, isOpen, gateState, refresh: () => { updateTriggerBadge(); if (isOpen()) render(); } };
 })();

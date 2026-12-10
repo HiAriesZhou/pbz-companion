@@ -4443,5 +4443,57 @@
         "young-mistress:use-against-them"
       ]
     ]
+  ],
+  "checkpoints": [
+    {
+      "id": "cp-white-snake",
+      "title": "关口一 · 击败血色森林「白赤练」前",
+      "short": "关口一",
+      "anchorQuest": "m3",
+      "desc": "击败镜林深处的白赤练后，驿站与飞贼营地多条前期委托会永久关闭或转移。",
+      "quests": [
+        "purge-sect",
+        "festering-secret",
+        "apprentice-healer",
+        "flower",
+        "honor-thieves",
+        "healer-mercy",
+        "baishan-secret",
+        "resonant-strings"
+      ]
+    },
+    {
+      "id": "cp-manor",
+      "title": "关口二 · 离开陆家村 / 进入「戏梦山庄」前",
+      "short": "关口二",
+      "anchorQuest": "m8",
+      "desc": "试验场通往庞镇后先回报村中故人；入山庄前优先清完《湖心秘密》与梅谷湖支线。",
+      "quests": [
+        "young-mistress",
+        "journey-home",
+        "young-lan",
+        "lake",
+        "brother",
+        "cube",
+        "kin-against-kin"
+      ]
+    },
+    {
+      "id": "cp-duanhun",
+      "title": "关口三 · 踏入「断魂山」越过雾门前",
+      "short": "关口三",
+      "anchorQuest": "m9",
+      "desc": "真结局分支在「最后的挽回之地」与冷荼开战前锁定；山庄龙柱须入庄后挑战。",
+      "quests": [
+        "blood",
+        "dark-sect",
+        "heroic-spirit",
+        "atonement",
+        "bai-xue",
+        "chaos",
+        "cui",
+        "forget-me-not"
+      ]
+    }
   ]
 }
