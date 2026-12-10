@@ -148,6 +148,24 @@ class QuestDataTests(unittest.TestCase):
         self.mutate_quests(lambda data: data['checkpoints'][2]['quests'].append('lake'))
         self.assert_build_rejected('任务 lake', 'cp-manor', 'cp-duanhun')
 
+    def test_guardrail_rejects_unknown_quest(self):
+        def bad_quest(data):
+            data['guardrails'][0]['questId'] = 'missing-quest'
+        self.mutate_quests(bad_quest)
+        self.assert_build_rejected('防错过红线', 'missing-quest')
+
+    def test_guardrail_rejects_invalid_kind(self):
+        def bad_kind(data):
+            data['guardrails'][0]['kind'] = 'spoiler'
+        self.mutate_quests(bad_kind)
+        self.assert_build_rejected('防错过红线', '类型无效', 'spoiler')
+
+    def test_guardrail_rejects_out_of_range_phase(self):
+        def bad_phase(data):
+            data['guardrails'][0]['phase'] = 9
+        self.mutate_quests(bad_phase)
+        self.assert_build_rejected('防错过红线', '阶段', '越界')
+
     def test_build_keeps_unpinned_card_entries(self):
         def add_unpinned(data):
             data['details']['m1']['loot'].insert(0, ['clue', '未确认地点', '引号"和分号;', None])

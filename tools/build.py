@@ -36,7 +36,8 @@ def require(ok, message):
 
 
 QUEST_RELATION_ROLES = {'prereq', 'material', 'optional', 'ending', 'story'}
-QUEST_DATA_KEYS = ('quests', 'links', 'scenes', 'details', 'mainChapters', 'threadGroups', 'checkpoints')
+GUARDRAIL_KINDS = {'deadline', 'order', 'choice', 'prep'}
+QUEST_DATA_KEYS = ('quests', 'links', 'scenes', 'details', 'mainChapters', 'threadGroups', 'checkpoints', 'guardrails')
 
 
 def load_json_data(path: Path, label: str):
@@ -141,7 +142,7 @@ def validate_checkpoints(checkpoints, rows) -> None:
         require(isinstance(key, str) and re.fullmatch('[a-z0-9-]+', key) and key not in ids,
                 f'关口编号无效或重复：{key!r}')
         ids.add(key)
-        for field in ('title', 'short', 'desc'):
+        for field in ('title', 'short', 'desc', 'safeTitle', 'safeDesc'):
             require(isinstance(gate.get(field), str) and gate[field].strip(), f'关口 {key} 缺少 {field}')
         anchor = gate.get('anchorQuest')
         require(kinds.get(anchor) == '主线', f'关口 {key} 的锚点 {anchor!r} 不是已知主线任务')
@@ -151,6 +152,28 @@ def validate_checkpoints(checkpoints, rows) -> None:
             require(isinstance(quest, str) and quest in kinds, f'关口 {key} 引用的任务不存在：{quest!r}')
             require(quest not in owners, f'任务 {quest} 同时属于关口 {owners.get(quest)} 和 {key}')
             owners[quest] = key
+
+
+def validate_guardrails(guardrails, rows, checkpoints, terrain) -> None:
+    require(isinstance(guardrails, list) and guardrails, 'GUARDRAILS 必须是非空的防错过红线列表')
+    quests = {row[0] for row in rows}
+    ids = set()
+    max_phase = len(checkpoints) - 1
+    for item in guardrails:
+        require(isinstance(item, dict), f'防错过红线记录格式错误：{item!r}')
+        key = item.get('id')
+        require(isinstance(key, str) and re.fullmatch('[a-z0-9-]+', key) and key not in ids,
+                f'防错过红线编号无效或重复：{key!r}')
+        ids.add(key)
+        phase = item.get('phase')
+        require(type(phase) is int and 0 <= phase <= max_phase, f'防错过红线 {key} 的阶段 {phase!r} 越界')
+        require(item.get('kind') in GUARDRAIL_KINDS, f'防错过红线 {key} 的类型无效：{item.get("kind")!r}')
+        quest = item.get('questId')
+        require(isinstance(quest, str) and quest in quests, f'防错过红线 {key} 引用的任务不存在：{quest!r}')
+        region = item.get('region')
+        require(type(region) is int and str(region) in terrain, f'防错过红线 {key} 引用的地区无效：{region!r}')
+        for field in ('when', 'rule', 'risk'):
+            require(isinstance(item.get(field), str) and item[field].strip(), f'防错过红线 {key} 缺少 {field}')
 
 
 def render_quests_script(quest_data: dict) -> str:
@@ -171,6 +194,7 @@ def render_quests_script(quest_data: dict) -> str:
         f'const MAIN_CHAPTERS={dump(chapters)};\n'
         f'const THREAD_GROUPS={dump(thread_groups)};\n'
         f'const CHECKPOINTS={dump(quest_data["checkpoints"])};\n'
+        f'const GUARDRAILS={dump(quest_data["guardrails"])};\n'
     )
 
 
@@ -191,6 +215,7 @@ def read_modes():
     validate_thread_groups(quest_data['threadGroups'], linked_pairs)
     validate_quest_scenes(quest_data['scenes'], pins_by_quest, marks, linked_pairs)
     validate_checkpoints(quest_data['checkpoints'], quest_data['quests'])
+    validate_guardrails(quest_data['guardrails'], quest_data['quests'], quest_data['checkpoints'], terrain)
 
     def ids(rows):
         values = [row['id'] for row in rows]
