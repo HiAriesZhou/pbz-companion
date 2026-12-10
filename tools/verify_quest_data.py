@@ -318,5 +318,23 @@ class QuestDataTests(unittest.TestCase):
         self.assert_build_rejected(f"任务 {start['questId']}", start['id'], MISSING_PIN)
 
 
+    def test_snowfall_backtrack_links_and_thread_group(self):
+        data = json.loads(self.quests.read_text(encoding='utf-8'))
+        prereqs = {(a, b): (kind, role) for a, b, kind, _badge, _why, role in data['links']}
+        self.assertEqual(prereqs.get(('m8', 'chaos')), ('path', 'prereq'))
+        self.assertEqual(prereqs.get(('m8', 'mindseal')), ('path', 'prereq'))
+        self.assertEqual(data['scenes'].get('m8:chaos'), 914434)
+        self.assertEqual(data['scenes'].get('m8:mindseal'), 914384)
+        snow = next((g for g in data['threadGroups'] if g[0] == 'snow'), None)
+        self.assertIsNotNone(snow)
+        for edge in ('m8:fist-heart', 'm8:use-against-them', 'm8:chaos', 'm8:mindseal'):
+            self.assertIn(edge, snow[2])
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        emitted = (self.root / 'dist' / 'data' / 'quests.js').read_text(encoding='utf-8')
+        self.assertIn('["m8","chaos","path"', emitted)
+        self.assertIn('["m8","mindseal","path"', emitted)
+
+
 if __name__ == '__main__':
     unittest.main()

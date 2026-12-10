@@ -710,3 +710,24 @@ h1,h2,h3,p{margin:0}
 }
 .p-gr-later{margin:6px 0 0;display:flex;align-items:flex-start;gap:5px;font-size:11.5px;color:#8fa1a6;line-height:1.45}
 .p-gr-later .ico{width:12.5px;height:12.5px;color:#7ba8a0;flex:none;margin-top:2px}
+
+/* 回溯解锁提示：任务卡前置状态与手札可回溯清单。 */
+.p-bt{padding:9px 11px;border-radius:8px;display:flex;flex-direction:column;gap:6px;border:1px solid var(--edge)}
+.p-bt-ready{background:rgba(20,40,34,.58);border-color:rgba(86,194,148,.4)}
+.p-bt-partial{background:rgba(42,35,20,.54);border-color:rgba(218,176,92,.4)}
+.p-bt-locked{background:rgba(22,27,31,.78);border-color:rgba(154,174,178,.32)}
+.p-bt-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.p-bt-tag{display:inline-flex;align-items:center;padding:1px 7px;border-radius:99px;font-size:10.5px;font-weight:700;line-height:1.4;border:1px solid transparent}
+.p-bt-tag.ready{color:#9bf0cc;background:rgba(52,140,104,.24);border-color:rgba(86,194,148,.48)}
+.p-bt-tag.partial{color:#f5d593;background:rgba(207,169,104,.2);border-color:rgba(207,169,104,.45)}
+.p-bt-tag.locked{color:#c4d0d4;background:rgba(130,152,158,.18);border-color:rgba(154,174,178,.36)}
+.p-bt-desc{margin:0;font-size:12px;line-height:1.55;color:#dcd5c7}
+.p-bt-chips{display:flex;flex-wrap:wrap;gap:6px}
+.p-bt-chip{min-height:26px;padding:2px 9px;border-radius:6px;font-size:11.5px;font-weight:600;color:#efe5d0;background:rgba(255,250,236,.05);border:1px solid rgba(207,169,104,.34);text-align:left;line-height:1.35}
+.p-bt-chip:hover{color:var(--gold-hi);background:rgba(207,169,104,.16);border-color:rgba(232,203,146,.56)}
+.p-bt-chip.ready{color:#b9f5da;background:rgba(52,140,104,.2);border-color:rgba(86,194,148,.44)}
+.p-bt-chip.ready:hover{background:rgba(52,140,104,.34);border-color:rgba(116,220,176,.65)}
+.ov-bt{border-color:rgba(86,194,148,.36);background:linear-gradient(180deg,rgba(20,38,33,.46),rgba(17,22,24,.78))}
+.ov-bt-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;font-size:10.5px;font-weight:700;line-height:1.4;white-space:nowrap;border:1px solid transparent}
+.ov-bt-pill.ready{color:#9bf0cc;background:rgba(52,140,104,.24);border-color:rgba(86,194,148,.46)}
+.ov-bt-pill.partial{color:#f5d593;background:rgba(207,169,104,.2);border-color:rgba(207,169,104,.44)}

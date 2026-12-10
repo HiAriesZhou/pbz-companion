@@ -37,6 +37,121 @@ window.PBZOverview = (() => {
   const isSpoilerFree = () => Boolean(ctx?.isSpoilerFree?.());
   const isFutureRegion = (region, gateIndex) => (gateIndex === 0 ? region >= 253 : gateIndex === 1 ? region >= 258 : false);
 
+  function backtrackInfo(questId) {
+    const incoming = [];
+    const outgoing = [];
+    for (let i = 0; i < LINKS.length; i++) {
+      const [from, to, type, badge, why, role] = LINKS[i];
+      if (role !== 'prereq') continue;
+      if (to === questId) incoming.push({ index: i, from, to, type, badge, why });
+      if (from === questId) outgoing.push({ index: i, from, to, type, badge, why });
+    }
+    return { incoming, outgoing };
+  }
+
+  function hasBacktrackLinks(questId) {
+    for (let i = 0; i < LINKS.length; i++) {
+      const [from, to, , , , role] = LINKS[i];
+      if (role === 'prereq' && (from === questId || to === questId)) return true;
+    }
+    return false;
+  }
+
+  function unlockedByQuest(questId, doneSet, opts = {}) {
+    const map = opts.byId || ctx?.byId;
+    if (!map) return [];
+    const safe = Boolean(opts.safe);
+    const futureCheck = opts.isFutureQuest || ctx?.isFutureQuest;
+    const seen = new Set();
+    const list = [];
+    for (const edge of backtrackInfo(questId).outgoing) {
+      if (seen.has(edge.to) || doneSet.has(edge.to)) continue;
+      const target = map.get(edge.to);
+      if (!target) continue;
+      if (safe && futureCheck?.(target)) continue;
+      seen.add(edge.to);
+      list.push({ edge, quest: target });
+    }
+    return list;
+  }
+
+  function backtrackReady(doneSet, opts = {}) {
+    const list = opts.quests || ctx?.quests || [];
+    const safe = Boolean(opts.safe);
+    const futureCheck = opts.isFutureQuest || ctx?.isFutureQuest;
+    const ready = [];
+    for (const q of list) {
+      if (doneSet.has(q.id)) continue;
+      if (safe && futureCheck?.(q)) continue;
+      const { incoming } = backtrackInfo(q.id);
+      if (!incoming.length) continue;
+      const met = incoming.filter(e => doneSet.has(e.from));
+      if (!met.length) continue;
+      const pending = incoming.filter(e => !doneSet.has(e.from));
+      ready.push({ quest: q, met, pending, allReady: pending.length === 0 });
+    }
+    ready.sort((a, b) => Number(b.allReady) - Number(a.allReady));
+    return ready;
+  }
+
+  function backtrackRegion(edge, target, { safe = false, gateIndex = 2 } = {}) {
+    const scenePin = edge && SCENES[`${edge.from}:${edge.to}`];
+    const fallbackPin = target.pins[0][0];
+    const pin = scenePin && ctx.marks[scenePin] && !(safe && isFutureRegion(ctx.marks[scenePin][0], gateIndex))
+      ? scenePin
+      : fallbackPin;
+    return ctx.regions[ctx.marks[pin][0]] || '';
+  }
+
+  function renderBacktrackSection() {
+    const safe = isSpoilerFree();
+    const gs = gateState(ctx.done);
+    const items = backtrackReady(ctx.done, { safe, isFutureQuest: ctx.isFutureQuest });
+    if (!items.length) return '';
+    const rows = items.map(({ quest: q, met, pending, allReady }) => {
+      const latestMet = met[met.length - 1];
+      const rName = backtrackRegion(latestMet, q, { safe, gateIndex: gs.index });
+      const metNames = met.map(e => `《${ctx.byId.get(e.from)?.name || e.from}》`).join('、');
+      const visiblePending = [];
+      let hiddenPending = 0;
+      for (const e of pending) {
+        const fq = ctx.byId.get(e.from);
+        if (safe && fq && ctx.isFutureQuest?.(fq)) hiddenPending++;
+        else visiblePending.push(`《${fq?.name || e.from}》`);
+      }
+      const pendingParts = [...visiblePending, ...(hiddenPending ? [`${hiddenPending} 项后续阶段前置`] : [])];
+      const pendingNote = pendingParts.length ? `；另需先完成${pendingParts.join('、')}` : '';
+      const detail = met.length === 1
+        ? `（${latestMet.badge}）：${latestMet.why}`
+        : `：${met.map(e => e.badge).join('、')}`;
+      const sub = safe
+        ? `前置${metNames}已完成，现在可回溯处理${allReady ? '此任务' : '已解锁进度'}${pendingNote}。`
+        : `已由${metNames}解锁${detail}${pendingNote}`;
+      return `<div class="ov-row ov-bt-row">
+        <button type="button" class="ov-chk" data-ov-quest="${esc(q.id)}" aria-pressed="false" aria-label="标记完成 ${esc(q.name)}"></button>
+        <div class="ov-row-main">
+          <div class="ov-row-top">
+            <span class="ov-bt-pill ${allReady ? 'ready' : 'partial'}">${allReady ? '可回溯' : '部分解锁'}</span>
+            <span class="ov-row-name">《${esc(q.name)}》</span>
+            <span class="ov-row-tag">${esc(rName)}</span>
+          </div>
+          <span class="ov-row-sub">${esc(sub)}</span>
+        </div>
+        <button type="button" class="ov-loc" data-ov-jump-quest="${esc(q.id)}" title="在地图定位">${ico('pin')}定位</button>
+      </div>`;
+    }).join('');
+    return `<section class="ov-sec ov-bt">
+      <div class="ov-sec-head">
+        <div>
+          <h3>已解锁 · 可回溯处理</h3>
+          <p class="ov-sec-desc">前置节点已勾完，这些先前受阻或后续开启的支线现在可以前往处理。</p>
+        </div>
+        <span class="ov-count ok">${items.length}</span>
+      </div>
+      <div class="ov-list">${rows}</div>
+    </section>`;
+  }
+
   function isOpen() {
     return Boolean(modalEl && !modalEl.hidden);
   }
@@ -161,6 +276,7 @@ window.PBZOverview = (() => {
         ${shieldAct}
       </section>
       ${stageBanner}
+      ${renderBacktrackSection()}
       ${sections}
     `;
   }
@@ -306,6 +422,7 @@ window.PBZOverview = (() => {
       </section>
 
       ${gateNote}
+      ${renderBacktrackSection()}
       ${cpCards}
     `;
   }
@@ -736,5 +853,5 @@ window.PBZOverview = (() => {
     });
   }
 
-  return { init, open, close, isOpen, gateState, isFutureRegion, refresh: () => { updateTriggerBadge(); if (isOpen()) render(); } };
+  return { init, open, close, isOpen, gateState, isFutureRegion, backtrackInfo, hasBacktrackLinks, unlockedByQuest, backtrackReady, backtrackRegion, refresh: () => { updateTriggerBadge(); if (isOpen()) render(); } };
 })();

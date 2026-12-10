@@ -91,6 +91,58 @@ window.PBZPopup = (() => {
     return `<div class="p-guardrail p-guardrail-ok">${ico('shield')}<span>此任务暂无已知不可逆截断红线，可放心自由探索。</span></div>`;
   }
 
+  function renderBacktrackHint(q, { shielded }) {
+    const { byId, done } = ctx;
+    const { incoming } = PBZOverview.backtrackInfo(q.id);
+    if (!done.has(q.id) && incoming.length) {
+      const met = incoming.filter(e => done.has(e.from));
+      const pending = incoming.filter(e => !done.has(e.from));
+      const metNames = met.map(e => `《${byId.get(e.from)?.name || e.from}》`).join('、');
+      if (!pending.length) {
+        const desc = shielded
+          ? `前置${metNames}已完成，现在可以回来处理此任务。`
+          : `前置已就绪（${met.map(e => `《${byId.get(e.from)?.name || e.from}》· ${e.badge}`).join('、')}），现在可以回来处理此任务。`;
+        return `<div class="p-bt p-bt-ready"><div class="p-bt-head"><span class="p-bt-tag ready">可回溯解锁</span></div><p class="p-bt-desc">${esc(desc)}</p></div>`;
+      }
+      const visiblePending = [];
+      let hiddenPending = 0;
+      for (const e of pending) {
+        const fq = byId.get(e.from);
+        if (shielded && fq && ctx.isFutureQuest?.(fq)) hiddenPending++;
+        else visiblePending.push({ e, fq });
+      }
+      const chips = visiblePending.map(({ e, fq }) => {
+        const label = shielded ? `← 《${fq?.name || e.from}》` : `← 《${fq?.name || e.from}》 · ${e.badge}`;
+        return `<button type="button" class="p-bt-chip" data-pick="${esc(e.from)}">${esc(label)}</button>`;
+      }).join('');
+      if (met.length) {
+        const hiddenNote = hiddenPending ? `（另有 ${hiddenPending} 项后续阶段前置）` : '';
+        const desc = shielded
+          ? `前置${metNames}已完成；其余阶段仍需先完成前置后再回溯${hiddenNote}。`
+          : `已完成${metNames}；后续阶段仍需先完成下方前置：`;
+        return `<div class="p-bt p-bt-partial"><div class="p-bt-head"><span class="p-bt-tag partial">部分阶段已解锁</span></div><p class="p-bt-desc">${esc(desc)}</p>${chips ? `<div class="p-bt-chips">${chips}</div>` : ''}</div>`;
+      }
+      const desc = shielded
+        ? (visiblePending.length
+          ? `初次路过若受阻可先放行，先完成当前阶段前置再回来处理${hiddenPending ? `（另有 ${hiddenPending} 项后续阶段前置）` : ''}：`
+          : '此任务需推进至后续阶段并解锁对应能力后再回来处理（防剧透已隐藏前置名）。')
+        : '初次路过若受阻可先放行，完成下方前置后再回来处理：';
+      return `<div class="p-bt p-bt-locked"><div class="p-bt-head"><span class="p-bt-tag locked">需先推进前置</span></div><p class="p-bt-desc">${esc(desc)}</p>${chips ? `<div class="p-bt-chips">${chips}</div>` : ''}</div>`;
+    }
+    if (done.has(q.id)) {
+      const unlocked = PBZOverview.unlockedByQuest(q.id, done, { safe: shielded, isFutureQuest: ctx.isFutureQuest });
+      if (!unlocked.length) return '';
+      const gs = shielded ? PBZOverview.gateState(done) : null;
+      const chips = unlocked.map(({ edge, quest: target }) => {
+        const rName = PBZOverview.backtrackRegion(edge, target, { safe: shielded, gateIndex: gs ? gs.index : 2 });
+        const label = shielded ? `→ 《${target.name}》 · ${rName}` : `→ 《${target.name}》 · ${rName}（${edge.badge}）`;
+        return `<button type="button" class="p-bt-chip ready" data-pick="${esc(target.id)}">${esc(label)}</button>`;
+      }).join('');
+      return `<div class="p-bt p-bt-ready"><div class="p-bt-head"><span class="p-bt-tag ready">已解锁 · 可回溯 (${unlocked.length})</span></div><p class="p-bt-desc">此任务已完成，以下关联任务现已解锁并可前往或折返处理：</p><div class="p-bt-chips">${chips}</div></div>`;
+    }
+    return '';
+  }
+
   function renderSteps(q) {
     const { questSteps, stepDone, done } = ctx;
     const steps = questSteps(q);
@@ -168,11 +220,13 @@ window.PBZPopup = (() => {
       ? `<div class="p-spoiler-veil"><p>${ico('shield')}此任务属于尚未到达的后续阶段，防剧透模式已隐藏名称、地点与详细攻略，推进主线后自动解锁。</p><button type="button" class="p-reveal-btn" data-reveal-quest="${esc(q.id)}">提前查看此任务详情（含剧透）</button></div>`
       : shielded
       ? renderSpoilerGuardrails(q, gs)
+        + renderBacktrackHint(q, { shielded: true })
         + pinsSec
         + `<div class="p-spoiler-veil"><p>${ico('shield')}防剧透模式已隐藏剧情简介、任务流程、关键人物与后续关联。</p><button type="button" class="p-reveal-btn" data-reveal-quest="${esc(q.id)}">展开此任务详细攻略（含剧透）</button></div>`
       : revealBar
         + `<p class="p-intro">${esc(q.intro)}</p>`
         + renderWarning(q)
+        + renderBacktrackHint(q, { shielded: false })
         + renderSteps(q)
         + renderQuestCollectibles(q)
         + `<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div></div>`
