@@ -688,12 +688,24 @@ function focusSpot(pinId,label,ownerId,moveAnchor=false){
  if(small())setPopupSheet('half');
  const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom(),visibleSpotBox());update();
 }
+function notifyBacktrackUnlock(id){
+ if(!done.has(id))return;
+ const unlocked=PBZOverview.unlockedByQuest(id,done,{safe:spoilerFree,isFutureQuest:q=>isFutureQuest(q,PBZOverview.gateState(done))});
+ if(!unlocked.length)return;
+ const names=unlocked.slice(0,2).map(x=>`《${x.quest.name}》`).join('、');
+ showToast(unlocked.length<=2?`已解锁回溯：${names}`:`已解锁 ${unlocked.length} 项回溯：${names} 等（可在手札查看）`);
+}
+function toggleQuestWithHint(id){
+ toggleQuestProgress(id);
+ notifyBacktrackUnlock(id);
+}
 function toggleDone(button){
  const id=button.dataset.done,q=byId.get(id);
- toggleQuestProgress(id);
- // 筛选会改变可见节点，脉络排版依赖卡片大小，关口锚点或成员任务会改变地图灯态与详情提示，均按完整视图更新。
+ toggleQuestWithHint(id);
+ // 筛选会改变可见节点，脉络排版依赖卡片大小，关口锚点、成员任务或回溯前置会改变地图灯态与详情提示，均按完整视图更新。
  const affectsGates=CHECKPOINTS.some(cp=>cp.anchorQuest===id||cp.quests.includes(id));
- if(model.hideDone||thread||!q||model.picked!==id||affectsGates){
+ const affectsBacktrack=PBZOverview.hasBacktrackLinks(id);
+ if(model.hideDone||thread||!q||model.picked!==id||affectsGates||affectsBacktrack){
   const body=$('popup').querySelector('.p-body'),scroll=body?body.scrollTop:0;
   update();
   const nextBody=$('popup').querySelector('.p-body');
@@ -1001,7 +1013,7 @@ PBZOverview.init({
  clDone:PBZModes.clDone,
  srDone:PBZModes.srDone,
  getScope:()=>model.scope,
- toggleQuest:id=>toggleQuestProgress(id),
+ toggleQuest:id=>toggleQuestWithHint(id),
  toggleCollectible:id=>PBZModes.toggleCollectible(id),
  onProgressChange:()=>update(),
  onJumpQuest:id=>handleSearchSelect({type:'quest',id}),
@@ -1009,6 +1021,7 @@ PBZOverview.init({
  onJumpRegion:rId=>{if(rId)seekRegion(rId);else home()},
  onJumpMode:mode=>setMode(mode),
  isSpoilerFree:()=>spoilerFree,
+ isFutureQuest:q=>isFutureQuest(q,PBZOverview.gateState(done)),
  toggleSpoilerFree:()=>setSpoilerFree(!spoilerFree),
  onToggle:open=>{overviewModalOpen=open;applyInert()},
  showToast

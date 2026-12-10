@@ -2842,6 +2842,22 @@
       "森林落雪后切磋",
       "进戏梦山庄后回到森林杀气塔顶，找玉妖切磋",
       "prereq"
+    ],
+    [
+      "m8",
+      "chaos",
+      "path",
+      "落雪后再战玉琮",
+      "进戏梦山庄致血色森林落雪后，装备炽刃重返镜林再战玉琮",
+      "prereq"
+    ],
+    [
+      "m8",
+      "mindseal",
+      "path",
+      "落雪后交第三枚",
+      "进戏梦山庄致血色森林落雪后，回血色森林杀气塔取并交付第三枚浑源石",
+      "prereq"
     ]
   ],
   "scenes": {
@@ -2870,7 +2886,9 @@
     "dream:kun": 913943,
     "boat:m5": 911811,
     "dream:m4": 912787,
-    "cui:m4": 912787
+    "cui:m4": 912787,
+    "m8:chaos": 914434,
+    "m8:mindseal": 914384
   },
   "details": {
     "m1": {
@@ -4436,11 +4454,13 @@
     ],
     [
       "snow",
-      "落雪后的杀气塔",
+      "落雪后的杀气塔与镜林",
       [
         "m8:fist-heart",
         "m8:use-against-them",
-        "young-mistress:use-against-them"
+        "young-mistress:use-against-them",
+        "m8:chaos",
+        "m8:mindseal"
       ]
     ]
   ],
