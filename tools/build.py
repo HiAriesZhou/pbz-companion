@@ -378,6 +378,45 @@ def validate_lore(data, quests, marks, terrain) -> None:
             paras = sec.get('paragraphs')
             require(isinstance(paras, list) and paras and all(isinstance(p, str) and p.strip() for p in paras),
                     f'{label} 第 {idx + 1} 节缺少有效段落')
+        if 'documents' in entry and entry['documents'] is not None:
+            docs = entry['documents']
+            require(isinstance(docs, list) and docs, f'{label} documents 必须是非空列表')
+            for idx, doc in enumerate(docs):
+                dlabel = f'{label} 原文第 {idx + 1} 篇'
+                require(isinstance(doc, dict), f'{dlabel}格式错误')
+                require_non_empty_str(doc, 'title', dlabel)
+                dparas = doc.get('paragraphs')
+                require(isinstance(dparas, list) and dparas and all(isinstance(p, str) and p.strip() for p in dparas),
+                        f'{dlabel}缺少有效段落')
+                if 'signature' in doc and doc['signature'] is not None:
+                    require(isinstance(doc['signature'], str), f'{dlabel} signature 必须是字符串')
+                if 'location' in doc and doc['location'] is not None:
+                    require(isinstance(doc['location'], str), f'{dlabel} location 必须是字符串')
+                if 'centered' in doc and doc['centered'] is not None:
+                    require(isinstance(doc['centered'], bool), f'{dlabel} centered 必须是布尔值')
+        if 'memories' in entry and entry['memories'] is not None:
+            mems = entry['memories']
+            require(isinstance(mems, list) and mems, f'{label} memories 必须是非空列表')
+            for idx, mem in enumerate(mems):
+                mlabel = f'{label} 记忆之花第 {idx + 1} 朵'
+                require(isinstance(mem, dict), f'{mlabel}格式错误')
+                require_non_empty_str(mem, 'name', mlabel)
+                petals = mem.get('petals')
+                require(type(petals) is int and petals >= 1, f'{mlabel} petals 必须是正整数')
+                require_non_empty_str(mem, 'bonus', mlabel)
+                require_non_empty_str(mem, 'description', mlabel)
+                segs = mem.get('segments')
+                require(isinstance(segs, list), f'{mlabel} segments 必须是列表')
+                for sidx, seg in enumerate(segs):
+                    slabel = f'{mlabel} 第 {sidx + 1} 瓣'
+                    require(isinstance(seg, dict), f'{slabel}格式错误')
+                    require_non_empty_str(seg, 'title', slabel)
+                    lines = seg.get('lines')
+                    require(isinstance(lines, list) and lines, f'{slabel}缺少有效台词 lines')
+                    for lidx, ln in enumerate(lines):
+                        require(isinstance(ln, dict), f'{slabel} 第 {lidx + 1} 句格式错误')
+                        require(isinstance(ln.get('speaker'), str), f'{slabel} 第 {lidx + 1} 句 speaker 必须是字符串')
+                        require_non_empty_str(ln, 'text', f'{slabel} 第 {lidx + 1} 句')
         related = entry.get('related')
         require(isinstance(related, list), f'{label} related 必须是列表')
         for rel in related:

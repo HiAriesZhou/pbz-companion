@@ -487,6 +487,10 @@
   }
 
   /* ==================== 板块三：资料库 Wiki ==================== */
+  function escLines(text) {
+    return ctx.esc(text).replace(/\n/g, '<br>');
+  }
+
   function isLoreMasked(entry) {
     return isSpoilerFree() && entry.spoilerLevel >= 1 && !revealedLore.has(entry.id);
   }
@@ -500,9 +504,18 @@
         const masked = safe && entry.spoilerLevel >= 1 && !revealedLore.has(entry.id);
         const cat = loreCatById.get(entry.category);
         const regName = entry.region != null ? (ctx.regions[entry.region] || '') : '';
-        const hay = masked
-          ? `${cat ? cat.name : ''} ${entry.format} ${regName} 剧透`.toLowerCase()
-          : `${entry.title} ${entry.subtitle} ${entry.format} ${entry.summary} ${entry.excerpt} ${entry.sourceNote} ${entry.tags.join(' ')} ${entry.sections.map(s => s.heading + ' ' + s.paragraphs.join(' ')).join(' ')} ${cat ? cat.name : ''} ${regName}`.toLowerCase();
+        let hay;
+        if (masked) {
+          hay = `${cat ? cat.name : ''} ${entry.format} ${regName} 剧透`.toLowerCase();
+        } else {
+          const docText = (entry.documents || []).map(d =>
+            `${d.title} ${d.location || ''} ${(d.paragraphs || []).join(' ')} ${d.signature || ''}`
+          ).join(' ');
+          const memText = (entry.memories || []).map(m =>
+            `${m.name} ${m.bonus || ''} ${m.description || ''} ${(m.segments || []).map(s => `${s.title} ${(s.lines || []).map(l => `${l.speaker} ${l.text}`).join(' ')}`).join(' ')}`
+          ).join(' ');
+          hay = `${entry.title} ${entry.subtitle} ${entry.format} ${entry.summary} ${entry.excerpt} ${entry.sourceNote} ${entry.tags.join(' ')} ${entry.sections.map(s => s.heading + ' ' + s.paragraphs.join(' ')).join(' ')} ${docText} ${memText} ${cat ? cat.name : ''} ${regName}`.toLowerCase();
+        }
         if (!terms.every(t => hay.includes(t))) return false;
       }
       return true;
@@ -525,7 +538,7 @@
         <div class="cp-wiki-backdrop" data-wiki-drawer-close></div>
         <aside class="cp-wiki-nav" aria-label="资料库目录">
           <div class="cp-wiki-nav-head">
-            <input type="search" class="cp-search" id="cp-wiki-search" value="${esc(loreQuery)}" placeholder="检索词条、人物、碑文、正文…" aria-label="检索资料库">
+            <input type="search" class="cp-search" id="cp-wiki-search" value="${esc(loreQuery)}" placeholder="检索书卷原文、记忆之花、人物、碑文…" aria-label="检索资料库">
             <div class="cp-wiki-nav-stats">
               <span>已阅 <b>${readCount}/${total}</b> 篇</span>
               <button type="button" class="cp-pill" data-wiki-unread aria-pressed="${loreUnreadOnly}" style="min-height:24px;padding:0 8px;font-size:11px">仅看未读</button>
@@ -634,12 +647,82 @@
     if (entry.pinId != null) acts.push(renderPinChip(entry.pinId, entry.title, entry.questId));
     else if (entry.region != null) acts.push(renderRegionChip(entry.region));
 
+    const hasDocs = Array.isArray(entry.documents) && entry.documents.length > 0;
+    const hasMems = Array.isArray(entry.memories) && entry.memories.length > 0;
+    const hasPrimary = hasDocs || hasMems;
+
+    const docsHtml = hasDocs ? `
+      <nav class="cp-wiki-toc" aria-label="卷内篇目快速跳转">
+        <div class="cp-wiki-toc-head"><span>卷内篇目</span><span class="cp-wiki-toc-count">共 ${entry.documents.length} 篇原文</span></div>
+        <div class="cp-wiki-toc-list">
+          ${entry.documents.map((doc, idx) => `<button type="button" class="cp-wiki-toc-btn" data-doc-jump="cp-doc-${idx}"><span class="cp-wiki-toc-idx">${String(idx + 1).padStart(2, '0')}</span><span>${esc(doc.title)}</span></button>`).join('')}
+        </div>
+      </nav>
+      <div class="cp-wiki-manuscripts" aria-label="游戏典藏原文">
+        <div class="cp-wiki-block-label">典藏原文 · 完整收录</div>
+        ${entry.documents.map((doc, idx) => `
+          <article class="cp-doc-card" id="cp-doc-${idx}">
+            <header class="cp-doc-head">
+              <div class="cp-doc-title-row">
+                <span class="cp-doc-num">${String(idx + 1).padStart(2, '0')}</span>
+                <h4>${esc(doc.title)}</h4>
+              </div>
+              ${doc.location ? `<span class="cp-doc-loc"><svg class="ico" aria-hidden="true"><use href="#ico-pin"/></svg>${esc(doc.location)}</span>` : ''}
+            </header>
+            <div class="cp-doc-body${doc.centered ? ' is-centered' : ''}">
+              ${doc.paragraphs.map(p => `<p>${escLines(p)}</p>`).join('')}
+            </div>
+            ${doc.signature ? `<footer class="cp-doc-sig">${escLines(doc.signature)}</footer>` : ''}
+          </article>
+        `).join('')}
+      </div>
+    ` : '';
+
+    const memsHtml = hasMems ? `
+      <nav class="cp-wiki-toc" aria-label="本区记忆之花快速跳转">
+        <div class="cp-wiki-toc-head"><span>本区记忆之花</span><span class="cp-wiki-toc-count">共 ${entry.memories.length} 朵</span></div>
+        <div class="cp-wiki-toc-list">
+          ${entry.memories.map((m, idx) => `<button type="button" class="cp-wiki-toc-btn" data-doc-jump="cp-mem-${idx}"><span class="cp-wiki-toc-idx">${String(idx + 1).padStart(2, '0')}</span><span>${esc(m.name)}</span><span class="cp-wiki-toc-sub">${m.petals}瓣</span></button>`).join('')}
+        </div>
+      </nav>
+      <div class="cp-wiki-memories" aria-label="记忆之花原声追忆">
+        <div class="cp-wiki-block-label">记忆之花 · 原声追忆</div>
+        ${entry.memories.map((m, idx) => `
+          <article class="cp-mem-card" id="cp-mem-${idx}">
+            <header class="cp-mem-head">
+              <h4>${esc(m.name)}</h4>
+              <div class="cp-mem-meta">
+                <span class="cp-mem-pill">${m.petals} 瓣</span>
+                <span class="cp-mem-pill bonus">${esc(m.bonus)}</span>
+              </div>
+            </header>
+            <p class="cp-mem-desc">${escLines(m.description)}</p>
+            ${m.segments && m.segments.length ? `<div class="cp-mem-segs">${m.segments.map(seg => `
+              <section class="cp-mem-seg">
+                <h5>${esc(seg.title)}</h5>
+                <div class="cp-mem-lines">
+                  ${seg.lines.map(ln => ln.speaker
+                    ? `<div class="cp-mem-line"><span class="cp-mem-spk">${esc(ln.speaker)}</span><span class="cp-mem-txt">${escLines(ln.text)}</span></div>`
+                    : `<div class="cp-mem-line is-aside"><span class="cp-mem-txt">${escLines(ln.text)}</span></div>`
+                  ).join('')}
+                </div>
+              </section>
+            `).join('')}</div>` : ''}
+          </article>
+        `).join('')}
+      </div>
+    ` : '';
+
     const sectionsHtml = entry.sections.map(sec => `
       <section class="cp-wiki-sec">
         <h3>${esc(sec.heading)}</h3>
         ${sec.paragraphs.map(p => `<p>${esc(p)}</p>`).join('')}
       </section>
     `).join('');
+
+    const editorialHtml = hasPrimary
+      ? `<div class="cp-wiki-editorial"><div class="cp-wiki-block-label">编注与导读</div>${sectionsHtml}</div>`
+      : `<blockquote class="cp-wiki-excerpt">${esc(entry.excerpt)}</blockquote>${sectionsHtml}`;
 
     const tagsHtml = entry.tags.map(t =>
       `<button type="button" class="cp-wiki-tag" data-wiki-tag="${esc(t)}" title="按标签「${esc(t)}」筛选目录"># ${esc(t)}</button>`
@@ -677,8 +760,9 @@
             <p class="cp-wiki-art-source">收录出处：${esc(entry.sourceNote)}</p>
             ${acts.length ? `<div class="cp-wiki-art-acts">${acts.join('')}</div>` : ''}
           </header>
-          <blockquote class="cp-wiki-excerpt">${esc(entry.excerpt)}</blockquote>
-          ${sectionsHtml}
+          ${docsHtml}
+          ${memsHtml}
+          ${editorialHtml}
           <div class="cp-wiki-tags">${tagsHtml}</div>
           ${relatedHtml}
         </article>
@@ -930,6 +1014,15 @@
       if (el.hasAttribute('data-wiki-back')) {
         const prev = loreHistory.pop();
         if (prev) selectLoreEntry(prev, false);
+        return;
+      }
+      if (el.dataset.docJump) {
+        const target = $('cp-wiki-article-wrap')?.querySelector(`#${CSS.escape(el.dataset.docJump)}`);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          target.classList.add('is-target');
+          setTimeout(() => { if (target.isConnected) target.classList.remove('is-target'); }, 1500);
+        }
         return;
       }
       if (el.dataset.wikiTag) {

@@ -218,6 +218,13 @@ window.PBZSearch = (() => {
       for (const e of lore.entries) {
         const cName = catShort.get(e.category) || '资料库';
         const secText = (e.sections || []).map(s => `${s.heading} ${(s.paragraphs || []).join(' ')}`).join(' ');
+        const docTitles = (e.documents || []).map(d => d.title).join(' ');
+        const docText = (e.documents || []).map(d => `${d.title} ${d.location || ''} ${(d.paragraphs || []).join(' ')} ${d.signature || ''}`).join(' ');
+        const memNames = (e.memories || []).map(m => m.name).join(' ');
+        const memText = (e.memories || []).map(m => {
+          const segs = (m.segments || []).map(s => `${s.title} ${(s.lines || []).map(l => `${l.speaker} ${l.text}`).join(' ')}`).join(' ');
+          return `${m.name} ${m.bonus || ''} ${m.description || ''} ${segs}`;
+        }).join(' ');
         list.push({
           type: 'lore',
           id: e.id,
@@ -230,8 +237,8 @@ window.PBZSearch = (() => {
           spoilerLevel: e.spoilerLevel || 0,
           spoilerSafeSub: (e.spoilerLevel || 0) === 0,
           titleLower: e.title.toLowerCase(),
-          metaLower: `资料库 wiki 背景 文本 异闻 ${cName} ${e.format} ${(e.tags || []).join(' ')}`.toLowerCase(),
-          blob: `${e.title} ${e.subtitle} ${e.summary} ${e.excerpt} ${secText} ${cName} ${e.format} ${(e.tags || []).join(' ')} 资料库 wiki`.toLowerCase()
+          metaLower: `资料库 wiki 背景 文本 原文 典藏 记忆之花 异闻 ${cName} ${e.format} ${docTitles} ${memNames} ${(e.tags || []).join(' ')}`.toLowerCase(),
+          blob: `${e.title} ${e.subtitle} ${e.summary} ${e.excerpt} ${secText} ${docText} ${memText} ${cName} ${e.format} ${(e.tags || []).join(' ')} 资料库 wiki`.toLowerCase()
         });
       }
     }

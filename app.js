@@ -206,7 +206,7 @@ function syncLegendBottom(legend=controlRect($('legend'))){
 }
 function measureControls(){
  const legend=controlRect($('legend')),panel=controlRect($('mode-panel'));
- const boxes=[$('tools'),$('modes'),$('search-btn'),$('overview-btn'),$('compendium-btn'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
+ const boxes=[$('tools'),$('github-link'),$('modes'),$('search-btn'),$('overview-btn'),$('compendium-btn'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
  if(legend)boxes.push(isLegendCollapsed()?{...legend,h:legendBottom()-legend.y}:legend);
  if(panel)boxes.push(panel);
  return {legend,panel,boxes};
@@ -257,7 +257,7 @@ let modalOwner=null,searchModalOpen=false,overviewModalOpen=false,compendiumModa
 function applyInert(){
  const topModal=searchModalOpen||overviewModalOpen||compendiumModalOpen;
  const bgInert=Boolean(modalOwner)||topModal;
- for(const id of ['map','modes','search-btn','overview-btn','compendium-btn','legend','pinbar','mode-panel','region-bar','tools'])$(id).inert=bgInert;
+ for(const id of ['map','modes','search-btn','overview-btn','compendium-btn','legend','pinbar','mode-panel','region-bar','github-link','tools'])$(id).inert=bgInert;
  $('popup').inert=topModal;
  $('search-modal').inert=overviewModalOpen||compendiumModalOpen;
  $('overview-modal').inert=searchModalOpen||compendiumModalOpen;

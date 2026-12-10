@@ -108,6 +108,10 @@
   <symbol id="ico-archive" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
     <rect x="2.6" y="2.2" width="10.8" height="11.6" rx="1.6"/><path d="M5.4 2.2v11.6M7.6 5.5h3.6M7.6 8.2h3.6M7.6 10.9h2.4"/>
   </symbol>
+  <!-- GitHub 开源仓库 -->
+  <symbol id="ico-github" viewBox="0 0 16 16" fill="currentColor" stroke="none">
+    <path d="M8 1.2a6.8 6.8 0 0 0-2.15 13.25c.34.06.46-.15.46-.33 0-.16-.01-.7-.01-1.27-1.7.31-2.14-.42-2.28-.8-.08-.2-.41-.8-.7-.96-.24-.13-.58-.45-.01-.46.54-.01.92.5 1.05.7.61 1.03 1.59.74 1.98.56.06-.44.24-.74.43-.91-1.51-.17-3.09-.75-3.09-3.35 0-.74.26-1.35.7-1.82-.07-.17-.3-.87.07-1.8 0 0 .57-.18 1.87.7a6.4 6.4 0 0 1 3.4 0c1.3-.88 1.87-.7 1.87-.7.37.93.14 1.63.07 1.8.44.47.7 1.08.7 1.82 0 2.61-1.59 3.18-3.1 3.35.25.21.46.62.46 1.26 0 .91-.01 1.64-.01 1.87 0 .18.12.4.47.33A6.8 6.8 0 0 0 8 1.2Z"/>
+  </symbol>
 </defs></svg>
 <main id="atlas" aria-label="影之刃零交互任务地图">
 <div id="map" tabindex="0" role="group" aria-label="任务地图"><svg class="map-grid" aria-hidden="true" width="100%" height="100%"><defs>
@@ -168,6 +172,7 @@
 <section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
 <section id="mode-panel" role="region" aria-label="玩法路线与收集清单" hidden></section>
 <nav id="region-bar" aria-label="地区快速切换"><button type="button" data-region-jump="0" aria-pressed="true">全图</button><button type="button" data-region-jump="251" aria-pressed="false">悲泣溪谷</button><button type="button" data-region-jump="252" aria-pressed="false">血色森林</button><button type="button" data-region-jump="253" aria-pressed="false">陆家村</button><button type="button" data-region-jump="254" aria-pressed="false">庞镇</button><button type="button" data-region-jump="255" aria-pressed="false">正道大营</button><button type="button" data-region-jump="256" aria-pressed="false">梅谷湖</button><button type="button" data-region-jump="257" aria-pressed="false">枷笼山</button><button type="button" data-region-jump="258" aria-pressed="false">断魂山</button></nav>
+<a id="github-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库 · 欢迎 Star 与反馈"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span class="gh-link-label">GitHub</span></a>
 <div id="tools" role="group" aria-label="地图操作"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="home">全图</button></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="search-modal" role="dialog" aria-modal="true" aria-label="全局检索" hidden>
@@ -194,6 +199,7 @@
       <div class="ov-head-acts">
         <button type="button" class="ov-slot-pill" data-ov-open-slots title="查看或切换多周目存档槽位"><span>存档：</span><strong data-ov-active-slot>一周目</strong></button>
         <button type="button" class="ov-spoiler-btn" data-ov-spoiler aria-pressed="false" title="开启后全站隐去剧情剧透、终局名与未到达阶段，仅展示防错过红线"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
+        <a class="modal-gh-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span>GitHub</span></a>
         <button type="button" id="overview-close" class="srch-close" aria-label="关闭江湖手札">Esc</button>
       </div>
     </div>
@@ -218,13 +224,14 @@
       </div>
       <div class="cp-head-acts">
         <button type="button" class="ov-spoiler-btn" data-cp-spoiler aria-pressed="false" title="开启后全站与藏经阁同步遮罩剧透内容，隐藏成就与高剧透词条可按需单篇揭开"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
+        <a class="modal-gh-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span>GitHub</span></a>
         <button type="button" id="compendium-close" class="srch-close" aria-label="关闭影境藏经阁">Esc</button>
       </div>
     </div>
     <div class="cp-tabs" role="tablist" aria-label="藏经阁板块">
       <button type="button" role="tab" data-cp-tab="achievements" aria-selected="true" class="active"><svg class="ico" aria-hidden="true"><use href="#ico-trophy"/></svg>成就与白金<span class="cp-tab-badge" data-cp-badge="achievements">0/28</span></button>
       <button type="button" role="tab" data-cp-tab="builds" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#ico-build"/></svg>流派与构筑<span class="cp-tab-badge" data-cp-badge="builds">7套</span></button>
-      <button type="button" role="tab" data-cp-tab="lore" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#ico-archive"/></svg>资料库 Wiki<span class="cp-tab-badge" data-cp-badge="lore">0/22</span></button>
+      <button type="button" role="tab" data-cp-tab="lore" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#ico-archive"/></svg>资料库 Wiki<span class="cp-tab-badge" data-cp-badge="lore">0/51</span></button>
     </div>
     <div id="compendium-body" class="cp-body"></div>
   </div>
