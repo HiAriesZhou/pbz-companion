@@ -267,9 +267,26 @@ def check_pan_and_pinch(page):
 def check_gameplay_modes(page, output: Path):
     page.set_viewport_size({'width': 1280, 'height': 860})
     page.reload()
-    # 1. 速通视图：进入庞镇·戏梦山庄切片，默认收起可选分支（10 步）
+    # 1. 全图下切换玩法模式不擅自改动地区导航，并保持当前相机
+    cam_world = page.evaluate('[cam.cx, cam.cy, cam.k]')
     page.locator('#modes [data-mode="speedrun"]').click()
+    assert page.evaluate('PBZModes.state.mode === "speedrun" && model.scope === 0')
+    assert page.locator('#region-bar [data-region-jump="0"]').get_attribute('aria-pressed') == 'true'
+    assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_world
+    assert page.locator('.sr-step').count() == 10
+    assert page.locator('.sr-node').count() == 10
+    page.locator('#modes [data-mode="collect"]').click()
+    assert page.evaluate('PBZModes.state.mode === "collect" && model.scope === 0')
+    assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_world
+    assert page.locator('.cl-item').count() == 74
+    page.locator('#modes [data-mode="speedrun"]').click()
+    assert page.evaluate('model.scope === 0')
+
+    # 2. 手动切入庞镇·戏梦山庄单区后，速通只显示本区步骤（6 个）并支持切换可选分支（10 -> 11 步）
+    page.locator('#region-bar [data-region-jump="254"]').click()
+    page.wait_for_function('!target && !frame')
     assert page.evaluate('PBZModes.state.mode === "speedrun" && model.scope === 254')
+    assert page.locator('#region-bar [data-region-jump="254"]').get_attribute('aria-pressed') == 'true'
     assert page.locator('.sr-step').count() == 10
     assert page.locator('.sr-node').count() == 6
     page.locator('[data-sr-nav="1"]').click()
@@ -279,12 +296,13 @@ def check_gameplay_modes(page, output: Path):
     assert page.locator('.sr-step').count() == 11
     page.screenshot(path=output / 'slice-speedrun-1280.png')
 
-    # 2. 同一区域内切换模式不复位相机
+    # 3. 同一区域内切换模式不复位相机，也不改动地区导航
     page.locator('#minus').click()
     page.wait_for_function('!target && !frame && inputQuiet')
     cam_before_switch = page.evaluate('[cam.cx, cam.cy, cam.k]')
     page.locator('#modes [data-mode="collect"]').click()
     assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_before_switch
+    assert page.evaluate('model.scope === 254')
     assert page.locator('.cl-item').count() == 17
 
     # 逐件勾选收集品（《妙手空空》虎型镇纸），跨区不重复计数
@@ -299,13 +317,16 @@ def check_gameplay_modes(page, output: Path):
     page.screenshot(path=output / 'slice-collect-1280.png')
 
     cam_cl = page.evaluate('[cam.cx, cam.cy, cam.k]')
-    # 切回任务模式保持当前相机，且自动恢复全图任务覆盖（不把其他地区藏掉）
+    # 单区内切回任务模式保持当前相机和当前地区，点击全图后再恢复全图覆盖
     page.locator('#modes [data-mode="quest"]').click()
     assert page.evaluate('[cam.cx, cam.cy, cam.k]') == cam_cl
+    assert page.evaluate('model.scope === 254')
+    page.locator('#home').click()
     assert page.evaluate('model.scope === 0')
     assert page.locator('.qnode[data-pick="m3"]').count() == 1  # 血色森林任务正常显示
 
-    # 跨区路线、分区收集和全图统计使用同一选区；未覆盖地区不冒用庞镇数据。
+    # 单区内点跨区步骤会切到目标区；在全图下则保持全图
+    page.locator('#region-bar [data-region-jump="254"]').click()
     page.locator('[data-mode="speedrun"]').click()
     page.locator('[data-sr-card="4"] .sr-head-btn').click()
     page.wait_for_function('!target && !frame')
@@ -334,19 +355,20 @@ def check_gameplay_modes(page, output: Path):
     assert last.evaluate('el=>document.activeElement===el')
     page.reload()
     page.locator('[data-mode="collect"]').click()
-    page.locator('#home').click()
+    assert page.evaluate('model.scope === 0')
     assert '已收集 3/74' in page.locator('#mode-panel .mp-progress').inner_text()
 
-    # 短屏实际点击工具及路线定位，可见范围不含面板，倍率不越界。
+    # 短屏实际点击工具及路线定位，可见范围不含面板，倍率不越界，且保持全图导航。
     for width, height in ((390, 800), (320, 568)):
         page.set_viewport_size({'width': width, 'height': height})
         page.reload()
         page.locator('#modes [data-mode="speedrun"]').click()
+        assert page.evaluate('model.scope === 0')
         page.locator('[data-sr-nav="1"]').click()
         page.wait_for_function('!target && !frame')
         assert page.evaluate('''()=>{
             const r=$('spot').querySelector('.spot-dot').getBoundingClientRect();
-            return cam.k<=maxZoom() && Boolean(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('#map'));
+            return model.scope===0 && cam.k<=maxZoom() && Boolean(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('#map'));
         }''')
         page.screenshot(path=output / f'slice-speedrun-{width}.png')
         page.locator('#home').click()
@@ -357,25 +379,46 @@ def check_gameplay_modes(page, output: Path):
 def check_resume_cross_region(page):
     page.set_viewport_size({'width': 1280, 'height': 860})
     page.reload()
+    # 全图下跨区步骤往返模式：保持全图并恢复当前步骤
     page.locator('#modes [data-mode="speedrun"]').click()
     page.locator('[data-sr-card="4"] .sr-head-btn').click()
+    assert page.evaluate('model.scope === 0 && modeView().steps[modeView().index].id === "sr-pz-red"')
     assert '第 5/10 步' in page.locator('.mp-progress').inner_text()
     page.locator('#modes [data-mode="quest"]').click()
     assert page.evaluate('model.scope === 0')
     page.locator('#modes [data-mode="speedrun"]').click()
+    assert page.evaluate('model.scope === 0')
     assert '第 5/10 步' in page.locator('.mp-progress').inner_text()
-    assert page.evaluate('model.scope === 252')
     assert page.locator('.sr-node.active').get_attribute('data-sr-step') == '4'
-
-    page.locator('#home').click()
-    page.locator('[data-sr-card="4"] .sr-head-btn').click()
-    assert page.evaluate('model.scope === 0 && modeView().steps[modeView().index].id === "sr-pz-red"')
     page.locator('#modes [data-mode="collect"]').click()
-    assert page.evaluate('model.scope === 252'), '应打开当前步骤所在的血色森林，不是路线起点庞镇'
+    assert page.evaluate('model.scope === 0'), '全图下从速通切全收集应保持全图'
     page.locator('#modes [data-mode="speedrun"]').click()
     assert '第 5/10 步' in page.locator('.mp-progress').inner_text()
     page.locator('[data-sr-nav="1"]').click()
     assert '第 6/10 步' in page.locator('.mp-progress').inner_text()
+
+    # 单区内跨区后往返任务模式：停留在目标单区（不意外弹回全图），切回速通仍恢复当前步骤
+    page.locator('#region-bar [data-region-jump="254"]').click()
+    page.locator('[data-sr-card="4"] .sr-head-btn').click()
+    assert page.evaluate('model.scope === 252')
+    page.locator('#modes [data-mode="quest"]').click()
+    assert page.evaluate('model.scope === 252')
+    page.locator('#modes [data-mode="speedrun"]').click()
+    assert page.evaluate('model.scope === 252')
+    assert '第 5/10 步' in page.locator('.mp-progress').inner_text()
+    assert page.locator('.sr-node.active').get_attribute('data-sr-step') == '4'
+
+    # 全图检索地标与全图分享链接也不应擅自锁区
+    page.locator('#home').click()
+    page.evaluate("handleSearchSelect({type:'pin',pinId:914454,title:'血色森林入口'})")
+    assert page.evaluate('model.scope === 0 && model.spot.id === 914454')
+    page.evaluate("location.hash='#mode=speedrun&route=pangzhen-core&step=sr-pz-red'")
+    page.wait_for_function('!target && !frame')
+    assert page.evaluate('PBZModes.state.mode === "speedrun" && model.scope === 0 && model.spot.id === 914454')
+    page.evaluate("location.hash='#mode=collect&item=c-pz-ink'")
+    page.wait_for_function('!target && !frame')
+    assert page.evaluate('PBZModes.state.mode === "collect" && model.scope === 0 && model.spot.collectId === "c-pz-ink"')
+    page.evaluate("history.replaceState(null,'',location.pathname+location.search)")
 
 
 def check_tablet_focus(page):
@@ -473,7 +516,12 @@ def check_regional_modes(page):
     assert page.locator('.area-count').count() == 8 and page.locator('.cl-node').count() == 0
     page.locator('[data-cl-row="c-limb-saw-914086"] [data-cl-focus]').click()
     page.wait_for_function('!target && !frame')
-    assert page.evaluate('model.scope===258 && model.spot.id===914086')
+    assert page.evaluate('model.scope===0 && model.region===258 && model.spot.id===914086')
+    assert page.locator('#spot .spot-dot').count() == 1 and page.locator('#spot .spot-tag').count() == 1
+    page.locator('#home').click()
+    page.locator('.area-count[data-r="258"]').evaluate('el=>el.dispatchEvent(new MouseEvent("click",{bubbles:true}))')
+    page.wait_for_function('!target && !frame')
+    assert page.evaluate('model.scope===258')
     assert page.locator('.cl-node').count() == 8
 
 
@@ -481,6 +529,8 @@ def check_collect_location_label(page):
     page.set_viewport_size({'width': 320, 'height': 568})
     page.reload()
     page.locator('#modes [data-mode="collect"]').click()
+    page.locator('.area-count[data-r="254"]').evaluate('el=>el.dispatchEvent(new MouseEvent("click",{bubbles:true}))')
+    page.wait_for_function('!target && !frame')
     row = page.locator('[data-cl-row="c-pz-ink"]')
     row.locator('[data-cl-focus]').click()
     page.wait_for_function('!target && !frame')
