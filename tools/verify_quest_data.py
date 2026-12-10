@@ -23,7 +23,7 @@ class QuestDataTests(unittest.TestCase):
         self.root = Path(temp.name)
         for name in ('assets', 'data', 'js'):
             shutil.copytree(ROOT / name, self.root / name)
-        for name in ('LICENSE', '_headers', 'app.js', 'geography.js', 'manifest.webmanifest',
+        for name in ('LICENSE', '_headers', 'app.js', 'compendium.css', 'geography.js', 'manifest.webmanifest',
                      'map.css', 'modes.css', 'shell.html', 'style.css', 'tools/build.py'):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -288,6 +288,11 @@ class QuestDataTests(unittest.TestCase):
         self.assertIn('./', precache)
         self.assertIn(f'./{manifest_match.group(1)}', precache)
         self.assertTrue(any(entry.startswith('./data/quests.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./data/achievements.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./data/builds.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./data/lore.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./styles/compendium.css?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./js/compendium.js?v=') for entry in precache))
         self.assertTrue(any(entry.startswith('./js/app.js?v=') for entry in precache))
         self.assertFalse(any('og-image.jpg' in entry for entry in precache))
         self.assertFalse(any('index.html' in entry for entry in precache))
@@ -334,6 +339,93 @@ class QuestDataTests(unittest.TestCase):
         emitted = (self.root / 'dist' / 'data' / 'quests.js').read_text(encoding='utf-8')
         self.assertIn('["m8","chaos","path"', emitted)
         self.assertIn('["m8","mindseal","path"', emitted)
+
+    def test_compendium_data_emitted_and_validated(self):
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dist = self.root / 'dist'
+        for name, const_name in (('achievements', 'ACHIEVEMENTS_DATA'), ('builds', 'BUILDS_DATA'), ('lore', 'LORE_DATA')):
+            text = (dist / 'data' / f'{name}.js').read_text(encoding='utf-8')
+            self.assertTrue(text.startswith(f'const {const_name} = '), f'{name}.js 缺少常量声明')
+
+    def test_invalid_achievement_quest_ref_rejected(self):
+        path = self.root / 'data' / 'achievements.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['items'][1]['questIds'] = ['nonexistent-quest']
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected('nonexistent-quest')
+
+    def test_invalid_build_pin_region_mismatch_rejected(self):
+        path = self.root / 'data' / 'builds.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        target = next(a for a in data['arsenal'] if a.get('pinId') is not None)
+        target['region'] = 251 if target['region'] != 251 else 258
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected(target['id'], '不一致')
+
+    def test_invalid_lore_related_entry_rejected(self):
+        path = self.root / 'data' / 'lore.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['entries'][0]['related'].append('lore-missing-entry')
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected('lore-missing-entry')
+
+    def test_search_index_builds_clean_compendium_entries(self):
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('未安装 Node.js，跳过全局搜索索引测试')
+        script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const root = process.argv[1];
+const ach = JSON.parse(fs.readFileSync(root + '/data/achievements.json', 'utf8'));
+const bld = JSON.parse(fs.readFileSync(root + '/data/builds.json', 'utf8'));
+const lore = JSON.parse(fs.readFileSync(root + '/data/lore.json', 'utf8'));
+const listeners = {};
+const inputEl = { value: '', addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); }, focus(){}, select(){} };
+const listEl = { innerHTML: '', addEventListener(){}, querySelectorAll(){ return []; } };
+const countEl = { textContent: '' };
+const modalEl = { hidden: true, addEventListener(){} };
+const byId = { 'search-modal': modalEl, 'search-input': inputEl, 'search-list': listEl, 'search-count': countEl };
+const sandbox = {
+  window: {},
+  document: { getElementById: id => byId[id] || null, activeElement: null },
+  queueMicrotask: fn => fn(),
+};
+vm.runInNewContext(fs.readFileSync(root + '/js/search.js', 'utf8'), sandbox);
+sandbox.window.PBZSearch.init({
+  quests: [],
+  regions: { 251: '悲泣溪谷', 252: '庞镇', 253: '陆家村', 254: '镜林', 255: '断魂山', 256: '无名荒村', 257: '荒冢', 258: '落雪岭' },
+  marks: {},
+  pinNames: new Map(),
+  questDetails: {},
+  collectibles: [],
+  routes: [],
+  achievements: ach,
+  builds: bld,
+  lore,
+  getScope: () => 0,
+  isSpoilerFree: () => false,
+  isFutureEntry: () => false,
+  onSelect: () => {},
+});
+const queries = ['成就', '流派', '开荒', '武装', '资料库', '白金', '冰控'];
+for (const q of queries) {
+  sandbox.window.PBZSearch.open(q);
+  if (!listEl.innerHTML.includes('srch-item')) {
+    console.error('EMPTY_RESULT for query:', q);
+    process.exit(1);
+  }
+  if (listEl.innerHTML.includes('undefined')) {
+    console.error('UNDEFINED_IN_RENDER for query:', q, listEl.innerHTML.slice(0, 300));
+    process.exit(2);
+  }
+  sandbox.window.PBZSearch.close(false);
+}
+console.log('OK');
+"""
+        res = subprocess.run([node, '-e', script, str(self.root)], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr or res.stdout)
 
 
 if __name__ == '__main__':

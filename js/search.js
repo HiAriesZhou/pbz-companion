@@ -4,7 +4,7 @@ window.PBZSearch = (() => {
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KIND_BADGE = { '主线': 'k-主线', '迷局': 'k-迷局', '异闻': 'k-异闻', '收集': 'k-收集' };
   const LOOT_META = { item: ['道具', 't-item'], mat: ['材料', 't-mat'], clue: ['线索', 't-clue'], path: ['通路', 't-path'], end: ['结局', 't-end'] };
-  const TYPE_PRIORITY = { quest: 6, collect: 5, npc: 4, loot: 4, speedrun: 3, pin: 2 };
+  const TYPE_PRIORITY = { quest: 6, collect: 5, npc: 4, loot: 4, achievement: 4, build: 4, arsenal: 3, lore: 3, speedrun: 3, pin: 2 };
 
   let entries = [];
   let ctx = null;
@@ -16,7 +16,7 @@ window.PBZSearch = (() => {
   let listEl = null;
   let countEl = null;
 
-  function buildIndex({ quests, regions, marks, pinNames, questDetails, collectibles, routes }) {
+  function buildIndex({ quests, regions, marks, pinNames, questDetails, collectibles, routes, achievements, builds, lore }) {
     const list = [];
     const regionName = r => regions[r] || '';
 
@@ -149,6 +149,93 @@ window.PBZSearch = (() => {
       });
     }
 
+    if (achievements && Array.isArray(achievements.items)) {
+      const catLabel = new Map((achievements.categories || []).map(c => [c.id, c.label]));
+      for (const a of achievements.items) {
+        const cName = catLabel.get(a.category) || '成就';
+        const cond = a.condition || '';
+        list.push({
+          type: 'achievement',
+          id: a.id,
+          title: a.name,
+          badge: '成就',
+          badgeClass: 't-item',
+          regionId: a.region || 0,
+          regionName: `藏经阁 · ${cName}`,
+          sub: a.missable ? `易错过 · ${cond}` : cond,
+          warning: Boolean(a.missable),
+          hiddenSpoiler: Boolean(a.hidden),
+          spoilerSafeSub: !a.hidden,
+          titleLower: a.name.toLowerCase(),
+          metaLower: `成就 白金 奖杯 ${cName} ${a.tier}`.toLowerCase(),
+          blob: `${a.name} 成就 白金 奖杯 ${cName} ${cond} ${a.guide || ''} ${a.safeHint || ''}`.toLowerCase()
+        });
+      }
+    }
+
+    if (builds) {
+      const tagLabel = new Map((builds.tags || []).map(t => [t.id, t.label]));
+      for (const b of (builds.builds || [])) {
+        const tagLabels = (b.tags || []).map(t => tagLabel.get(t) || t).join(' ');
+        const gearText = [...(b.weapons || []), ...(b.arms || []), b.gear || ''].join(' ');
+        const loopText = (b.loop || []).join(' ');
+        list.push({
+          type: 'build',
+          id: b.id,
+          title: b.name,
+          badge: '流派',
+          badgeClass: 't-story',
+          regionId: 0,
+          regionName: `流派 · ${b.subtitle}`,
+          sub: b.core || b.subtitle,
+          spoilerSafeSub: true,
+          titleLower: b.name.toLowerCase(),
+          metaLower: `流派 构筑 bd ${tagLabels} ${(b.tags || []).join(' ')} ${b.stage || ''} ${b.subtitle}`.toLowerCase(),
+          blob: `${b.name} ${b.subtitle} 流派 构筑 bd ${tagLabels} ${(b.tags || []).join(' ')} ${b.stage || ''} ${b.core || ''} ${loopText} ${b.pros || ''} ${gearText}`.toLowerCase()
+        });
+      }
+      for (const ar of (builds.arsenal || [])) {
+        const rName = ar.region ? regionName(ar.region) : '';
+        list.push({
+          type: 'arsenal',
+          id: ar.id,
+          title: ar.name,
+          badge: '武装',
+          badgeClass: 't-mat',
+          regionId: ar.region || 0,
+          regionName: rName ? `${ar.slot} · ${rName}` : ar.slot,
+          sub: `${ar.style || ''} · ${ar.obtain || ''}`,
+          spoilerSafeSub: true,
+          titleLower: ar.name.toLowerCase(),
+          metaLower: `武装 武器 道具 饰品 ${ar.slot} ${ar.style || ''} ${rName}`.toLowerCase(),
+          blob: `${ar.name} 武装 武器 道具 饰品 ${ar.slot} ${ar.style || ''} ${ar.obtain || ''} ${ar.note || ''} ${rName}`.toLowerCase()
+        });
+      }
+    }
+
+    if (lore && Array.isArray(lore.entries)) {
+      const catShort = new Map((lore.categories || []).map(c => [c.id, c.short || c.name]));
+      for (const e of lore.entries) {
+        const cName = catShort.get(e.category) || '资料库';
+        const secText = (e.sections || []).map(s => `${s.heading} ${(s.paragraphs || []).join(' ')}`).join(' ');
+        list.push({
+          type: 'lore',
+          id: e.id,
+          title: e.title,
+          badge: '资料库',
+          badgeClass: 'k-异闻',
+          regionId: e.region || 0,
+          regionName: `Wiki · ${cName}`,
+          sub: e.summary,
+          spoilerLevel: e.spoilerLevel || 0,
+          spoilerSafeSub: (e.spoilerLevel || 0) === 0,
+          titleLower: e.title.toLowerCase(),
+          metaLower: `资料库 wiki 背景 文本 异闻 ${cName} ${e.format} ${(e.tags || []).join(' ')}`.toLowerCase(),
+          blob: `${e.title} ${e.subtitle} ${e.summary} ${e.excerpt} ${secText} ${cName} ${e.format} ${(e.tags || []).join(' ')} 资料库 wiki`.toLowerCase()
+        });
+      }
+    }
+
     return list;
   }
 
@@ -239,7 +326,8 @@ window.PBZSearch = (() => {
       return;
     }
     listEl.innerHTML = results.map((e, i) => {
-      const subText = safe ? `${e.regionName}${e.warning ? ' · 含防错过红线（防剧透已隐藏剧透详情）' : ' · 防剧透已隐藏详细摘要'}` : e.sub;
+      const maskSub = safe && !e.spoilerSafeSub;
+      const subText = maskSub ? `${e.regionName}${e.warning ? ' · 含防错过红线（防剧透已隐藏剧透详情）' : ' · 防剧透已隐藏详细摘要'}` : e.sub;
       return `
       <button type="button" class="srch-item ${i === 0 ? 'active' : ''}" role="option" aria-selected="${i === 0}" data-srch-idx="${i}">
         <span class="srch-row-top">
@@ -248,7 +336,7 @@ window.PBZSearch = (() => {
           ${e.warning ? '<span class="srch-warn" title="含易错过或不可逆提示">易错过</span>' : ''}
           <span class="srch-region">${esc(e.regionName)}</span>
         </span>
-        <span class="srch-sub">${safe ? esc(subText) : highlight(subText, tokens)}</span>
+        <span class="srch-sub">${maskSub ? esc(subText) : highlight(subText, tokens)}</span>
       </button>
     `;
     }).join('');

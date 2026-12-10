@@ -506,6 +506,8 @@ window.PBZOverview = (() => {
           <span>流程步骤 <b>${stepCount}</b></span>
           <span>收集条目 <b>${(m.collect || []).length}</b></span>
           <span>速通步骤 <b>${(m.speedrun || []).length}</b></span>
+          <span>成就勾选 <b>${(m.achieve || []).length}</b></span>
+          <span>资料库已阅 <b>${(m.lore || []).length}</b></span>
         </div>
         <div class="ov-btn-row">
           <button type="button" class="ov-btn primary" data-ov-export-file>${ico('download')}下载 JSON 备份文件</button>
@@ -536,7 +538,7 @@ window.PBZOverview = (() => {
         <div class="ov-sec-head">
           <div>
             <h3>重置本地进度</h3>
-            <p class="ov-sec-desc">清空当前所有任务、步骤、全收集与速通勾选记录。建议先导出备份。</p>
+            <p class="ov-sec-desc">清空当前所有任务、步骤、全收集、速通、成就与资料库已阅记录。建议先导出备份。</p>
           </div>
         </div>
         <div class="ov-btn-row">

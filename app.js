@@ -23,6 +23,8 @@ const {done,toggle:toggleQuestProgress}=PBZProgress.createStore('quest',STORE_KE
 const questSteps=q=>q.tasks.split('|').map(s=>s.trim()).filter(Boolean);
 const stepIds=quests.flatMap(q=>questSteps(q).map((_,i)=>`${q.id}:${i}`));
 const {done:stepDone,toggle:toggleStepProgress}=PBZProgress.createStore('qstep',null,stepIds);
+const {done:achDone,toggle:toggleAchProgress}=PBZProgress.createStore('achieve',null,(typeof ACHIEVEMENTS_DATA!=='undefined'?ACHIEVEMENTS_DATA.items:[]).map(a=>a.id));
+const {done:loreDone,toggle:toggleLoreProgress}=PBZProgress.createStore('lore',null,(typeof LORE_DATA!=='undefined'?LORE_DATA.entries:[]).map(e=>e.id));
 const collectiblesByQuest=new Map();
 for(const c of COLLECTIBLES){
  if(!collectiblesByQuest.has(c.questId))collectiblesByQuest.set(c.questId,[]);
@@ -204,7 +206,7 @@ function syncLegendBottom(legend=controlRect($('legend'))){
 }
 function measureControls(){
  const legend=controlRect($('legend')),panel=controlRect($('mode-panel'));
- const boxes=[$('tools'),$('modes'),$('search-btn'),$('overview-btn'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
+ const boxes=[$('tools'),$('modes'),$('search-btn'),$('overview-btn'),$('compendium-btn'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
  if(legend)boxes.push(isLegendCollapsed()?{...legend,h:legendBottom()-legend.y}:legend);
  if(panel)boxes.push(panel);
  return {legend,panel,boxes};
@@ -251,14 +253,15 @@ function toggleThread(trigger){
 }
 function renderThreads(view){return PBZThread.renderPanel(view,thread?.group||null,model.picked,model.edge)}
 // 平板任务卡使用遮罩；桌面侧栏和手机抽屉仍允许操作地图。
-let modalOwner=null,searchModalOpen=false,overviewModalOpen=false;
+let modalOwner=null,searchModalOpen=false,overviewModalOpen=false,compendiumModalOpen=false;
 function applyInert(){
- const topModal=searchModalOpen||overviewModalOpen;
+ const topModal=searchModalOpen||overviewModalOpen||compendiumModalOpen;
  const bgInert=Boolean(modalOwner)||topModal;
- for(const id of ['map','modes','search-btn','overview-btn','legend','pinbar','mode-panel','region-bar','tools'])$(id).inert=bgInert;
+ for(const id of ['map','modes','search-btn','overview-btn','compendium-btn','legend','pinbar','mode-panel','region-bar','tools'])$(id).inert=bgInert;
  $('popup').inert=topModal;
- $('search-modal').inert=overviewModalOpen;
- $('overview-modal').inert=searchModalOpen;
+ $('search-modal').inert=overviewModalOpen||compendiumModalOpen;
+ $('overview-modal').inert=searchModalOpen||compendiumModalOpen;
+ $('compendium-modal').inert=searchModalOpen||overviewModalOpen;
 }
 function syncPopupModal(modal,pop){
  if(modal===Boolean(modalOwner))return;
@@ -524,6 +527,7 @@ function update(beforeDraw){
  syncLegendBottom(controls.legend);
  beforeDraw?.(controls);renderPopup();draw(view,controls);
  PBZOverview?.refresh();
+ PBZCompendium?.refresh();
 }
 const POPUP_SHARE={peek:'18%',half:'46%',full:'82%'};
 const MODE_DRAWER_H={peek:'112px',half:'40%',full:'78%'};
@@ -731,6 +735,7 @@ function toggleDone(button){
   node.querySelector('.node-ico').setAttribute('href',`#ico-${checked?'check':KIND_ICO[q.kind]}`);
  }
  PBZOverview?.refresh();
+ PBZCompendium?.refresh();
 }
 function togglePopupPreservingScroll(fn,focusSelector){
  const body=$('popup').querySelector('.p-body');
@@ -741,13 +746,14 @@ function togglePopupPreservingScroll(fn,focusSelector){
  if(nextBody)nextBody.scrollTop=scroll;
  if(focusSelector)$('popup').querySelector(focusSelector)?.focus({preventScroll:true});
  PBZOverview?.refresh();
+ PBZCompendium?.refresh();
 }
 function refreshProgress(event){
  if(event.type==='pageshow'&&!event.persisted)return;
  const changed=PBZProgress.sync(event.type==='storage'?event:null);
  if(!changed.length)return;
  if(changed.includes(PBZModes.state.mode)||changed.includes('collect')||changed.includes('qstep'))update();
- else PBZOverview?.refresh();
+ else{PBZOverview?.refresh();PBZCompendium?.refresh()}
 }
 window.addEventListener('storage',refreshProgress);
 window.addEventListener('pageshow',refreshProgress);
@@ -760,7 +766,7 @@ $('mode-panel').addEventListener('change', e=>{
  focusSpeedrunStep(0);
 });
 let skipClick=false;
-document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#search-modal,#overview-modal'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-region-jump],[data-copy-link],[data-locate],[data-spot],[data-done],[data-mode],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-done],[data-lg-lights],[data-lg-spoiler],[data-lg-spot],[data-lg-clear],[data-reveal-quest],[data-hide-quest],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
+document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}if(e.target.closest('#search-modal,#overview-modal,#compendium-modal'))return;const b=e.target.closest('[data-pick],[data-edge],[data-r],[data-region-jump],[data-copy-link],[data-locate],[data-spot],[data-done],[data-mode],[data-sr-step],[data-sr-done],[data-sr-nav],[data-sr-opt],[data-sr-quest],[data-cl-cat],[data-cl-missing],[data-cl-toggle],[data-cl-focus],[data-collect-site],[data-lg-toggle],[data-lg-kind],[data-lg-done],[data-lg-lights],[data-lg-spoiler],[data-lg-spot],[data-lg-clear],[data-reveal-quest],[data-hide-quest],button');if(skipClick)return;if(!b){if(e.target.closest('#map'))clear();return}const d=b.dataset;
  if(d.copyLink!==undefined){copyCurrentLink();return}
  if(d.threadToggle!==undefined){toggleThread(b);return}
  if(d.threadGroup!==undefined&&thread){const group=d.threadGroup;thread.group=group||null;model.edge=-1;update(fitThread);$('popup').querySelector(`[data-thread-group="${CSS.escape(group)}"]`)?.focus({preventScroll:true});return}
@@ -808,7 +814,7 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.spot){focusSpot(+d.spot,d.slabel,d.owner,false);return}
  if(d.collectSite){focusSpot(+d.collectSite,d.slabel,d.owner,true);return}
  if(d.locate){focusSpot(+d.locate,d.slabel||pinNames.get(+d.locate)||'',d.owner,true);return}
- switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':reopenSpot();break;case 'clearspot':if(activeCollectQuest())clearCollectSpot();else{model.spot=null;update()}break;case 'grab':if(!skipSheetClick)cyclePopupSheet();break;case 'mode-grab':if(!skipSheetClick)cycleModeSheet();break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break;case 'search-btn':PBZOverview?.close(false);PBZSearch.open();break;case 'overview-btn':PBZSearch.close(false);PBZOverview?.open();break}});
+ switch(b.id){case 'home':home();break;case 'clear':clear();break;case 'reopen':reopenSpot();break;case 'clearspot':if(activeCollectQuest())clearCollectSpot();else{model.spot=null;update()}break;case 'grab':if(!skipSheetClick)cyclePopupSheet();break;case 'mode-grab':if(!skipSheetClick)cycleModeSheet();break;case 'plus':zoom(1.32);break;case 'minus':zoom(1/1.32);break;case 'search-btn':PBZOverview?.close(false);PBZCompendium?.close(false);PBZSearch.open();break;case 'overview-btn':PBZSearch.close(false);PBZCompendium?.close(false);PBZOverview?.open();break;case 'compendium-btn':PBZSearch.close(false);PBZOverview?.close(false);PBZCompendium?.open();break}});
 function bindSheetDrag(kind,elId,grabSelector,getStage,setStage,onDismiss){
  const el=$(elId);if(!el)return;
  let drag=null;
@@ -871,16 +877,18 @@ bindSheetDrag('popup','popup','#grab',()=>$('popup').dataset.sheet||'half',setPo
 bindSheetDrag('mode','mode-panel','#mode-grab',()=>$('mode-panel').dataset.sheet||'half',setModeSheet,null);
 window.addEventListener('keydown',e=>{
  const inField=e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
- if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();PBZOverview?.close(false);PBZSearch.open();return}
- if(!inField&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key==='/'){e.preventDefault();PBZOverview?.close(false);PBZSearch.open();return}
- if(!inField&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='g'){e.preventDefault();if(PBZOverview?.isOpen())PBZOverview.close(true);else{PBZSearch.close(false);PBZOverview?.open()}return}
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();PBZOverview?.close(false);PBZCompendium?.close(false);PBZSearch.open();return}
+ if(!inField&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key==='/'){e.preventDefault();PBZOverview?.close(false);PBZCompendium?.close(false);PBZSearch.open();return}
+ if(!inField&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='g'){e.preventDefault();if(PBZOverview?.isOpen())PBZOverview.close(true);else{PBZSearch.close(false);PBZCompendium?.close(false);PBZOverview?.open()}return}
+ if(!inField&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='b'){e.preventDefault();if(PBZCompendium?.isOpen())PBZCompendium.close(true);else{PBZSearch.close(false);PBZOverview?.close(false);PBZCompendium?.open()}return}
  if(e.key==='Escape'){
+  if(PBZCompendium?.isOpen()){e.preventDefault();PBZCompendium.close(true);return}
   if(PBZOverview?.isOpen()){e.preventDefault();PBZOverview.close(true);return}
   if(PBZSearch.isOpen()){e.preventDefault();PBZSearch.close(true);return}
   if(thread){e.preventDefault();toggleThread($('popup').querySelector('[data-thread-toggle]'));return}
   if(model.open){e.preventDefault();clear();return}
  }
- if(!inField&&!PBZSearch.isOpen()&&!PBZOverview?.isOpen()&&!modalOwner&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^[0-8]$/.test(e.key)){
+ if(!inField&&!PBZSearch.isOpen()&&!PBZOverview?.isOpen()&&!PBZCompendium?.isOpen()&&!modalOwner&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^[0-8]$/.test(e.key)){
   e.preventDefault();
   const n=Number(e.key);
   if(n===0)home();else seekRegion(250+n);
@@ -977,6 +985,9 @@ function handleSearchSelect(item){
   if(idx>=0)focusSpeedrunStep(idx);else update();
   return;
  }
+ if(item.type==='achievement'){PBZCompendium?.open('achievements',item.id);return}
+ if(item.type==='build'||item.type==='arsenal'){PBZCompendium?.open('builds',item.id);return}
+ if(item.type==='lore'){PBZCompendium?.open('lore',item.id);return}
  if(item.type==='pin'&&marks[item.pinId]){
   leaveThread();
   if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';
@@ -994,9 +1005,15 @@ PBZSearch.init({
  questDetails:QUEST_DETAILS,
  collectibles:COLLECTIBLES,
  routes:SPEEDRUN_ROUTES,
+ achievements:typeof ACHIEVEMENTS_DATA!=='undefined'?ACHIEVEMENTS_DATA:null,
+ builds:typeof BUILDS_DATA!=='undefined'?BUILDS_DATA:null,
+ lore:typeof LORE_DATA!=='undefined'?LORE_DATA:null,
  getScope:()=>model.scope,
  isSpoilerFree:()=>spoilerFree,
  isFutureEntry:e=>{
+  if(e.type==='build'||e.type==='arsenal')return false;
+  if(e.type==='achievement')return Boolean(e.hiddenSpoiler);
+  if(e.type==='lore')return (e.spoilerLevel||0)>=1;
   const gs=PBZOverview.gateState(done);
   if(e.type==='quest'){const q=byId.get(e.id);return Boolean(q&&!done.has(q.id)&&isFutureQuest(q,gs))}
   if(e.questId){const q=byId.get(e.questId);if(q&&!done.has(q.id)&&isFutureQuest(q,gs))return true}
@@ -1025,6 +1042,28 @@ PBZOverview.init({
  toggleSpoilerFree:()=>setSpoilerFree(!spoilerFree),
  onToggle:open=>{overviewModalOpen=open;applyInert()},
  showToast
+});
+PBZCompendium?.init({
+ esc,
+ achievements:typeof ACHIEVEMENTS_DATA!=='undefined'?ACHIEVEMENTS_DATA:null,
+ builds:typeof BUILDS_DATA!=='undefined'?BUILDS_DATA:null,
+ lore:typeof LORE_DATA!=='undefined'?LORE_DATA:null,
+ checkpoints:CHECKPOINTS,
+ collectibles:COLLECTIBLES,
+ byId,regions,marks,done,
+ collectDone:PBZModes.clDone,
+ achStore:{set:achDone,toggle:id=>{toggleAchProgress(id);PBZOverview?.refresh()}},
+ loreStore:{set:loreDone,toggle:id=>{toggleLoreProgress(id);PBZOverview?.refresh()}},
+ getSpoilerFree:()=>spoilerFree,
+ getGateState:()=>PBZOverview.gateState(done),
+ onToggleSpoiler:()=>setSpoilerFree(!spoilerFree),
+ onOpenChange:open=>{compendiumModalOpen=open;applyInert()},
+ onJumpQuest:id=>handleSearchSelect({type:'quest',id}),
+ onJumpPin:(pinId,label,questId)=>{
+  if(questId&&byId.has(questId))handleSearchSelect({type:'npc',questId,pinId,title:label||pinNames.get(pinId)||''});
+  else handleSearchSelect({type:'pin',pinId,title:label||pinNames.get(pinId)||''});
+ },
+ onJumpRegion:rId=>{if(rId)seekRegion(rId);else home()}
 });
 let toastTimer=0;
 function showToast(msg){
@@ -1071,6 +1110,12 @@ function applyHash(){
  const raw=location.hash.replace(/^#/,'');
  if(!raw)return;
  const p=new URLSearchParams(raw),mode=p.get('mode'),rId=Number(p.get('region'));
+ const cpTab=p.get('compendium');
+ if(cpTab==='achievements'||cpTab==='builds'||cpTab==='lore'){
+  PBZSearch.close(false);PBZOverview?.close(false);
+  PBZCompendium?.open(cpTab,p.get('entry')||'');
+  return;
+ }
  if(mode==='speedrun'){
   leaveThread();PBZModes.state.mode='speedrun';setModeSheet('half');
   model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;

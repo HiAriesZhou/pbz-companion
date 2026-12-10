@@ -137,3 +137,24 @@
 - 逐项清单收录九组收集任务、五根龙柱和八项断魂山收集。珍宝只计拾取点，不计小张的交付地点；《弦音》和《虚空幻象》共用的六朵花只计一次。
 - 断魂山六朵花按互动地图原名整理：[玄礼其四](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914010)、[其五](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914012)、[其六](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914009)、[怪物其一](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914011)、[其二](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914014)、[其三](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914013)。
 - [力者与锯者战斗路书](https://www.gamersky.com/tools/guide-map/roadbooks/53?areaId=748324193&nodeId=1758638444)核对[断肢锯](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914086)和[白山派头带](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914062)。头带需小翠支线解锁陆解元助战，战后与其对话。
+
+## 影境藏经阁（成就规划、流派构筑与资料库 Wiki）
+
+核对日期：2026-12-10。所有来源与口径说明仅收录在本文件，不写入前端界面。
+
+### 成就与白金规划（`data/achievements.json`）
+
+- [PowerPyx Trophy Guide & Roadmap（PS5 版 36 项奖杯框架）](https://www.powerpyx.com/phantom-blade-zero-trophy-guide-roadmap/)
+- [游民星空全成就与单周目白金路线参考](https://www.gamersky.com/handbook/202611/2240840.shtml)
+- 收录口径：以 PS5 版 36 项奖杯（1 白金 / 3 金 / 14 银 / 18 铜、任意难度、无联机、单周目可达成）为框架，整理 28 项已核实的代表性成就与三阶段不可逆截断点提醒；未公开核实的隐藏译名不杜撰，仅保留确凿的主线、支线、收集与养成战斗目标。带有任务或收集关联的条目与地图勾选进度自动联动，同时允许手动勾选。
+
+### 玩法机制、流派构筑与核心武装（`data/builds.json`）
+
+- 战斗体系核对自游戏公开试玩实机、官方「影境战斗系统」介绍及已核实的全任务/收集奖励（双主武器易武切换、五类影之武装、凶斩/鬼步/格挡破衡机制、杀气值与护甲槽）。
+- 所有带地标编号的武装均与 `data/quests.json` 和 `geography.js` 中的已核实地点一致（例如《以彼之道》断肢锯、梅谷湖幻术琵琶、庞镇/戏梦山庄与枷笼山支线奖励）；不确定的掉落或未核实属性数值不做杜撰。
+
+### 影境资料库 Wiki（`data/lore.json`）
+
+- 涵盖五大分类共 22 篇词条：系列渊源（《雨血》三部曲到《影之刃》系列与「影境」世界观）、本作剧情与三关口考据、人物志、散落案卷与书信摘录、碑文刻文与江湖异闻录。
+- 文本风格以已公开的游戏设定、人物关系与主支线脉络为基准整理为考据与摘录笔记，标注出处与防剧透分级（0 级无剧透 / 1 级中后期剧透 / 2 级终局考据），未核实的游戏原文不做捏造。
+

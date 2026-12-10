@@ -37,6 +37,7 @@ def require(ok, message):
 
 QUEST_RELATION_ROLES = {'prereq', 'material', 'optional', 'ending', 'story'}
 GUARDRAIL_KINDS = {'deadline', 'order', 'choice', 'prep'}
+ACHIEVEMENT_TIERS = {'platinum', 'gold', 'silver', 'bronze'}
 QUEST_DATA_KEYS = ('quests', 'links', 'scenes', 'details', 'mainChapters', 'threadGroups', 'checkpoints', 'guardrails')
 
 
@@ -176,6 +177,216 @@ def validate_guardrails(guardrails, rows, checkpoints, terrain) -> None:
             require(isinstance(item.get(field), str) and item[field].strip(), f'防错过红线 {key} 缺少 {field}')
 
 
+def require_non_empty_str(obj, field, label):
+    val = obj.get(field)
+    require(isinstance(val, str) and val.strip(), f'{label} 缺少 {field}')
+
+
+def validate_achievements(data, quests, checkpoints, collect_groups, terrain) -> None:
+    require(isinstance(data, dict), 'data/achievements.json 必须是 JSON 对象')
+    for key in ('summary', 'categories', 'items'):
+        require(key in data, f'data/achievements.json 缺少 {key}')
+    cp_ids = {cp['id'] for cp in checkpoints}
+
+    summary = data['summary']
+    require(isinstance(summary, dict), '成就 summary 必须是对象')
+    for field in ('platformNote', 'difficulty', 'playthroughs', 'online'):
+        require_non_empty_str(summary, field, '成就 summary')
+    roadmap = summary.get('roadmap')
+    require(isinstance(roadmap, list) and roadmap, '成就 summary.roadmap 必须是非空列表')
+    for idx, step in enumerate(roadmap):
+        require(isinstance(step, dict), f'成就路线第 {idx + 1} 项格式错误')
+        require_non_empty_str(step, 'phase', f'成就路线第 {idx + 1} 项')
+        require_non_empty_str(step, 'focus', f'成就路线第 {idx + 1} 项')
+        cp_id = step.get('checkpointId')
+        require(isinstance(cp_id, str) and cp_id in cp_ids, f'成就路线第 {idx + 1} 项引用的关口不存在：{cp_id!r}')
+
+    categories = data['categories']
+    require(isinstance(categories, list) and categories, '成就 categories 必须是非空列表')
+    cat_ids = set()
+    for cat in categories:
+        require(isinstance(cat, dict), f'成就分类格式错误：{cat!r}')
+        cid = cat.get('id')
+        require(isinstance(cid, str) and re.fullmatch('[a-z0-9-]+', cid) and cid not in cat_ids,
+                f'成就分类编号无效或重复：{cid!r}')
+        cat_ids.add(cid)
+        require_non_empty_str(cat, 'label', f'成就分类 {cid}')
+    require('all' in cat_ids, '成就 categories 缺少 all')
+    item_cats = cat_ids - {'all', 'missable'}
+
+    items = data['items']
+    require(isinstance(items, list) and items, '成就 items 必须是非空列表')
+    seen_ids = set()
+    for item in items:
+        require(isinstance(item, dict), f'成就条目格式错误：{item!r}')
+        aid = item.get('id')
+        require(isinstance(aid, str) and re.fullmatch('[a-z0-9-]+', aid) and aid not in seen_ids,
+                f'成就编号无效或重复：{aid!r}')
+        seen_ids.add(aid)
+        label = f'成就 {aid}'
+        for field in ('name', 'condition', 'guide', 'safeHint'):
+            require_non_empty_str(item, field, label)
+        require(item.get('tier') in ACHIEVEMENT_TIERS, f'{label} 等级无效：{item.get("tier")!r}')
+        require(item.get('category') in item_cats, f'{label} 分类无效：{item.get("category")!r}')
+        require(isinstance(item.get('hidden'), bool), f'{label} hidden 必须是布尔值')
+        require(isinstance(item.get('missable'), bool), f'{label} missable 必须是布尔值')
+        cp_id = item.get('checkpointId')
+        require(cp_id is None or (isinstance(cp_id, str) and cp_id in cp_ids), f'{label} 引用的关口不存在：{cp_id!r}')
+        region = item.get('region')
+        require(region is None or (type(region) is int and str(region) in terrain), f'{label} 引用的地区无效：{region!r}')
+        qids = item.get('questIds')
+        require(isinstance(qids, list) and all(isinstance(q, str) and q in quests for q in qids),
+                f'{label} 引用的任务列表无效：{qids!r}')
+        cgroups = item.get('collectGroups')
+        require(isinstance(cgroups, list) and all(isinstance(g, str) and g in collect_groups for g in cgroups),
+                f'{label} 引用的收集组无效：{cgroups!r}')
+
+
+def validate_builds(data, quests, marks, terrain) -> None:
+    require(isinstance(data, dict), 'data/builds.json 必须是 JSON 对象')
+    for key in ('overview', 'tags', 'builds', 'arsenal'):
+        require(key in data, f'data/builds.json 缺少 {key}')
+
+    overview = data['overview']
+    require(isinstance(overview, dict), '流派 overview 必须是对象')
+    require_non_empty_str(overview, 'headline', '流派 overview')
+    require_non_empty_str(overview, 'intro', '流派 overview')
+    pillars = overview.get('pillars')
+    require(isinstance(pillars, list) and pillars, '流派 overview.pillars 必须是非空列表')
+    pillar_ids = set()
+    for p in pillars:
+        require(isinstance(p, dict), f'流派机制卡片格式错误：{p!r}')
+        pid = p.get('id')
+        require(isinstance(pid, str) and re.fullmatch('[a-z0-9-]+', pid) and pid not in pillar_ids,
+                f'流派机制编号无效或重复：{pid!r}')
+        pillar_ids.add(pid)
+        for field in ('title', 'summary', 'tip'):
+            require_non_empty_str(p, field, f'流派机制 {pid}')
+
+    tags = data['tags']
+    require(isinstance(tags, list) and tags, '流派 tags 必须是非空列表')
+    tag_ids = set()
+    for tag in tags:
+        require(isinstance(tag, dict), f'流派标签格式错误：{tag!r}')
+        tid = tag.get('id')
+        require(isinstance(tid, str) and re.fullmatch('[a-z0-9-]+', tid) and tid not in tag_ids,
+                f'流派标签编号无效或重复：{tid!r}')
+        tag_ids.add(tid)
+        require_non_empty_str(tag, 'label', f'流派标签 {tid}')
+    build_tags = tag_ids - {'all'}
+
+    builds = data['builds']
+    require(isinstance(builds, list) and builds, '流派 builds 必须是非空列表')
+    seen_builds = set()
+    for bd in builds:
+        require(isinstance(bd, dict), f'流派配置格式错误：{bd!r}')
+        bid = bd.get('id')
+        require(isinstance(bid, str) and re.fullmatch('[a-z0-9-]+', bid) and bid not in seen_builds,
+                f'流派编号无效或重复：{bid!r}')
+        seen_builds.add(bid)
+        label = f'流派 {bid}'
+        for field in ('name', 'subtitle', 'stage', 'difficulty', 'gear', 'core', 'pros', 'cons'):
+            require_non_empty_str(bd, field, label)
+        btags = bd.get('tags')
+        require(isinstance(btags, list) and btags and all(isinstance(t, str) and t in build_tags for t in btags),
+                f'{label} 标签无效：{btags!r}')
+        for list_field in ('weapons', 'arms', 'loop'):
+            vals = bd.get(list_field)
+            require(isinstance(vals, list) and vals and all(isinstance(v, str) and v.strip() for v in vals),
+                    f'{label} 缺少有效的 {list_field}')
+        qids = bd.get('questIds')
+        require(isinstance(qids, list) and all(isinstance(q, str) and q in quests for q in qids),
+                f'{label} 引用的任务无效：{qids!r}')
+
+    arsenal = data['arsenal']
+    require(isinstance(arsenal, list) and arsenal, '流派 arsenal 必须是非空列表')
+    seen_ar = set()
+    for item in arsenal:
+        require(isinstance(item, dict), f'武装速查格式错误：{item!r}')
+        aid = item.get('id')
+        require(isinstance(aid, str) and re.fullmatch('[a-z0-9-]+', aid) and aid not in seen_ar,
+                f'武装编号无效或重复：{aid!r}')
+        seen_ar.add(aid)
+        label = f'武装 {aid}'
+        for field in ('name', 'slot', 'style', 'obtain', 'note'):
+            require_non_empty_str(item, field, label)
+        region = item.get('region')
+        require(region is None or (type(region) is int and str(region) in terrain), f'{label} 引用的地区无效：{region!r}')
+        qid = item.get('questId')
+        require(qid is None or (isinstance(qid, str) and qid in quests), f'{label} 引用的任务不存在：{qid!r}')
+        pin = item.get('pinId')
+        if pin is not None:
+            require(type(pin) is int and str(pin) in marks, f'{label} 地标编号 {pin!r} 不存在或无效')
+            if region is not None:
+                require(marks[str(pin)][0] == region, f'{label} 地标编号 {pin} 所在地区与标注地区 {region} 不一致')
+
+
+def validate_lore(data, quests, marks, terrain) -> None:
+    require(isinstance(data, dict), 'data/lore.json 必须是 JSON 对象')
+    for key in ('overview', 'categories', 'entries'):
+        require(key in data, f'data/lore.json 缺少 {key}')
+
+    overview = data['overview']
+    require(isinstance(overview, dict), '资料库 overview 必须是对象')
+    for field in ('title', 'subtitle', 'note'):
+        require_non_empty_str(overview, field, '资料库 overview')
+
+    categories = data['categories']
+    require(isinstance(categories, list) and categories, '资料库 categories 必须是非空列表')
+    cat_ids = set()
+    for cat in categories:
+        require(isinstance(cat, dict), f'资料库分类格式错误：{cat!r}')
+        cid = cat.get('id')
+        require(isinstance(cid, str) and re.fullmatch('[a-z0-9-]+', cid) and cid not in cat_ids,
+                f'资料库分类编号无效或重复：{cid!r}')
+        cat_ids.add(cid)
+        for field in ('name', 'short', 'desc'):
+            require_non_empty_str(cat, field, f'资料库分类 {cid}')
+
+    entries = data['entries']
+    require(isinstance(entries, list) and entries, '资料库 entries 必须是非空列表')
+    entry_ids = set()
+    for entry in entries:
+        require(isinstance(entry, dict), f'资料库词条格式错误：{entry!r}')
+        eid = entry.get('id')
+        require(isinstance(eid, str) and re.fullmatch('[a-z0-9-]+', eid) and eid not in entry_ids,
+                f'资料库词条编号无效或重复：{eid!r}')
+        entry_ids.add(eid)
+
+    for entry in entries:
+        eid = entry['id']
+        label = f'资料库词条 {eid}'
+        require(entry.get('category') in cat_ids, f'{label} 分类无效：{entry.get("category")!r}')
+        for field in ('title', 'subtitle', 'format', 'sourceNote', 'summary', 'excerpt'):
+            require_non_empty_str(entry, field, label)
+        sl = entry.get('spoilerLevel')
+        require(type(sl) is int and sl in (0, 1, 2), f'{label} spoilerLevel 无效：{sl!r}')
+        region = entry.get('region')
+        require(region is None or (type(region) is int and str(region) in terrain), f'{label} 引用的地区无效：{region!r}')
+        qid = entry.get('questId')
+        require(qid is None or (isinstance(qid, str) and qid in quests), f'{label} 引用的任务不存在：{qid!r}')
+        pin = entry.get('pinId')
+        if pin is not None:
+            require(type(pin) is int and str(pin) in marks, f'{label} 地标编号 {pin!r} 不存在或无效')
+            if region is not None:
+                require(marks[str(pin)][0] == region, f'{label} 地标编号 {pin} 所在地区与标注地区 {region} 不一致')
+        sections = entry.get('sections')
+        require(isinstance(sections, list) and sections, f'{label} 缺少正文分段 sections')
+        for idx, sec in enumerate(sections):
+            require(isinstance(sec, dict), f'{label} 第 {idx + 1} 节格式错误')
+            require_non_empty_str(sec, 'heading', f'{label} 第 {idx + 1} 节')
+            paras = sec.get('paragraphs')
+            require(isinstance(paras, list) and paras and all(isinstance(p, str) and p.strip() for p in paras),
+                    f'{label} 第 {idx + 1} 节缺少有效段落')
+        related = entry.get('related')
+        require(isinstance(related, list), f'{label} related 必须是列表')
+        for rel in related:
+            require(isinstance(rel, str) and rel in entry_ids and rel != eid, f'{label} 关联词条无效：{rel!r}')
+        tags = entry.get('tags')
+        require(isinstance(tags, list) and tags and all(isinstance(t, str) and t.strip() for t in tags),
+                f'{label} 缺少有效标签 tags')
+
+
 def render_quests_script(quest_data: dict) -> str:
     chapters = quest_data['mainChapters']
     links = [list(edge) for edge in quest_data['links']]
@@ -250,6 +461,19 @@ def read_modes():
         seen.add(item['pinId'])
     scripts = {name: f"const {key} = {json.dumps(data[name], ensure_ascii=False, separators=(',', ':'))};\n" for name, key in names.items()}
     scripts['quests'] = render_quests_script(quest_data)
+
+    achievements_data = load_json_data(ROOT / 'data' / 'achievements.json', 'data/achievements.json')
+    validate_achievements(achievements_data, quests, quest_data['checkpoints'], set(groups), terrain)
+    scripts['achievements'] = f"const ACHIEVEMENTS_DATA = {json.dumps(achievements_data, ensure_ascii=False, separators=(',', ':'))};\n"
+
+    builds_data = load_json_data(ROOT / 'data' / 'builds.json', 'data/builds.json')
+    validate_builds(builds_data, quests, marks, terrain)
+    scripts['builds'] = f"const BUILDS_DATA = {json.dumps(builds_data, ensure_ascii=False, separators=(',', ':'))};\n"
+
+    lore_data = load_json_data(ROOT / 'data' / 'lore.json', 'data/lore.json')
+    validate_lore(lore_data, quests, marks, terrain)
+    scripts['lore'] = f"const LORE_DATA = {json.dumps(lore_data, ensure_ascii=False, separators=(',', ':'))};\n"
+
     return scripts
 
 
@@ -402,14 +626,15 @@ def build(site_url: str = '') -> None:
     copy_file(ROOT / 'style.css', DIST / 'styles' / 'base.css')
     copy_file(ROOT / 'map.css', DIST / 'styles' / 'map.css')
     copy_file(ROOT / 'modes.css', DIST / 'styles' / 'modes.css')
+    copy_file(ROOT / 'compendium.css', DIST / 'styles' / 'compendium.css')
 
-    # 模块化数据（quests/routes/collectibles 均由 data/*.json 校验编译）
+    # 模块化数据（quests/routes/collectibles/achievements/builds/lore 均由 data/*.json 校验编译）
     copy_file(ROOT / 'geography.js', DIST / 'data' / 'geography.js')
     for name, script in modes.items():
         checked_output(DIST / 'data' / f'{name}.js').write_text(script, encoding='utf-8')
 
     # 模块化脚本
-    for name in ('progress.js', 'layout.js', 'thread.js', 'popup.js', 'modes.js', 'search.js', 'overview.js'):
+    for name in ('progress.js', 'layout.js', 'thread.js', 'popup.js', 'modes.js', 'search.js', 'overview.js', 'compendium.js'):
         copy_file(ROOT / 'js' / name, DIST / 'js' / name)
     copy_file(ROOT / 'app.js', DIST / 'js' / 'app.js')
 
@@ -429,10 +654,14 @@ def build(site_url: str = '') -> None:
         'styles/base.css',
         'styles/map.css',
         'styles/modes.css',
+        'styles/compendium.css',
         'data/geography.js',
         'data/quests.js',
         'data/routes.js',
         'data/collectibles.js',
+        'data/achievements.js',
+        'data/builds.js',
+        'data/lore.js',
         'js/progress.js',
         'js/layout.js',
         'js/thread.js',
@@ -440,6 +669,7 @@ def build(site_url: str = '') -> None:
         'js/modes.js',
         'js/search.js',
         'js/overview.js',
+        'js/compendium.js',
         'js/app.js',
         'assets/logo.webp',
         'assets/favicon.png',
