@@ -37,7 +37,6 @@ def require(ok, message):
 
 QUEST_RELATION_ROLES = {'prereq', 'material', 'optional', 'ending', 'story'}
 GUARDRAIL_KINDS = {'deadline', 'order', 'choice', 'prep'}
-ACHIEVEMENT_TIERS = {'platinum', 'gold', 'silver', 'bronze'}
 QUEST_DATA_KEYS = ('quests', 'links', 'scenes', 'details', 'mainChapters', 'threadGroups', 'checkpoints', 'guardrails')
 
 
@@ -217,6 +216,8 @@ def validate_achievements(data, quests, checkpoints, collect_groups, terrain) ->
     items = data['items']
     require(isinstance(items, list) and items, '成就 items 必须是非空列表')
     seen_ids = set()
+    seen_api = set()
+    meta_count = 0
     for item in items:
         require(isinstance(item, dict), f'成就条目格式错误：{item!r}')
         aid = item.get('id')
@@ -224,12 +225,22 @@ def validate_achievements(data, quests, checkpoints, collect_groups, terrain) ->
                 f'成就编号无效或重复：{aid!r}')
         seen_ids.add(aid)
         label = f'成就 {aid}'
-        for field in ('name', 'condition', 'guide', 'safeHint'):
+        api_name = item.get('apiName')
+        require(isinstance(api_name, str) and re.fullmatch(r'ACH_\d{3}', api_name) and api_name not in seen_api,
+                f'{label} Steam API 编号无效或重复：{api_name!r}')
+        seen_api.add(api_name)
+        require('tier' not in item, f'{label} 不应包含旧版奖杯等级字段 tier')
+        for field in ('name', 'enName', 'condition', 'guide', 'safeHint'):
             require_non_empty_str(item, field, label)
-        require(item.get('tier') in ACHIEVEMENT_TIERS, f'{label} 等级无效：{item.get("tier")!r}')
         require(item.get('category') in item_cats, f'{label} 分类无效：{item.get("category")!r}')
         require(isinstance(item.get('hidden'), bool), f'{label} hidden 必须是布尔值')
         require(isinstance(item.get('missable'), bool), f'{label} missable 必须是布尔值')
+        auto_sync = item.get('autoSync')
+        require(isinstance(auto_sync, bool), f'{label} autoSync 必须是布尔值')
+        is_meta = item.get('isMeta', False)
+        require(isinstance(is_meta, bool), f'{label} isMeta 必须是布尔值')
+        if is_meta:
+            meta_count += 1
         cp_id = item.get('checkpointId')
         require(cp_id is None or (isinstance(cp_id, str) and cp_id in cp_ids), f'{label} 引用的关口不存在：{cp_id!r}')
         region = item.get('region')
@@ -240,6 +251,9 @@ def validate_achievements(data, quests, checkpoints, collect_groups, terrain) ->
         cgroups = item.get('collectGroups')
         require(isinstance(cgroups, list) and all(isinstance(g, str) and g in collect_groups for g in cgroups),
                 f'{label} 引用的收集组无效：{cgroups!r}')
+        if auto_sync and not is_meta:
+            require(bool(qids or cgroups), f'{label} 开启自动联动但缺少关联任务或收集组')
+    require(meta_count == 1, f'成就列表必须且只能有 1 项全成就总目标（isMeta=true），当前为 {meta_count}')
 
 
 def validate_builds(data, quests, marks, terrain) -> None:

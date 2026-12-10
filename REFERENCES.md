@@ -142,11 +142,12 @@
 
 核对日期：2026-12-10。所有来源与口径说明仅收录在本文件，不写入前端界面。
 
-### 成就与白金规划（`data/achievements.json`）
+### Steam 全成就规划（`data/achievements.json`）
 
-- [PowerPyx Trophy Guide & Roadmap（PS5 版 36 项奖杯框架）](https://www.powerpyx.com/phantom-blade-zero-trophy-guide-roadmap/)
-- [游民星空全成就与单周目白金路线参考](https://www.gamersky.com/handbook/202611/2240840.shtml)
-- 收录口径：以 PS5 版 36 项奖杯（1 白金 / 3 金 / 14 银 / 18 铜、任意难度、无联机、单周目可达成）为框架，整理 28 项已核实的代表性成就与三阶段不可逆截断点提醒；未公开核实的隐藏译名不杜撰，仅保留确凿的主线、支线、收集与养成战斗目标。带有任务或收集关联的条目与地图勾选进度自动联动，同时允许手动勾选。
+- Steam 官方成就清单（App ID `4115450`）：共 66 项官方成就（35 项常规成就、31 项隐藏成就，含 1 项全成就总目标 `ACH_066`「逆天改命」；无 PS5 奖杯分级）。
+- [Steam Achievement Guide · Phantom Blade Zero（App ID 4115450 中英文对照与隐藏标记）](https://steamachievementguide.app/zh-cn/game/4115450)
+- [游民星空《影之刃零》全成就解锁条件一览（Steam 66 项对照与单周目防错过提示）](https://www.gamersky.com/handbook/202610/2237267.shtml)
+- 收录口径：严格以 Steam 官方 66 项成就编号（`ACH_001`–`ACH_066`）、简中/英文名称、官方解锁条件与隐藏状态为准（任意难度、单周目可全达成、无联机/六十六天模式强制要求；全成就总目标 `ACH_066` 按同一存档内累计检测）。仅当关联的任务或收集组完成能严格等价保证游戏内解锁时开启 `autoSync: true` 自动联动，其余支线首领、多目标挑战、养成与武器招式成就提供任务/地区直达按钮并支持手动勾选。
 
 ### 玩法机制、流派构筑与核心武装（`data/builds.json`）
 

@@ -1,13 +1,6 @@
-/* 影境藏经阁模块：全成就白金规划、流派构筑（BD 与武装速查）、资料库 Wiki */
+/* 影境藏经阁模块：Steam 全成就规划、流派构筑（BD 与武装速查）、资料库 Wiki */
 (function () {
   'use strict';
-
-  const TIER_LABEL = {
-    platinum: '白金',
-    gold: '金杯',
-    silver: '银杯',
-    bronze: '铜杯',
-  };
 
   const FONT_KEY = 'pbz-wiki-font-v1';
   const FONT_SIZES = [
@@ -30,6 +23,7 @@
   let achCat = 'all';
   let achCpFilter = '';
   let achHideDone = false;
+  let achOnlyHidden = false;
   let achQuery = '';
   const revealedAch = new Set();
 
@@ -52,6 +46,7 @@
 
   // 索引缓存
   let collectGroupIds = new Map();
+  let achCatById = new Map();
   let loreById = new Map();
   let loreCatById = new Map();
   let cpById = new Map();
@@ -98,27 +93,28 @@
     const cStat = collectGroupsCount(item.collectGroups);
     const linkTotal = qStat.total + cStat.total;
     const linkDone = qStat.done + cStat.done;
-    const canAuto = item.id !== 'ach-platinum' && item.category !== 'combat' && linkTotal > 0;
+    const canAuto = Boolean(item.autoSync) && !item.isMeta && linkTotal > 0;
     const auto = canAuto && linkDone === linkTotal;
-    return { manual, auto, done: manual || auto, linkDone, linkTotal };
+    return { manual, auto, done: manual || auto, linkDone, linkTotal, canAuto };
   }
 
   function evalAllAchievements() {
     const items = ctx.achievements.items;
     const map = new Map();
-    let nonPlatTotal = 0, nonPlatDone = 0;
+    let otherTotal = 0, otherDone = 0;
     for (const item of items) {
-      if (item.id === 'ach-platinum') continue;
+      if (item.isMeta) continue;
       const st = evalSingleAchievement(item);
       map.set(item.id, st);
-      nonPlatTotal++;
-      if (st.done) nonPlatDone++;
+      otherTotal++;
+      if (st.done) otherDone++;
     }
-    const plat = items.find(i => i.id === 'ach-platinum');
-    if (plat) {
-      const manual = ctx.achStore.set.has(plat.id);
-      const auto = nonPlatTotal > 0 && nonPlatDone === nonPlatTotal;
-      map.set(plat.id, { manual, auto, done: manual || auto, linkDone: nonPlatDone, linkTotal: nonPlatTotal });
+    const meta = items.find(i => i.isMeta);
+    if (meta) {
+      const manual = ctx.achStore.set.has(meta.id);
+      const canAuto = Boolean(meta.autoSync);
+      const auto = canAuto && otherTotal > 0 && otherDone === otherTotal;
+      map.set(meta.id, { manual, auto, done: manual || auto, linkDone: otherDone, linkTotal: otherTotal, canAuto });
     }
     return map;
   }
@@ -196,19 +192,23 @@
     return `<button type="button" class="cp-chip-btn" data-cp-jump-region="${regionId}" title="切换到${esc(ctx.regions[regionId])}地图"><svg class="ico" aria-hidden="true"><use href="#ico-pin"/></svg>${esc(ctx.regions[regionId])}</button>`;
   }
 
-  /* ==================== 板块一：成就规划 ==================== */
+  /* ==================== 板块一：Steam 全成就规划 ==================== */
   function renderAchievementsTab() {
     const esc = ctx.esc;
     const ach = ctx.achievements;
     const statusMap = evalAllAchievements();
     const total = ach.items.length;
-    let doneCount = 0, missTotal = 0, missDone = 0;
+    let doneCount = 0, missTotal = 0, missDone = 0, hiddenTotal = 0, hiddenDone = 0;
     for (const item of ach.items) {
       const st = statusMap.get(item.id);
       if (st.done) doneCount++;
       if (item.missable) {
         missTotal++;
         if (st.done) missDone++;
+      }
+      if (item.hidden) {
+        hiddenTotal++;
+        if (st.done) hiddenDone++;
       }
     }
     const pct = total ? Math.round((doneCount / total) * 100) : 0;
@@ -242,12 +242,12 @@
     }).join('');
 
     return `
-      <section class="cp-ach-hero" aria-label="白金规划总览">
+      <section class="cp-ach-hero" aria-label="Steam 全成就规划总览">
         <div class="cp-ach-hero-top">
           <div class="cp-ach-meter">
             <div class="cp-ach-meter-head">
-              <strong>白金成就进度 ${doneCount} / ${total}</strong>
-              <span>${pct}% · 易错过 ${missDone}/${missTotal}</span>
+              <strong>Steam 全成就进度 ${doneCount} / ${total}</strong>
+              <span>${pct}% · 隐藏 ${hiddenDone}/${hiddenTotal} · 易错过 ${missDone}/${missTotal}</span>
             </div>
             <div class="cp-bar" role="progressbar" aria-valuenow="${doneCount}" aria-valuemin="0" aria-valuemax="${total}"><i style="width:${pct}%"></i></div>
           </div>
@@ -257,15 +257,16 @@
             <span class="cp-fact"><b>联机</b>${esc(ach.summary.online)}</span>
           </div>
         </div>
-        <p class="cp-ach-note">${esc(ach.summary.platformNote)} 带有任务/收集关联的非战斗成就将随地图勾选自动同步达成，也可手动点击左侧勾选框记录。</p>
+        <p class="cp-ach-note">${esc(ach.summary.platformNote)} 仅当任务完成能严格保证解锁时自动联动达成；其余首领讨伐、养成与武器招式成就可点击左侧勾选框手动记录。</p>
       </section>
       <section class="cp-roadmap" aria-label="单周目三阶段路线">${roadmapHtml}</section>
       <div class="cp-toolbar">
         <div class="cp-pills" role="group" aria-label="成就分类筛选">${pillsHtml}</div>
         <div class="cp-tools-right">
           ${achCpFilter ? `<button type="button" class="cp-pill" data-ach-cp-clear aria-pressed="true">关口筛选：${esc(cpById.get(achCpFilter)?.short || achCpFilter)} ✕</button>` : ''}
+          <button type="button" class="cp-pill" data-ach-only-hidden aria-pressed="${achOnlyHidden}">仅看隐藏</button>
           <button type="button" class="cp-pill" data-ach-hide-done aria-pressed="${achHideDone}">隐藏已完成</button>
-          <input type="search" class="cp-search" id="cp-ach-search" value="${esc(achQuery)}" placeholder="搜奖杯名、条件或攻略…" aria-label="搜索成就">
+          <input type="search" class="cp-search" id="cp-ach-search" value="${esc(achQuery)}" placeholder="搜中英文名、ACH 编号或攻略…" aria-label="搜索 Steam 成就">
         </div>
       </div>
       <div id="cp-ach-list" class="cp-ach-list">${renderAchievementRows(statusMap)}</div>
@@ -279,14 +280,15 @@
     const rows = ctx.achievements.items.filter(item => {
       const st = statusMap.get(item.id);
       if (achHideDone && st.done) return false;
+      if (achOnlyHidden && !item.hidden) return false;
       if (achCat === 'missable' && !item.missable) return false;
       if (achCat !== 'all' && achCat !== 'missable' && item.category !== achCat) return false;
       if (achCpFilter && item.checkpointId !== achCpFilter) return false;
       if (terms.length) {
         const masked = safe && item.hidden && !revealedAch.has(item.id);
         const hay = masked
-          ? `${item.safeHint} 隐藏 易错过`.toLowerCase()
-          : `${item.name} ${item.condition} ${item.guide} ${item.safeHint}`.toLowerCase();
+          ? `${item.apiName} ${item.safeHint} 隐藏 易错过`.toLowerCase()
+          : `${item.apiName} ${item.name} ${item.enName} ${item.condition} ${item.guide} ${item.safeHint}`.toLowerCase();
         if (!terms.every(t => hay.includes(t))) return false;
       }
       return true;
@@ -300,21 +302,27 @@
       const st = statusMap.get(item.id);
       const masked = safe && item.hidden && !revealedAch.has(item.id);
       const cp = item.checkpointId ? cpById.get(item.checkpointId) : null;
-      const title = masked ? '隐藏奖杯 · 防剧透已遮罩' : item.name;
+      const catLabel = achCatById.get(item.category)?.label || item.category;
+      const title = masked ? '隐藏成就 · 防剧透已遮罩' : item.name;
       const cond = masked ? item.safeHint : item.condition;
       const guide = masked ? '' : item.guide;
 
       const badges = [
-        `<span class="cp-tier ${esc(item.tier)}">${TIER_LABEL[item.tier] || item.tier}</span>`,
+        item.isMeta
+          ? '<span class="cp-badge-meta">全成就总目标</span>'
+          : `<span class="cp-ach-cat">${esc(catLabel)}</span>`,
+        `<span class="cp-ach-api">${esc(item.apiName)}</span>`,
         item.missable ? `<span class="cp-badge-miss">易错过${cp ? ` · ${esc(cp.short)}` : ''}</span>` : '',
         item.hidden ? '<span class="cp-badge-hid">隐藏</span>' : '',
         st.auto ? '<span class="cp-badge-auto">进度联动已达成</span>' : '',
-        !st.done && st.linkTotal > 0 ? `<span class="ov-row-tag">关联 ${st.linkDone}/${st.linkTotal}</span>` : '',
+        !st.done && st.canAuto && st.linkTotal > 0
+          ? `<span class="ov-row-tag">${item.isMeta ? `其余成就 ${st.linkDone}/${st.linkTotal}` : `联动进度 ${st.linkDone}/${st.linkTotal}`}</span>`
+          : '',
       ].filter(Boolean).join('');
 
       const links = [];
       if (masked) {
-        links.push(`<button type="button" class="cp-chip-btn" data-ach-reveal="${esc(item.id)}">揭开此隐藏奖杯</button>`);
+        links.push(`<button type="button" class="cp-chip-btn" data-ach-reveal="${esc(item.id)}">揭开此隐藏成就</button>`);
       } else {
         for (const qid of item.questIds) links.push(renderQuestChip(qid));
         if (!item.questIds.length && item.region != null) links.push(renderRegionChip(item.region));
@@ -324,10 +332,10 @@
         ? '已由地图任务/收集自动达成（点击可附加手动勾选）'
         : st.manual ? '取消手动勾选' : '标记为已达成';
 
-      return `<article class="cp-ach-card${st.done ? ' done' : ''}${item.missable ? ' missable' : ''}" data-ach-card="${esc(item.id)}">
+      return `<article class="cp-ach-card${item.isMeta ? ' meta' : ''}${st.done ? ' done' : ''}${item.missable ? ' missable' : ''}" data-ach-card="${esc(item.id)}">
         <button type="button" class="cp-ach-chk${st.done ? ' on' : ''}${st.auto && !st.manual ? ' auto' : ''}" data-ach-toggle="${esc(item.id)}" aria-pressed="${st.done}" aria-label="${esc(title)}：${chkTitle}" title="${esc(chkTitle)}">${st.done ? '✓' : ''}</button>
         <div class="cp-ach-main">
-          <div class="cp-ach-top"><span class="cp-ach-name">${esc(title)}</span>${badges}</div>
+          <div class="cp-ach-top"><span class="cp-ach-name">${esc(title)}</span>${!masked && item.enName ? `<span class="cp-ach-en">${esc(item.enName)}</span>` : ''}${badges}</div>
           <div class="cp-ach-cond">${esc(cond)}</div>
           ${guide ? `<div class="cp-ach-guide">${esc(guide)}</div>` : ''}
           ${links.length ? `<div class="cp-ach-links">${links.join('')}</div>` : ''}
@@ -840,6 +848,7 @@
         achCat = 'all';
         achCpFilter = '';
         achHideDone = false;
+        achOnlyHidden = false;
         achQuery = '';
       }
     }
@@ -942,6 +951,11 @@
       }
       if (el.hasAttribute('data-ach-cp-clear')) {
         achCpFilter = '';
+        renderBody();
+        return;
+      }
+      if (el.hasAttribute('data-ach-only-hidden')) {
+        achOnlyHidden = !achOnlyHidden;
         renderBody();
         return;
       }
@@ -1095,6 +1109,7 @@
       if (!collectGroupIds.has(item.group)) collectGroupIds.set(item.group, []);
       collectGroupIds.get(item.group).push(item.id);
     }
+    achCatById = new Map((ctx.achievements?.categories || []).map(c => [c.id, c]));
     loreById = new Map((ctx.lore?.entries || []).map(e => [e.id, e]));
     loreCatById = new Map((ctx.lore?.categories || []).map(c => [c.id, c]));
     cpById = new Map((ctx.checkpoints || []).map(cp => [cp.id, cp]));

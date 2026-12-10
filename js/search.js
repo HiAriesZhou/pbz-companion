@@ -154,6 +154,8 @@ window.PBZSearch = (() => {
       for (const a of achievements.items) {
         const cName = catLabel.get(a.category) || '成就';
         const cond = a.condition || '';
+        const en = a.enName || '';
+        const api = a.apiName || '';
         list.push({
           type: 'achievement',
           id: a.id,
@@ -166,9 +168,9 @@ window.PBZSearch = (() => {
           warning: Boolean(a.missable),
           hiddenSpoiler: Boolean(a.hidden),
           spoilerSafeSub: !a.hidden,
-          titleLower: a.name.toLowerCase(),
-          metaLower: `成就 白金 奖杯 ${cName} ${a.tier}`.toLowerCase(),
-          blob: `${a.name} 成就 白金 奖杯 ${cName} ${cond} ${a.guide || ''} ${a.safeHint || ''}`.toLowerCase()
+          titleLower: `${a.name} ${en} ${api}`.toLowerCase(),
+          metaLower: `成就 steam 全成就 ${cName} ${api} ${a.isMeta ? '全成就总目标' : ''}`.toLowerCase(),
+          blob: `${a.name} ${en} ${api} 成就 steam 全成就 ${cName} ${cond} ${a.guide || ''} ${a.safeHint || ''}`.toLowerCase()
         });
       }
     }

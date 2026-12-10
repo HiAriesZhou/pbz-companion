@@ -394,8 +394,10 @@ window.PBZProgress = (() => {
   }
 
   const SHARE_MODES = ['quest', 'qstep', 'collect', 'speedrun'];
+  const SHARE_COMPENDIUM_MODES = ['achieve', 'lore'];
   const SHARE_VERSION = 1;
   const SHARE_FLAG_SLOT_META = 0x10;
+  const SHARE_FLAG_COMPENDIUM = 0x20;
   const textEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
   const textDecoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }) : null;
 
@@ -463,6 +465,7 @@ window.PBZProgress = (() => {
   function encodeShareToken({ includeSlotMeta = true } = {}) {
     const active = getActiveSlot();
     const sections = [];
+    const compSections = [];
     const counts = {};
     let total = 0;
     for (const mode of SHARE_MODES) {
@@ -474,6 +477,18 @@ window.PBZProgress = (() => {
       if (bits.length > 255) throw new RangeError(`mode ${mode} exceeds bitmap length`);
       sections.push(bits);
     }
+    let compTotal = 0;
+    for (const mode of SHARE_COMPENDIUM_MODES) {
+      const store = stores.get(mode);
+      const count = store ? store.done.size : 0;
+      counts[mode] = count;
+      compTotal += count;
+      total += count;
+      const bits = packModeBits(store);
+      if (bits.length > 255) throw new RangeError(`mode ${mode} exceeds bitmap length`);
+      compSections.push(bits);
+    }
+    const hasCompendium = compTotal > 0;
 
     let nameBytes = new Uint8Array(0);
     if (includeSlotMeta && active?.name) {
@@ -490,10 +505,15 @@ window.PBZProgress = (() => {
     let payloadLen = 1; // header
     for (const sec of sections) payloadLen += 1 + sec.length;
     if (hasMeta) payloadLen += 2 + nameBytes.length;
+    if (hasCompendium) {
+      for (const sec of compSections) payloadLen += 1 + sec.length;
+    }
 
     const full = new Uint8Array(payloadLen + 2);
     let offset = 0;
-    full[offset++] = SHARE_VERSION | (hasMeta ? SHARE_FLAG_SLOT_META : 0);
+    full[offset++] = SHARE_VERSION
+      | (hasMeta ? SHARE_FLAG_SLOT_META : 0)
+      | (hasCompendium ? SHARE_FLAG_COMPENDIUM : 0);
     for (const sec of sections) {
       full[offset++] = sec.length;
       full.set(sec, offset);
@@ -504,6 +524,13 @@ window.PBZProgress = (() => {
       full[offset++] = nameBytes.length;
       full.set(nameBytes, offset);
       offset += nameBytes.length;
+    }
+    if (hasCompendium) {
+      for (const sec of compSections) {
+        full[offset++] = sec.length;
+        full.set(sec, offset);
+        offset += sec.length;
+      }
     }
     const sum = crc16(full, payloadLen);
     full[offset++] = (sum >> 8) & 0xff;
@@ -543,17 +570,18 @@ window.PBZProgress = (() => {
     let offset = 0;
     const header = bytes[offset++];
     const version = header & 0x0f;
-    const reserved = header & 0xe0;
+    const reserved = header & 0xc0;
     if (version !== SHARE_VERSION || reserved !== 0) {
       return { ok: false, error: '不支持的同步口令版本，请刷新页面后重试。' };
     }
     const hasMeta = Boolean(header & SHARE_FLAG_SLOT_META);
+    const hasCompendium = Boolean(header & SHARE_FLAG_COMPENDIUM);
 
     const modes = {};
     const counts = {};
     let total = 0;
     let ignored = 0;
-    for (const mode of SHARE_MODES) {
+    function readModeSection(mode) {
       if (offset >= payloadLen) {
         return { ok: false, error: '同步口令内容不完整，请重新生成链接。' };
       }
@@ -578,6 +606,12 @@ window.PBZProgress = (() => {
       modes[mode] = list;
       counts[mode] = list.length;
       total += list.length;
+      return null;
+    }
+
+    for (const mode of SHARE_MODES) {
+      const err = readModeSection(mode);
+      if (err) return err;
     }
 
     let slot = null;
@@ -596,6 +630,17 @@ window.PBZProgress = (() => {
       if (name || tag) slot = { name, tag };
     }
 
+    if (hasCompendium) {
+      for (const mode of SHARE_COMPENDIUM_MODES) {
+        const err = readModeSection(mode);
+        if (err) return err;
+      }
+    } else {
+      for (const mode of SHARE_COMPENDIUM_MODES) {
+        counts[mode] = 0;
+      }
+    }
+
     if (offset !== payloadLen) {
       return { ok: false, error: '同步口令包含多余字节，请确认链接未被修改。' };
     }
@@ -605,6 +650,7 @@ window.PBZProgress = (() => {
       format: 'pbz_progress_backup',
       version: 1,
       token,
+      hasCompendium,
       slot,
       modes,
       counts: { ...counts, total },

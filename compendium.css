@@ -77,7 +77,7 @@
 
 .cp-tools-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .cp-search{
-  min-width:190px;max-width:260px;height:30px;padding:0 10px;border-radius:6px;
+  width:244px;min-width:190px;max-width:280px;height:30px;padding:0 10px;border-radius:6px;
   border:1px solid var(--edge);background:rgba(10,13,15,.85);color:var(--ink);
   font:12.5px/1 var(--sans);outline:none;
 }
@@ -145,6 +145,12 @@
   background:rgba(21,26,30,.82);border:1px solid var(--edge-soft);
   transition:border-color .15s,background .15s;
 }
+.cp-ach-card.meta{
+  border-color:rgba(218,174,84,.48);
+  background:
+    radial-gradient(circle at 100% 0%,rgba(218,174,84,.12),transparent 52%),
+    rgba(24,28,31,.92);
+}
 .cp-ach-card.done{border-color:rgba(86,194,148,.28);background:rgba(17,27,23,.7)}
 .cp-ach-card.missable:not(.done){border-left:3px solid #de7755}
 .cp-ach-chk{
@@ -158,13 +164,20 @@
 .cp-ach-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cp-ach-name{font:700 14px/1.3 var(--serif);color:#f5eee0}
 .cp-ach-card.done .cp-ach-name{color:#a8cab9;text-decoration:line-through}
-.cp-tier{
-  font-size:10.5px;font-weight:700;padding:1.5px 7px;border-radius:99px;white-space:nowrap;
+.cp-ach-en{font-size:11.5px;color:#8f9aa0;font-style:italic}
+.cp-ach-api{
+  font:600 10.5px/1.2 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  padding:1.5px 6px;border-radius:4px;white-space:nowrap;
+  background:rgba(255,250,236,.05);color:#9aa3a8;border:1px solid var(--edge-soft);
 }
-.cp-tier.platinum{background:rgba(128,179,235,.22);color:#b7d9ff;border:1px solid rgba(145,194,248,.48)}
-.cp-tier.gold{background:rgba(218,174,84,.22);color:#f6da99;border:1px solid rgba(226,184,96,.48)}
-.cp-tier.silver{background:rgba(168,184,196,.18);color:#d7e1e8;border:1px solid rgba(182,198,210,.38)}
-.cp-tier.bronze{background:rgba(186,120,76,.22);color:#e8ba97;border:1px solid rgba(201,134,88,.42)}
+.cp-ach-cat{
+  font-size:10.5px;font-weight:600;padding:1.5px 7px;border-radius:99px;white-space:nowrap;
+  background:rgba(207,169,104,.14);color:#e4c994;border:1px solid rgba(207,169,104,.32);
+}
+.cp-badge-meta{
+  font-size:10.5px;font-weight:700;padding:1.5px 7px;border-radius:99px;white-space:nowrap;
+  background:rgba(218,174,84,.24);color:#fae09e;border:1px solid rgba(232,190,102,.52);
+}
 .cp-badge-miss{
   font-size:10.5px;font-weight:600;padding:1.5px 7px;border-radius:99px;white-space:nowrap;
   background:rgba(201,74,53,.2);color:#ffa998;border:1px solid rgba(224,104,84,.42);
@@ -533,7 +546,9 @@
   .cp-box{height:100%;border-radius:10px}
   .cp-head{padding:10px 12px}
   .cp-head-sub{display:none}
-  .cp-tabs{padding:7px 10px}
+  .cp-tabs{padding:7px 8px;gap:4px}
+  .cp-tabs button{padding:0 9px;font-size:11.5px;gap:4px}
+  .cp-tab-badge{font-size:10px;padding:1px 5px}
   .cp-body{padding:12px 12px 18px}
   .cp-proscons,.cp-wiki-rel-grid{grid-template-columns:1fr}
   .cp-wiki-shell{grid-template-columns:1fr}
