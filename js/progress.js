@@ -1,6 +1,10 @@
-/* 逐项保存进度；旧版清单只读，新记录优先。 */
+/* 逐项保存进度与多周目存档槽位；slot-1 兼容旧版键名，其余槽位按槽位隔离存储。 */
 'use strict';
 window.PBZProgress = (() => {
+  const SLOTS_KEY = 'pbz_slots_v1';
+  const MAX_SLOTS = 5;
+  const SLOT_TAGS = ['标准周目', '六十六天', '真结局', '全收集', '速通'];
+  const DEFAULT_SLOT_ID = 'slot-1';
   const stores = new Map();
   let storage;
   let warned = false;
@@ -11,8 +15,69 @@ window.PBZProgress = (() => {
   }
   try { storage = window.localStorage; } catch (error) { warnUnavailable(error); }
 
+  const makeDefaultSlot = () => {
+    const now = Date.now();
+    return { id: DEFAULT_SLOT_ID, name: '一周目', tag: '标准周目', createdAt: now, updatedAt: now };
+  };
+
+  function sanitizeSlot(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = typeof raw.id === 'string' && /^[a-z0-9-]+$/.test(raw.id) ? raw.id : null;
+    if (!id) return null;
+    const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 20) : '';
+    if (!name) return null;
+    const tag = typeof raw.tag === 'string' && SLOT_TAGS.includes(raw.tag) ? raw.tag : '';
+    const createdAt = typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now();
+    const updatedAt = typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : createdAt;
+    return { id, name, tag, createdAt, updatedAt };
+  }
+
+  function loadSlotState() {
+    const fallback = () => {
+      const def = makeDefaultSlot();
+      return { version: 1, active: def.id, slots: [def] };
+    };
+    if (!storage) return fallback();
+    let raw = null;
+    try { raw = storage.getItem(SLOTS_KEY); } catch (error) { warnUnavailable(error); return fallback(); }
+    if (!raw) return fallback();
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.slots)) return fallback();
+      const seen = new Set();
+      const slots = [];
+      for (const item of parsed.slots) {
+        const clean = sanitizeSlot(item);
+        if (!clean || seen.has(clean.id)) continue;
+        seen.add(clean.id);
+        slots.push(clean);
+        if (slots.length >= MAX_SLOTS) break;
+      }
+      if (!slots.length) return fallback();
+      const active = seen.has(parsed.active) ? parsed.active : slots[0].id;
+      return { version: 1, active, slots };
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      console.warn('已忽略格式无效的存档槽位记录。');
+      return fallback();
+    }
+  }
+
+  let slotState = loadSlotState();
+
+  function saveSlotState() {
+    try { storage?.setItem(SLOTS_KEY, JSON.stringify(slotState)); }
+    catch (error) { warnUnavailable(error); }
+  }
+
+  function slotPrefix(slotId, mode) {
+    return slotId === DEFAULT_SLOT_ID
+      ? `pbz_progress_v2:${mode}:`
+      : `pbz_progress_v2:s:${slotId}:${mode}:`;
+  }
+
   function loadLegacy(key, ids) {
-    if (!key) return new Set();
+    if (!key || !storage) return new Set();
     const raw = storage.getItem(key);
     if (raw === null) return new Set();
     try {
@@ -27,9 +92,11 @@ window.PBZProgress = (() => {
 
   function createStore(mode, legacyKey, ids) {
     const knownIds = new Set(ids);
-    const prefix = `pbz_progress_v2:${mode}:`;
     const done = new Set();
     let legacyDone = new Set();
+
+    const activePrefix = () => slotPrefix(slotState.active, mode);
+    const usesLegacy = () => slotState.active === DEFAULT_SLOT_ID && Boolean(legacyKey);
 
     function apply(id, checked) {
       if (done.has(id) === checked) return false;
@@ -38,16 +105,21 @@ window.PBZProgress = (() => {
     }
 
     function readItem(id) {
-      // 取消也需要记录，否则刷新时会恢复旧版的已完成状态。
+      const prefix = activePrefix();
       const value = storage.getItem(prefix + id);
-      return apply(id, value === '1' || (value !== '0' && legacyDone.has(id)));
+      if (usesLegacy()) {
+        // 取消也需要记录，否则刷新时会恢复旧版的已完成状态。
+        return apply(id, value === '1' || (value !== '0' && legacyDone.has(id)));
+      }
+      return apply(id, value === '1');
     }
 
     function sync(key) {
       if (!storage) return false;
       try {
-        if (key === null || (legacyKey && key === legacyKey)) {
-          legacyDone = loadLegacy(legacyKey, knownIds);
+        const prefix = activePrefix();
+        if (key === null || (usesLegacy() && key === legacyKey)) {
+          legacyDone = usesLegacy() ? loadLegacy(legacyKey, knownIds) : new Set();
           let changed = false;
           for (const id of knownIds) if (readItem(id)) changed = true;
           return changed;
@@ -64,8 +136,12 @@ window.PBZProgress = (() => {
     function set(id, checked) {
       if (!knownIds.has(id)) return false;
       const next = Boolean(checked);
-      try { storage?.setItem(prefix + id, next ? '1' : '0'); }
-      catch (error) { warnUnavailable(error); }
+      const prefix = activePrefix();
+      try {
+        if (next) storage?.setItem(prefix + id, '1');
+        else if (usesLegacy()) storage?.setItem(prefix + id, '0');
+        else storage?.removeItem(prefix + id);
+      } catch (error) { warnUnavailable(error); }
       return apply(id, next);
     }
 
@@ -80,9 +156,46 @@ window.PBZProgress = (() => {
       return list;
     }
 
+    function readSlotList(slotId) {
+      if (slotId === slotState.active) return exportList();
+      if (!storage) return [];
+      const prefix = slotPrefix(slotId, mode);
+      const useLeg = slotId === DEFAULT_SLOT_ID && Boolean(legacyKey);
+      let leg = null;
+      try {
+        if (useLeg) leg = loadLegacy(legacyKey, knownIds);
+        const list = [];
+        for (const id of knownIds) {
+          const v = storage.getItem(prefix + id);
+          if (useLeg ? (v === '1' || (v !== '0' && leg.has(id))) : v === '1') list.push(id);
+        }
+        return list;
+      } catch (error) {
+        warnUnavailable(error);
+        return [];
+      }
+    }
+
+    function writeSlotList(slotId, list) {
+      if (!storage) return;
+      const prefix = slotPrefix(slotId, mode);
+      const valid = new Set(list.filter(id => knownIds.has(id)));
+      try {
+        for (const id of valid) storage.setItem(prefix + id, '1');
+      } catch (error) { warnUnavailable(error); }
+    }
+
+    function wipeSlot(slotId) {
+      if (!storage) return;
+      const prefix = slotPrefix(slotId, mode);
+      try {
+        for (const id of knownIds) storage.removeItem(prefix + id);
+      } catch (error) { warnUnavailable(error); }
+    }
+
     function clear() {
       let removed = 0;
-      const targets = new Set([...done, ...legacyDone]);
+      const targets = new Set([...done, ...(usesLegacy() ? legacyDone : [])]);
       for (const id of targets) {
         const had = done.has(id);
         set(id, false);
@@ -101,7 +214,7 @@ window.PBZProgress = (() => {
       }
       let added = 0, removed = 0;
       if (replace) {
-        const targets = new Set([...done, ...legacyDone]);
+        const targets = new Set([...done, ...(usesLegacy() ? legacyDone : [])]);
         for (const id of targets) {
           if (!valid.has(id)) {
             const had = done.has(id);
@@ -118,7 +231,7 @@ window.PBZProgress = (() => {
     }
 
     sync(null);
-    const api = { mode, ids: knownIds, done, toggle, set, exportList, importList, clear, sync };
+    const api = { mode, ids: knownIds, done, toggle, set, exportList, importList, clear, sync, readSlotList, writeSlotList, wipeSlot };
     stores.set(mode, api);
     return { done, toggle, set, exportList, importList, clear, ids: knownIds };
   }
@@ -127,13 +240,121 @@ window.PBZProgress = (() => {
     return stores.get(mode) || null;
   }
 
+  function getActiveSlot() {
+    const found = slotState.slots.find(s => s.id === slotState.active) || slotState.slots[0];
+    return { ...found, active: true };
+  }
+
+  function listSlots() {
+    const totals = {};
+    for (const [mode, store] of stores) totals[mode] = store.ids.size;
+    return {
+      activeId: slotState.active,
+      maxSlots: MAX_SLOTS,
+      tags: [...SLOT_TAGS],
+      totals,
+      slots: slotState.slots.map(s => {
+        const counts = {};
+        for (const [mode, store] of stores) counts[mode] = store.readSlotList(s.id).length;
+        return { ...s, active: s.id === slotState.active, counts };
+      })
+    };
+  }
+
+  function nextSlotId() {
+    const used = new Set(slotState.slots.map(s => s.id));
+    for (let n = 2; n <= 99; n++) {
+      const candidate = `slot-${n}`;
+      if (!used.has(candidate)) return candidate;
+    }
+    return `slot-${Date.now().toString(36)}`;
+  }
+
+  function resyncAllStores() {
+    const changed = [];
+    for (const [mode, store] of stores) {
+      if (store.sync(null)) changed.push(mode);
+    }
+    return changed;
+  }
+
+  function createSlot({ name = '', tag = '标准周目', copyFrom = null } = {}) {
+    if (!storage) {
+      return { ok: false, error: '当前浏览器禁用本地存储，无法保存多周目存档。' };
+    }
+    if (slotState.slots.length >= MAX_SLOTS) {
+      return { ok: false, error: `最多保存 ${MAX_SLOTS} 个存档槽位，请先删除闲置存档。` };
+    }
+    const cleanName = String(name || '').trim().slice(0, 20) || `存档 ${slotState.slots.length + 1}`;
+    const cleanTag = SLOT_TAGS.includes(tag) ? tag : '';
+    const id = nextSlotId();
+    const now = Date.now();
+    const sourceData = {};
+    if (copyFrom && slotState.slots.some(s => s.id === copyFrom)) {
+      for (const [mode, store] of stores) sourceData[mode] = store.readSlotList(copyFrom);
+    }
+    const entry = { id, name: cleanName, tag: cleanTag, createdAt: now, updatedAt: now };
+    slotState.slots.push(entry);
+    for (const store of stores.values()) store.wipeSlot(id);
+    for (const [mode, list] of Object.entries(sourceData)) {
+      stores.get(mode)?.writeSlotList(id, list);
+    }
+    slotState.active = id;
+    saveSlotState();
+    const changed = resyncAllStores();
+    return { ok: true, slot: { ...entry, active: true }, changed };
+  }
+
+  function switchSlot(slotId) {
+    const target = slotState.slots.find(s => s.id === slotId);
+    if (!target) return { ok: false, error: '目标存档槽位不存在。' };
+    if (slotState.active === slotId) return { ok: true, slot: { ...target, active: true }, changed: [] };
+    slotState.active = slotId;
+    saveSlotState();
+    const changed = resyncAllStores();
+    return { ok: true, slot: { ...target, active: true }, changed };
+  }
+
+  function renameSlot(slotId, name, tag) {
+    const target = slotState.slots.find(s => s.id === slotId);
+    if (!target) return { ok: false, error: '目标存档槽位不存在。' };
+    const cleanName = String(name || '').trim().slice(0, 20);
+    if (!cleanName) return { ok: false, error: '存档名称不能为空。' };
+    target.name = cleanName;
+    if (tag !== undefined) target.tag = SLOT_TAGS.includes(tag) ? tag : '';
+    target.updatedAt = Date.now();
+    saveSlotState();
+    return { ok: true, slot: { ...target, active: target.id === slotState.active } };
+  }
+
+  function deleteSlot(slotId) {
+    if (slotState.slots.length <= 1) {
+      return { ok: false, error: '至少保留 1 个存档槽位；如需清空请使用重置功能。' };
+    }
+    const idx = slotState.slots.findIndex(s => s.id === slotId);
+    if (idx < 0) return { ok: false, error: '目标存档槽位不存在。' };
+    const [removed] = slotState.slots.splice(idx, 1);
+    for (const store of stores.values()) store.wipeSlot(slotId);
+    let switchedTo = null;
+    let changed = [];
+    if (slotState.active === slotId) {
+      slotState.active = slotState.slots[0].id;
+      switchedTo = { ...slotState.slots[0], active: true };
+      changed = resyncAllStores();
+    }
+    saveSlotState();
+    return { ok: true, removed, switchedTo, changed };
+  }
+
   function exportSnapshot() {
     const modes = {};
     for (const [mode, store] of stores) modes[mode] = store.exportList();
+    const active = getActiveSlot();
     return {
       format: 'pbz_progress_backup',
       version: 1,
       exportedAt: new Date().toISOString(),
+      slot: { name: active.name, tag: active.tag },
       modes
     };
   }
@@ -159,7 +380,7 @@ window.PBZProgress = (() => {
         added += res.added;
         removed += res.removed;
         ignored += res.ignored;
-      } else if (replace) {
+      } else if (replace && !payload.token) {
         removed += store.clear();
       }
     }
@@ -172,12 +393,258 @@ window.PBZProgress = (() => {
     return removed;
   }
 
+  const SHARE_MODES = ['quest', 'qstep', 'collect', 'speedrun'];
+  const SHARE_VERSION = 1;
+  const SHARE_FLAG_SLOT_META = 0x10;
+  const textEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+  const textDecoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }) : null;
+
+  function crc16(bytes, len = bytes.length) {
+    let crc = 0xffff;
+    for (let i = 0; i < len; i++) {
+      crc ^= bytes[i] << 8;
+      for (let b = 0; b < 8; b++) {
+        crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xffff) : ((crc << 1) & 0xffff);
+      }
+    }
+    return crc;
+  }
+
+  function bytesToBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(str) {
+    if (!/^[A-Za-z0-9_-]+$/.test(str) || str.length % 4 === 1) return null;
+    const b64 = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (str.length % 4)) % 4);
+    try {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  function encodeUtf8(str) {
+    if (textEncoder) return textEncoder.encode(str);
+    const enc = unescape(encodeURIComponent(str));
+    const out = new Uint8Array(enc.length);
+    for (let i = 0; i < enc.length; i++) out[i] = enc.charCodeAt(i);
+    return out;
+  }
+
+  function decodeUtf8(bytes) {
+    if (textDecoder) return textDecoder.decode(bytes);
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    try { return decodeURIComponent(escape(s)); } catch { return ''; }
+  }
+
+  function packModeBits(store) {
+    if (!store) return new Uint8Array(0);
+    const ids = [...store.ids];
+    const maxBytes = Math.ceil(ids.length / 8);
+    const buf = new Uint8Array(maxBytes);
+    let lastNonZero = -1;
+    for (let i = 0; i < ids.length; i++) {
+      if (store.done.has(ids[i])) {
+        const byteIdx = i >> 3;
+        buf[byteIdx] |= 1 << (i & 7);
+        if (byteIdx > lastNonZero) lastNonZero = byteIdx;
+      }
+    }
+    return lastNonZero < 0 ? new Uint8Array(0) : buf.subarray(0, lastNonZero + 1);
+  }
+
+  function encodeShareToken({ includeSlotMeta = true } = {}) {
+    const active = getActiveSlot();
+    const sections = [];
+    const counts = {};
+    let total = 0;
+    for (const mode of SHARE_MODES) {
+      const store = stores.get(mode);
+      const count = store ? store.done.size : 0;
+      counts[mode] = count;
+      total += count;
+      const bits = packModeBits(store);
+      if (bits.length > 255) throw new RangeError(`mode ${mode} exceeds bitmap length`);
+      sections.push(bits);
+    }
+
+    let nameBytes = new Uint8Array(0);
+    if (includeSlotMeta && active?.name) {
+      let trimmed = active.name.slice(0, 20);
+      nameBytes = encodeUtf8(trimmed);
+      while (nameBytes.length > 60 && trimmed.length > 0) {
+        trimmed = [...trimmed].slice(0, -1).join('');
+        nameBytes = encodeUtf8(trimmed);
+      }
+    }
+    const tagIdx = includeSlotMeta && active?.tag ? SLOT_TAGS.indexOf(active.tag) + 1 : 0;
+    const hasMeta = Boolean(includeSlotMeta && (nameBytes.length || tagIdx > 0));
+
+    let payloadLen = 1; // header
+    for (const sec of sections) payloadLen += 1 + sec.length;
+    if (hasMeta) payloadLen += 2 + nameBytes.length;
+
+    const full = new Uint8Array(payloadLen + 2);
+    let offset = 0;
+    full[offset++] = SHARE_VERSION | (hasMeta ? SHARE_FLAG_SLOT_META : 0);
+    for (const sec of sections) {
+      full[offset++] = sec.length;
+      full.set(sec, offset);
+      offset += sec.length;
+    }
+    if (hasMeta) {
+      full[offset++] = tagIdx;
+      full[offset++] = nameBytes.length;
+      full.set(nameBytes, offset);
+      offset += nameBytes.length;
+    }
+    const sum = crc16(full, payloadLen);
+    full[offset++] = (sum >> 8) & 0xff;
+    full[offset++] = sum & 0xff;
+
+    const token = `v1.${bytesToBase64Url(full)}`;
+    return { token, total, counts, byteLength: full.length, charLength: token.length };
+  }
+
+  function extractShareToken(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    const hashMatch = text.match(/(?:^|[#?&])sync=(v1\.[A-Za-z0-9_-]+)/);
+    if (hashMatch) return hashMatch[1];
+    const bareMatch = text.match(/^v1\.[A-Za-z0-9_-]+$/);
+    if (bareMatch) return bareMatch[0];
+    return null;
+  }
+
+  function decodeShareToken(raw) {
+    const token = extractShareToken(raw);
+    if (!token) {
+      return { ok: false, error: '未识别到有效的进度同步口令（应为 v1. 开头）。' };
+    }
+    const body = token.slice(3);
+    const bytes = base64UrlToBytes(body);
+    if (!bytes || bytes.length < 7 || bytes.length > 1024) {
+      return { ok: false, error: '同步口令格式无效或长度异常，请确认链接完整。' };
+    }
+    const payloadLen = bytes.length - 2;
+    const expected = crc16(bytes, payloadLen);
+    const actual = (bytes[payloadLen] << 8) | bytes[payloadLen + 1];
+    if (expected !== actual) {
+      return { ok: false, error: '同步口令校验失败，可能复制不完整或已被截断。' };
+    }
+
+    let offset = 0;
+    const header = bytes[offset++];
+    const version = header & 0x0f;
+    const reserved = header & 0xe0;
+    if (version !== SHARE_VERSION || reserved !== 0) {
+      return { ok: false, error: '不支持的同步口令版本，请刷新页面后重试。' };
+    }
+    const hasMeta = Boolean(header & SHARE_FLAG_SLOT_META);
+
+    const modes = {};
+    const counts = {};
+    let total = 0;
+    let ignored = 0;
+    for (const mode of SHARE_MODES) {
+      if (offset >= payloadLen) {
+        return { ok: false, error: '同步口令内容不完整，请重新生成链接。' };
+      }
+      const len = bytes[offset++];
+      if (offset + len > payloadLen) {
+        return { ok: false, error: '同步口令数据段越界，请重新生成链接。' };
+      }
+      const store = stores.get(mode);
+      const ids = store ? [...store.ids] : [];
+      const list = [];
+      for (let byteIdx = 0; byteIdx < len; byteIdx++) {
+        const val = bytes[offset + byteIdx];
+        if (!val) continue;
+        for (let bit = 0; bit < 8; bit++) {
+          if (!(val & (1 << bit))) continue;
+          const idx = (byteIdx << 3) + bit;
+          if (idx < ids.length) list.push(ids[idx]);
+          else ignored++;
+        }
+      }
+      offset += len;
+      modes[mode] = list;
+      counts[mode] = list.length;
+      total += list.length;
+    }
+
+    let slot = null;
+    if (hasMeta) {
+      if (offset + 2 > payloadLen) {
+        return { ok: false, error: '同步口令槽位信息不完整，请重新生成链接。' };
+      }
+      const tagIdx = bytes[offset++];
+      const nameLen = bytes[offset++];
+      if (offset + nameLen > payloadLen) {
+        return { ok: false, error: '同步口令存档名称越界，请重新生成链接。' };
+      }
+      const name = decodeUtf8(bytes.subarray(offset, offset + nameLen)).trim().slice(0, 20);
+      offset += nameLen;
+      const tag = tagIdx >= 1 && tagIdx <= SLOT_TAGS.length ? SLOT_TAGS[tagIdx - 1] : '';
+      if (name || tag) slot = { name, tag };
+    }
+
+    if (offset !== payloadLen) {
+      return { ok: false, error: '同步口令包含多余字节，请确认链接未被修改。' };
+    }
+
+    return {
+      ok: true,
+      format: 'pbz_progress_backup',
+      version: 1,
+      token,
+      slot,
+      modes,
+      counts: { ...counts, total },
+      ignored
+    };
+  }
+
   function sync(event) {
     if (event && event.storageArea !== storage) return [];
+    const key = event ? event.key : null;
+    if (key === null || key === SLOTS_KEY) {
+      const prevSig = JSON.stringify(slotState);
+      slotState = loadSlotState();
+      const changed = resyncAllStores();
+      if (JSON.stringify(slotState) !== prevSig && !changed.includes('slots')) changed.push('slots');
+      return changed;
+    }
     const changed = [];
-    for (const [mode, store] of stores) if (store.sync(event ? event.key : null)) changed.push(mode);
+    for (const [mode, store] of stores) if (store.sync(key)) changed.push(mode);
     return changed;
   }
 
-  return { createStore, getStore, exportSnapshot, importSnapshot, resetAll, sync };
+  return {
+    SLOTS_KEY,
+    MAX_SLOTS,
+    SLOT_TAGS,
+    createStore,
+    getStore,
+    getActiveSlot,
+    listSlots,
+    createSlot,
+    switchSlot,
+    renameSlot,
+    deleteSlot,
+    exportSnapshot,
+    importSnapshot,
+    encodeShareToken,
+    decodeShareToken,
+    extractShareToken,
+    resetAll,
+    sync
+  };
 })();

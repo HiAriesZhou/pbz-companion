@@ -33,6 +33,16 @@ window.PBZOverview = (() => {
   let backupNotice = null; // { ok: boolean, text: string }
   let resetArmed = false;
   let resetTimer = 0;
+  let slotNameDraft = '';
+  let slotTagDraft = '标准周目';
+  let editingSlotId = null;
+  let editNameDraft = '';
+  let editTagDraft = '标准周目';
+  let deleteArmedId = null;
+  let deleteTimer = 0;
+  let slotNotice = null; // { ok: boolean, text: string }
+  let syncNotice = null; // { ok: boolean, text: string }
+  let incomingSync = null; // decoded PBZProgress.decodeShareToken payload
 
   const isSpoilerFree = () => Boolean(ctx?.isSpoilerFree?.());
   const isFutureRegion = (region, gateIndex) => (gateIndex === 0 ? region >= 253 : gateIndex === 1 ? region >= 258 : false);
@@ -486,7 +496,191 @@ window.PBZOverview = (() => {
     `;
   }
 
+  function renderSlotsSection() {
+    const info = PBZProgress.listSlots();
+    const { slots, maxSlots, tags, totals } = info;
+    const tagOptions = selected => tags.map(t => `<option value="${esc(t)}"${t === selected ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    const rows = slots.map(s => {
+      if (editingSlotId === s.id) {
+        return `<div class="ov-slot editing ${s.active ? 'active' : ''}">
+          <div class="ov-slot-edit">
+            <input id="ov-slot-edit-name" class="ov-slot-input" type="text" maxlength="20" value="${esc(editNameDraft)}" placeholder="输入存档名称" aria-label="编辑存档名称">
+            <select id="ov-slot-edit-tag" class="ov-slot-select" aria-label="编辑存档标签">${tagOptions(editTagDraft)}</select>
+            <div class="ov-slot-acts">
+              <button type="button" class="ov-mini-btn primary" data-ov-slot-save="${esc(s.id)}">保存</button>
+              <button type="button" class="ov-mini-btn" data-ov-slot-cancel>取消</button>
+            </div>
+          </div>
+        </div>`;
+      }
+      const statLine = `任务 ${s.counts.quest || 0}/${totals.quest || 0} · 收集 ${s.counts.collect || 0}/${totals.collect || 0} · 速通 ${s.counts.speedrun || 0}/${totals.speedrun || 0}`;
+      const switchBtn = s.active ? '' : `<button type="button" class="ov-mini-btn primary" data-ov-slot-switch="${esc(s.id)}">切换</button>`;
+      const delBtn = slots.length > 1
+        ? `<button type="button" class="ov-mini-btn danger ${deleteArmedId === s.id ? 'armed' : ''}" data-ov-slot-delete="${esc(s.id)}">${deleteArmedId === s.id ? '确认删除' : '删除'}</button>`
+        : '';
+      return `<div class="ov-slot ${s.active ? 'active' : ''}">
+        <div class="ov-slot-main">
+          <div class="ov-slot-top">
+            <strong class="ov-slot-name">${esc(s.name)}</strong>
+            ${s.tag ? `<span class="ov-slot-tag">${esc(s.tag)}</span>` : ''}
+            ${s.active ? '<span class="ov-slot-active">使用中</span>' : ''}
+          </div>
+          <span class="ov-slot-meta">${esc(statLine)}</span>
+        </div>
+        <div class="ov-slot-acts">
+          ${switchBtn}
+          <button type="button" class="ov-mini-btn" data-ov-slot-edit="${esc(s.id)}">重命名</button>
+          ${delBtn}
+        </div>
+      </div>`;
+    }).join('');
+
+    const createBlock = slots.length < maxSlots
+      ? `<div class="ov-slot-create">
+          <div class="ov-slot-fields">
+            <input id="ov-slot-new-name" class="ov-slot-input" type="text" maxlength="20" value="${esc(slotNameDraft)}" placeholder="新存档名称（如：六十六天 / 真结局）" aria-label="新存档名称">
+            <select id="ov-slot-new-tag" class="ov-slot-select" aria-label="新存档标签">${tagOptions(slotTagDraft)}</select>
+          </div>
+          <div class="ov-btn-row">
+            <button type="button" class="ov-btn primary" data-ov-slot-create="blank">新建空白存档</button>
+            <button type="button" class="ov-btn" data-ov-slot-create="clone">复制当前存档</button>
+          </div>
+        </div>`
+      : `<p class="ov-hint-line">已达 ${maxSlots} 个存档上限；删除闲置槽位后可继续新建。</p>`;
+
+    const slotNoticeHtml = slotNotice
+      ? `<div class="ov-notice ${slotNotice.ok ? 'ok' : 'err'}" role="status">${esc(slotNotice.text)}</div>`
+      : '';
+
+    return `<section class="ov-sec ov-slots-sec">
+      <div class="ov-sec-head">
+        <div>
+          <h3>多周目存档槽位</h3>
+          <p class="ov-sec-desc">最多保存 ${maxSlots} 套独立进度，可分别记录一周目、六十六天挑战、真结局或全收集周目。</p>
+        </div>
+        <span class="ov-count">${slots.length}/${maxSlots}</span>
+      </div>
+      <div class="ov-slots">${rows}</div>
+      ${createBlock}
+      ${slotNoticeHtml}
+    </section>`;
+  }
+
+  function isHttpOrigin() {
+    return location.protocol === 'http:' || location.protocol === 'https:';
+  }
+
+  function buildSyncUrl(token) {
+    return isHttpOrigin() ? `${location.href.split('#')[0]}#sync=${token}` : token;
+  }
+
+  function renderQrSvg(text) {
+    const QR = window.qrcodegen?.QrCode;
+    if (!QR) return '<div class="ov-qr-fallback">离线二维码模块未加载</div>';
+    try {
+      const qr = QR.encodeText(text, QR.Ecc.MEDIUM);
+      const size = qr.size;
+      const qz = 4;
+      const parts = [];
+      for (let y = 0; y < size; y++) {
+        let x = 0;
+        while (x < size) {
+          if (!qr.getModule(x, y)) { x++; continue; }
+          let run = 1;
+          while (x + run < size && qr.getModule(x + run, y)) run++;
+          parts.push(`M${x + qz},${y + qz}h${run}v1h-${run}z`);
+          x += run;
+        }
+      }
+      const dim = size + qz * 2;
+      return `<svg class="ov-qr-svg" viewBox="0 0 ${dim} ${dim}" role="img" aria-label="跨设备同步二维码"><rect width="${dim}" height="${dim}" fill="#f7f3ea"/><path d="${parts.join('')}" fill="#121619" shape-rendering="crispEdges"/></svg>`;
+    } catch {
+      return '<div class="ov-qr-fallback">二维码生成失败，请复制同步链接</div>';
+    }
+  }
+
+  function renderIncomingSyncBanner(active, slotInfo) {
+    if (!incomingSync) return '';
+    const c = incomingSync.counts;
+    const fromName = incomingSync.slot?.name || '未命名存档';
+    const fromTag = incomingSync.slot?.tag || '';
+    const canNew = slotInfo.slots.length < slotInfo.maxSlots;
+    return `<section class="ov-sec ov-sync-incoming" role="region" aria-label="检测到跨设备同步进度">
+      <div class="ov-sec-head">
+        <div>
+          <h3>检测到跨设备同步进度</h3>
+          <p class="ov-sec-desc">来自存档「${esc(fromName)}」${fromTag ? `（${esc(fromTag)}）` : ''}；请确认导入方式，未点击前不会改动本机数据。</p>
+        </div>
+        <span class="ov-count">${c.total} 项</span>
+      </div>
+      <div class="ov-snap-stats">
+        <span>任务完成 <b>${c.quest}</b></span>
+        <span>流程步骤 <b>${c.qstep}</b></span>
+        <span>收集条目 <b>${c.collect}</b></span>
+        <span>速通步骤 <b>${c.speedrun}</b></span>
+      </div>
+      <div class="ov-btn-row">
+        ${canNew ? `<button type="button" class="ov-btn primary" data-ov-sync-apply="new">新建独立存档并导入</button>` : ''}
+        <button type="button" class="ov-btn ${canNew ? '' : 'primary'}" data-ov-sync-apply="merge">合并到「${esc(active.name)}」</button>
+        <button type="button" class="ov-btn" data-ov-sync-apply="replace">覆盖「${esc(active.name)}」</button>
+        <button type="button" class="ov-btn" data-ov-sync-dismiss>暂不导入</button>
+      </div>
+    </section>`;
+  }
+
+  function renderSyncSection(active) {
+    const info = PBZProgress.encodeShareToken();
+    const hasHttp = isHttpOrigin();
+    const qrPayload = buildSyncUrl(info.token);
+    const syncNoticeHtml = syncNotice
+      ? `<div class="ov-notice ${syncNotice.ok ? 'ok' : 'err'}" role="status">${esc(syncNotice.text)}</div>`
+      : '';
+    if (!info.total) {
+      return `<section class="ov-sec ov-sync-sec">
+        <div class="ov-sec-head">
+          <div>
+            <h3>跨设备同步 · ${esc(active.name)}</h3>
+            <p class="ov-sec-desc">将当前存档压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。</p>
+          </div>
+        </div>
+        <p class="ov-hint-line">「${esc(active.name)}」暂无勾选进度；勾选任意任务、流程步骤、收集品或速通步骤后，会自动生成同步短链接与离线二维码。</p>
+        ${syncNoticeHtml}
+      </section>`;
+    }
+    return `<section class="ov-sec ov-sync-sec">
+      <div class="ov-sec-head">
+        <div>
+          <h3>跨设备同步 · ${esc(active.name)}</h3>
+          <p class="ov-sec-desc">将当前存档压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。</p>
+        </div>
+        <span class="ov-count">${info.charLength} 字符</span>
+      </div>
+      <div class="ov-sync-grid">
+        <div class="ov-sync-info">
+          <div class="ov-snap-stats">
+            <span>任务 <b>${info.counts.quest}</b></span>
+            <span>步骤 <b>${info.counts.qstep}</b></span>
+            <span>收集 <b>${info.counts.collect}</b></span>
+            <span>速通 <b>${info.counts.speedrun}</b></span>
+          </div>
+          <input type="text" readonly class="ov-sync-code" id="ov-sync-code" value="${esc(info.token)}" aria-label="当前存档同步口令">
+          <div class="ov-btn-row">
+            ${hasHttp ? `<button type="button" class="ov-btn primary" data-ov-sync-copy="url">${ico('link')}复制同步链接</button>` : ''}
+            <button type="button" class="ov-btn ${hasHttp ? '' : 'primary'}" data-ov-sync-copy="token">复制进度口令</button>
+          </div>
+        </div>
+        <div class="ov-sync-qr-wrap">
+          <div class="ov-sync-qr">${renderQrSvg(qrPayload)}</div>
+          <span class="ov-sync-qr-cap">${hasHttp ? '手机扫码同步' : '离线口令码'}</span>
+        </div>
+      </div>
+      ${syncNoticeHtml}
+    </section>`;
+  }
+
   function renderBackupTab() {
+    const active = PBZProgress.getActiveSlot();
+    const slotInfo = PBZProgress.listSlots();
     const snap = PBZProgress.exportSnapshot();
     const m = snap.modes;
     const stepCount = Array.isArray(m.qstep) ? m.qstep.length : 0;
@@ -494,11 +688,17 @@ window.PBZOverview = (() => {
       ? `<div class="ov-notice ${backupNotice.ok ? 'ok' : 'err'}" role="status">${esc(backupNotice.text)}</div>`
       : '';
     return `
+      ${renderIncomingSyncBanner(active, slotInfo)}
+
+      ${renderSlotsSection()}
+
+      ${renderSyncSection(active)}
+
       <section class="ov-sec">
         <div class="ov-sec-head">
           <div>
-            <h3>当前本地进度快照</h3>
-            <p class="ov-sec-desc">所有勾选均保存在本机浏览器 localStorage，跨设备或清理浏览器前建议导出 JSON 备份。</p>
+            <h3>当前存档快照 · ${esc(active.name)}</h3>
+            <p class="ov-sec-desc">所有勾选均保存在本机浏览器 localStorage，清理浏览器前建议额外导出 JSON 备份文件。</p>
           </div>
         </div>
         <div class="ov-snap-stats">
@@ -510,7 +710,7 @@ window.PBZOverview = (() => {
           <span>资料库已阅 <b>${(m.lore || []).length}</b></span>
         </div>
         <div class="ov-btn-row">
-          <button type="button" class="ov-btn primary" data-ov-export-file>${ico('download')}下载 JSON 备份文件</button>
+          <button type="button" class="ov-btn primary" data-ov-export-file>${ico('download')}下载当前存档 JSON</button>
           <button type="button" class="ov-btn" data-ov-copy-json>${ico('link')}复制备份文本</button>
         </div>
       </section>
@@ -518,15 +718,15 @@ window.PBZOverview = (() => {
       <section class="ov-sec">
         <div class="ov-sec-head">
           <div>
-            <h3>导入与恢复进度</h3>
-            <p class="ov-sec-desc">仅接收本手册已知白名单编号，异常或未知字段会自动忽略；支持合并叠加或完全覆盖。</p>
+            <h3>导入与恢复（写入「${esc(active.name)}」）</h3>
+            <p class="ov-sec-desc">支持 JSON 备份、同步链接或 v1. 进度口令，仅接收本手册已知白名单编号；支持合并或覆盖当前存档。</p>
           </div>
         </div>
         <div class="ov-btn-row">
           <button type="button" class="ov-btn" data-ov-pick-file>${ico('upload')}从 JSON 文件读取</button>
           <input type="file" id="ov-file-input" accept="application/json,.json" hidden>
         </div>
-        <textarea id="ov-import-text" class="ov-textarea" rows="5" spellcheck="false" placeholder="也可直接在此粘贴导出的 JSON 备份文本…">${esc(backupDraft)}</textarea>
+        <textarea id="ov-import-text" class="ov-textarea" rows="5" spellcheck="false" placeholder="粘贴导出的 JSON 备份文本、同步链接（#sync=v1.…）或进度口令（v1.…）…">${esc(backupDraft)}</textarea>
         <div class="ov-btn-row">
           <button type="button" class="ov-btn primary" data-ov-import="merge">合并导入（保留现有）</button>
           <button type="button" class="ov-btn" data-ov-import="replace">覆盖导入（完全还原）</button>
@@ -537,12 +737,12 @@ window.PBZOverview = (() => {
       <section class="ov-sec ov-danger">
         <div class="ov-sec-head">
           <div>
-            <h3>重置本地进度</h3>
-            <p class="ov-sec-desc">清空当前所有任务、步骤、全收集、速通、成就与资料库已阅记录。建议先导出备份。</p>
+            <h3>重置当前存档「${esc(active.name)}」</h3>
+            <p class="ov-sec-desc">仅清空当前存档的任务、步骤、全收集、速通、成就与资料库已阅记录，不影响其他存档槽位。</p>
           </div>
         </div>
         <div class="ov-btn-row">
-          <button type="button" class="ov-btn danger ${resetArmed ? 'armed' : ''}" data-ov-reset>${resetArmed ? '再次点击确认清空全部进度' : '清空全部进度'}</button>
+          <button type="button" class="ov-btn danger ${resetArmed ? 'armed' : ''}" data-ov-reset>${resetArmed ? `再次点击确认清空「${esc(active.name)}」` : `清空「${esc(active.name)}」进度`}</button>
         </div>
       </section>
     `;
@@ -565,6 +765,15 @@ window.PBZOverview = (() => {
   function render() {
     if (!modalEl || modalEl.hidden || !ctx) return;
     const safe = isSpoilerFree();
+    const slotPill = modalEl.querySelector('[data-ov-open-slots]');
+    if (slotPill) {
+      const slotInfo = PBZProgress.listSlots();
+      const active = PBZProgress.getActiveSlot();
+      const label = slotPill.querySelector('[data-ov-active-slot]');
+      if (label) label.textContent = active.name;
+      slotPill.classList.toggle('multi', slotInfo.slots.length > 1);
+      slotPill.classList.toggle('active', tab === 'backup');
+    }
     const spoilerBtn = modalEl.querySelector('.ov-head [data-ov-spoiler]');
     if (spoilerBtn) {
       spoilerBtn.setAttribute('aria-pressed', String(safe));
@@ -572,7 +781,7 @@ window.PBZOverview = (() => {
       const label = spoilerBtn.querySelector('span');
       if (label) label.textContent = safe ? '防剧透：已开' : '防剧透';
     }
-    modalEl.querySelectorAll('[data-ov-tab]').forEach(btn => {
+    modalEl.querySelectorAll('.ov-tabs [data-ov-tab]').forEach(btn => {
       const on = btn.dataset.ovTab === tab;
       btn.setAttribute('aria-selected', String(on));
       btn.classList.toggle('active', on);
@@ -598,52 +807,245 @@ window.PBZOverview = (() => {
     btn.classList.toggle('ov-ready', st.code === 'true-end');
     const dot = btn.querySelector('.ov-btn-count');
     if (dot) dot.textContent = `${st.pillarGot}/5`;
+    const active = PBZProgress.getActiveSlot();
+    btn.title = `江湖手札 · 当前存档：${active.name} (G)`;
+  }
+
+  function clearSlotUiState() {
+    clearTimeout(deleteTimer);
+    deleteArmedId = null;
+    editingSlotId = null;
+  }
+
+  function notifySlotChanged(toastText) {
+    clearSlotUiState();
+    clearTimeout(resetTimer);
+    resetArmed = false;
+    backupNotice = null;
+    syncNotice = null;
+    if (ctx.onSlotChange) ctx.onSlotChange();
+    else if (ctx.onProgressChange) ctx.onProgressChange();
+    else render();
+    if (toastText) ctx.showToast?.(toastText);
+  }
+
+  function handleSlotCreate(clone) {
+    const nameEl = document.getElementById('ov-slot-new-name');
+    const tagEl = document.getElementById('ov-slot-new-tag');
+    const name = (nameEl ? nameEl.value : slotNameDraft).trim();
+    const tag = tagEl ? tagEl.value : slotTagDraft;
+    const active = PBZProgress.getActiveSlot();
+    const res = PBZProgress.createSlot({
+      name: name || (clone ? `${active.name} 副本` : ''),
+      tag,
+      copyFrom: clone ? active.id : null
+    });
+    if (!res.ok) {
+      slotNotice = { ok: false, text: res.error };
+      render();
+      return;
+    }
+    slotNameDraft = '';
+    slotNotice = { ok: true, text: clone ? `已复制并切换至「${res.slot.name}」。` : `已新建并切换至空白存档「${res.slot.name}」。` };
+    notifySlotChanged(`已切换存档：${res.slot.name}`);
+  }
+
+  function handleSlotSwitch(slotId) {
+    const res = PBZProgress.switchSlot(slotId);
+    if (!res.ok) {
+      slotNotice = { ok: false, text: res.error };
+      render();
+      return;
+    }
+    slotNotice = { ok: true, text: `已切换至存档「${res.slot.name}」。` };
+    notifySlotChanged(`已切换存档：${res.slot.name}`);
+  }
+
+  function handleSlotStartEdit(slotId) {
+    const target = PBZProgress.listSlots().slots.find(s => s.id === slotId);
+    if (!target) return;
+    clearTimeout(deleteTimer);
+    deleteArmedId = null;
+    editingSlotId = slotId;
+    editNameDraft = target.name;
+    editTagDraft = target.tag || '标准周目';
+    slotNotice = null;
+    render();
+    queueMicrotask(() => {
+      const input = document.getElementById('ov-slot-edit-name');
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  function handleSlotSaveEdit(slotId) {
+    const nameEl = document.getElementById('ov-slot-edit-name');
+    const tagEl = document.getElementById('ov-slot-edit-tag');
+    const name = nameEl ? nameEl.value : editNameDraft;
+    const tag = tagEl ? tagEl.value : editTagDraft;
+    const res = PBZProgress.renameSlot(slotId, name, tag);
+    if (!res.ok) {
+      slotNotice = { ok: false, text: res.error };
+      render();
+      return;
+    }
+    editingSlotId = null;
+    slotNotice = { ok: true, text: `已更新存档名称为「${res.slot.name}」。` };
+    updateTriggerBadge();
+    render();
+    ctx.showToast?.(`已重命名存档：${res.slot.name}`);
+  }
+
+  function handleSlotDelete(slotId) {
+    if (deleteArmedId !== slotId) {
+      deleteArmedId = slotId;
+      clearTimeout(deleteTimer);
+      deleteTimer = setTimeout(() => {
+        deleteArmedId = null;
+        if (isOpen() && tab === 'backup') render();
+      }, 3500);
+      render();
+      return;
+    }
+    clearTimeout(deleteTimer);
+    deleteArmedId = null;
+    const res = PBZProgress.deleteSlot(slotId);
+    if (!res.ok) {
+      slotNotice = { ok: false, text: res.error };
+      render();
+      return;
+    }
+    const active = PBZProgress.getActiveSlot();
+    slotNotice = {
+      ok: true,
+      text: res.switchedTo
+        ? `已删除「${res.removed.name}」，并自动切换至「${active.name}」。`
+        : `已删除存档「${res.removed.name}」。`
+    };
+    notifySlotChanged(`已删除存档：${res.removed.name}`);
   }
 
   function downloadBackup() {
-    const json = JSON.stringify(PBZProgress.exportSnapshot(), null, 2);
+    const snap = PBZProgress.exportSnapshot();
+    const json = JSON.stringify(snap, null, 2);
     const now = new Date();
     const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const safeSlug = String(snap.slot?.name || 'slot').replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 16) || 'slot';
+    const filename = `pbz-progress-${safeSlug}-${stamp}.json`;
     const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pbz-progress-${stamp}.json`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    backupNotice = { ok: true, text: `已生成备份文件 pbz-progress-${stamp}.json。` };
+    backupNotice = { ok: true, text: `已生成备份文件 ${filename}。` };
     render();
     ctx.showToast?.('已下载进度备份文件');
   }
 
+  function copyText(text, onOk, onFail) {
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(onOk, onFail);
+      return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:-999px;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+    if (ok) onOk(); else onFail();
+  }
+
+  function copySync(kind) {
+    const info = PBZProgress.encodeShareToken();
+    const isUrl = kind === 'url' && isHttpOrigin();
+    const payload = isUrl ? buildSyncUrl(info.token) : info.token;
+    const label = isUrl ? '同步链接' : '进度口令';
+    copyText(
+      payload,
+      () => {
+        syncNotice = { ok: true, text: `已复制${label}，在新设备打开或粘贴即可导入。` };
+        render();
+        ctx.showToast?.(`已复制${label}`);
+      },
+      () => {
+        syncNotice = { ok: false, text: `剪贴板不可用，请点击上方口令框手动复制。` };
+        render();
+      }
+    );
+  }
+
+  function openIncomingSync(decoded) {
+    if (!decoded || !decoded.ok) return;
+    clearSlotUiState();
+    incomingSync = decoded;
+    syncNotice = null;
+    open('backup');
+    if (bodyEl) bodyEl.scrollTop = 0;
+  }
+
+  function applyIncomingSync(mode) {
+    if (!incomingSync) return;
+    const payload = incomingSync;
+    if (mode === 'new') {
+      const created = PBZProgress.createSlot({
+        name: payload.slot?.name || '跨设备同步',
+        tag: payload.slot?.tag || '标准周目',
+        copyFrom: null
+      });
+      if (!created.ok) {
+        syncNotice = { ok: false, text: created.error };
+        render();
+        return;
+      }
+      const imp = PBZProgress.importSnapshot(payload, { replace: true });
+      incomingSync = null;
+      slotNotice = { ok: true, text: `已新建存档「${created.slot.name}」并导入 ${imp.added || 0} 项进度。` };
+      notifySlotChanged(`已导入新存档：${created.slot.name}`);
+      return;
+    }
+    const replace = mode === 'replace';
+    const res = PBZProgress.importSnapshot(payload, { replace });
+    if (!res.ok) {
+      syncNotice = { ok: false, text: res.error };
+      render();
+      return;
+    }
+    incomingSync = null;
+    const active = PBZProgress.getActiveSlot();
+    const parts = [];
+    if (res.added) parts.push(`新增 ${res.added} 项`);
+    if (res.removed) parts.push(`移除 ${res.removed} 项`);
+    if (res.ignored) parts.push(`忽略无效 ${res.ignored} 项`);
+    const summary = parts.length ? parts.join('，') : '内容与当前进度一致，无变更';
+    syncNotice = { ok: true, text: `已${replace ? '覆盖' : '合并'}同步至「${active.name}」：${summary}。` };
+    if (ctx.onProgressChange) ctx.onProgressChange();
+    else render();
+    ctx.showToast?.(`已${replace ? '覆盖' : '合并'}同步进度`);
+  }
+
   function copyBackup() {
     const json = JSON.stringify(PBZProgress.exportSnapshot());
-    const okMsg = () => {
-      backupNotice = { ok: true, text: '备份 JSON 已复制到剪贴板。' };
-      render();
-      ctx.showToast?.('已复制进度备份');
-    };
-    const failMsg = () => {
-      backupDraft = json;
-      backupNotice = { ok: false, text: '剪贴板不可用，已将备份填入下方输入框，请手动复制。' };
-      render();
-    };
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(json).then(okMsg, failMsg);
-    } else {
-      const ta = document.createElement('textarea');
-      ta.value = json;
-      ta.setAttribute('readonly', '');
-      ta.style.cssText = 'position:fixed;top:-999px;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      let ok = false;
-      try { ok = document.execCommand('copy'); } catch {}
-      ta.remove();
-      if (ok) okMsg(); else failMsg();
-    }
+    copyText(
+      json,
+      () => {
+        backupNotice = { ok: true, text: '备份 JSON 已复制到剪贴板。' };
+        render();
+        ctx.showToast?.('已复制进度备份');
+      },
+      () => {
+        backupDraft = json;
+        backupNotice = { ok: false, text: '剪贴板不可用，已将备份填入下方输入框，请手动复制。' };
+        render();
+      }
+    );
   }
 
   function runImport(replace) {
@@ -651,17 +1053,28 @@ window.PBZOverview = (() => {
     const raw = (ta ? ta.value : backupDraft).trim();
     backupDraft = raw;
     if (!raw) {
-      backupNotice = { ok: false, text: '请先选择 JSON 备份文件，或在输入框粘贴备份文本。' };
+      backupNotice = { ok: false, text: '请先选择 JSON 备份文件，或粘贴备份文本 / 同步链接 / 进度口令。' };
       render();
       return;
     }
     let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      backupNotice = { ok: false, text: 'JSON 格式解析失败，请确认备份内容完整。' };
-      render();
-      return;
+    const shareToken = raw.startsWith('{') ? null : PBZProgress.extractShareToken(raw);
+    if (shareToken) {
+      const dec = PBZProgress.decodeShareToken(shareToken);
+      if (!dec.ok) {
+        backupNotice = { ok: false, text: dec.error };
+        render();
+        return;
+      }
+      parsed = dec;
+    } else {
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        backupNotice = { ok: false, text: '格式解析失败，请确认粘贴的是完整的 JSON 备份或 v1. 进度口令。' };
+        render();
+        return;
+      }
     }
     const res = PBZProgress.importSnapshot(parsed, { replace });
     if (!res.ok) {
@@ -674,7 +1087,8 @@ window.PBZOverview = (() => {
     if (res.removed) parts.push(`移除 ${res.removed} 项`);
     if (res.ignored) parts.push(`忽略无效 ${res.ignored} 项`);
     const summary = parts.length ? parts.join('，') : '内容与当前进度一致，无变更';
-    backupNotice = { ok: true, text: `${replace ? '覆盖' : '合并'}导入完成：${summary}。` };
+    const active = PBZProgress.getActiveSlot();
+    backupNotice = { ok: true, text: `${replace ? '覆盖' : '合并'}导入至「${active.name}」完成：${summary}。` };
     if (ctx.onProgressChange) ctx.onProgressChange();
     else render();
     ctx.showToast?.(`${replace ? '覆盖' : '合并'}导入完成`);
@@ -693,11 +1107,12 @@ window.PBZOverview = (() => {
     }
     clearTimeout(resetTimer);
     resetArmed = false;
+    const active = PBZProgress.getActiveSlot();
     const removed = PBZProgress.resetAll();
-    backupNotice = { ok: true, text: removed ? `已清空 ${removed} 项本地进度记录。` : '当前没有任何已保存的进度记录。' };
+    backupNotice = { ok: true, text: removed ? `已清空「${active.name}」的 ${removed} 项进度记录。` : `「${active.name}」当前没有任何已保存的进度记录。` };
     if (ctx.onProgressChange) ctx.onProgressChange();
     else render();
-    ctx.showToast?.('已清空本地进度');
+    ctx.showToast?.(`已清空「${active.name}」进度`);
   }
 
   function open(initialTab) {
@@ -725,6 +1140,7 @@ window.PBZOverview = (() => {
     if (!modalEl || modalEl.hidden) return;
     clearTimeout(resetTimer);
     resetArmed = false;
+    clearSlotUiState();
     modalEl.hidden = true;
     ctx.onToggle?.(false);
     if (restoreFocus && lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
@@ -762,15 +1178,42 @@ window.PBZOverview = (() => {
         render();
         return;
       }
-      const tabBtn = e.target.closest('[data-ov-tab]');
-      if (tabBtn) {
-        tab = tabBtn.dataset.ovTab;
+      if (e.target.closest('[data-ov-open-slots]')) {
+        tab = 'backup';
         userPickedTab = true;
         resetArmed = false;
+        clearSlotUiState();
         bodyEl.scrollTop = 0;
         render();
         return;
       }
+      const tabBtn = e.target.closest('.ov-tabs [data-ov-tab]');
+      if (tabBtn) {
+        tab = tabBtn.dataset.ovTab;
+        userPickedTab = true;
+        resetArmed = false;
+        clearSlotUiState();
+        bodyEl.scrollTop = 0;
+        render();
+        return;
+      }
+      const slotCreate = e.target.closest('[data-ov-slot-create]');
+      if (slotCreate) { handleSlotCreate(slotCreate.dataset.ovSlotCreate === 'clone'); return; }
+      const slotSwitch = e.target.closest('[data-ov-slot-switch]');
+      if (slotSwitch) { handleSlotSwitch(slotSwitch.dataset.ovSlotSwitch); return; }
+      const slotEdit = e.target.closest('[data-ov-slot-edit]');
+      if (slotEdit) { handleSlotStartEdit(slotEdit.dataset.ovSlotEdit); return; }
+      const slotSave = e.target.closest('[data-ov-slot-save]');
+      if (slotSave) { handleSlotSaveEdit(slotSave.dataset.ovSlotSave); return; }
+      if (e.target.closest('[data-ov-slot-cancel]')) { clearSlotUiState(); render(); return; }
+      const slotDel = e.target.closest('[data-ov-slot-delete]');
+      if (slotDel) { handleSlotDelete(slotDel.dataset.ovSlotDelete); return; }
+      const syncCopy = e.target.closest('[data-ov-sync-copy]');
+      if (syncCopy) { copySync(syncCopy.dataset.ovSyncCopy); return; }
+      const syncApply = e.target.closest('[data-ov-sync-apply]');
+      if (syncApply) { applyIncomingSync(syncApply.dataset.ovSyncApply); return; }
+      if (e.target.closest('[data-ov-sync-dismiss]')) { incomingSync = null; render(); return; }
+      if (e.target.id === 'ov-sync-code') { e.target.select(); return; }
       const qChk = e.target.closest('[data-ov-quest]');
       if (qChk) {
         ctx.toggleQuest(qChk.dataset.ovQuest);
@@ -819,9 +1262,13 @@ window.PBZOverview = (() => {
 
     modalEl.addEventListener('input', e => {
       if (e.target.id === 'ov-import-text') backupDraft = e.target.value;
+      else if (e.target.id === 'ov-slot-new-name') slotNameDraft = e.target.value;
+      else if (e.target.id === 'ov-slot-edit-name') editNameDraft = e.target.value;
     });
 
     modalEl.addEventListener('change', e => {
+      if (e.target.id === 'ov-slot-new-tag') { slotTagDraft = e.target.value; return; }
+      if (e.target.id === 'ov-slot-edit-tag') { editTagDraft = e.target.value; return; }
       if (e.target.id !== 'ov-file-input') return;
       const file = e.target.files?.[0];
       if (!file) return;
@@ -844,9 +1291,21 @@ window.PBZOverview = (() => {
     });
 
     modalEl.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+        if (e.target.id === 'ov-slot-edit-name' && editingSlotId) {
+          e.preventDefault(); handleSlotSaveEdit(editingSlotId); return;
+        }
+        if (e.target.id === 'ov-slot-new-name') {
+          e.preventDefault(); handleSlotCreate(false); return;
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation();
+        if (editingSlotId) { clearSlotUiState(); render(); return; }
+        close(true); return;
+      }
       if (e.key !== 'Tab') return;
-      const focusable = [...modalEl.querySelectorAll('button:not(:disabled),textarea,input:not([hidden]),[tabindex]:not([tabindex="-1"])')]
+      const focusable = [...modalEl.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea,input:not([hidden]),[tabindex]:not([tabindex="-1"])')]
         .filter(el => el.getClientRects().length);
       if (!focusable.length) return;
       const first = focusable[0], last = focusable.at(-1);
@@ -855,5 +1314,5 @@ window.PBZOverview = (() => {
     });
   }
 
-  return { init, open, close, isOpen, gateState, isFutureRegion, backtrackInfo, hasBacktrackLinks, unlockedByQuest, backtrackReady, backtrackRegion, refresh: () => { updateTriggerBadge(); if (isOpen()) render(); } };
+  return { init, open, openIncomingSync, close, isOpen, gateState, isFutureRegion, backtrackInfo, hasBacktrackLinks, unlockedByQuest, backtrackReady, backtrackRegion, refresh: () => { updateTriggerBadge(); if (isOpen()) render(); } };
 })();

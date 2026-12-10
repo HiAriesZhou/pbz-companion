@@ -752,7 +752,8 @@ function refreshProgress(event){
  if(event.type==='pageshow'&&!event.persisted)return;
  const changed=PBZProgress.sync(event.type==='storage'?event:null);
  if(!changed.length)return;
- if(changed.includes(PBZModes.state.mode)||changed.includes('collect')||changed.includes('qstep'))update();
+ if(changed.includes('slots'))revealedQuestId=null;
+ if(changed.includes('slots')||changed.includes(PBZModes.state.mode)||changed.includes('collect')||changed.includes('qstep'))update();
  else{PBZOverview?.refresh();PBZCompendium?.refresh()}
 }
 window.addEventListener('storage',refreshProgress);
@@ -1033,6 +1034,7 @@ PBZOverview.init({
  toggleQuest:id=>toggleQuestWithHint(id),
  toggleCollectible:id=>PBZModes.toggleCollectible(id),
  onProgressChange:()=>update(),
+ onSlotChange:()=>{revealedQuestId=null;update()},
  onJumpQuest:id=>handleSearchSelect({type:'quest',id}),
  onJumpCollect:id=>{const c=COLLECTIBLES.find(x=>x.id===id);if(c)handleSearchSelect({type:'collect',id:c.id,regionId:c.region})},
  onJumpRegion:rId=>{if(rId)seekRegion(rId);else home()},
@@ -1109,13 +1111,22 @@ function copyCurrentLink(){
 function applyHash(){
  const raw=location.hash.replace(/^#/,'');
  if(!raw)return;
- const p=new URLSearchParams(raw),mode=p.get('mode'),rId=Number(p.get('region'));
+ const p=new URLSearchParams(raw),syncRaw=p.get('sync');
+ if(syncRaw){
+  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  const decoded=PBZProgress.decodeShareToken(syncRaw);
+  if(!decoded.ok){showToast(decoded.error);return}
+  PBZSearch.close(false);PBZCompendium?.close(false);
+  PBZOverview.openIncomingSync(decoded);
+  return;
+ }
  const cpTab=p.get('compendium');
  if(cpTab==='achievements'||cpTab==='builds'||cpTab==='lore'){
   PBZSearch.close(false);PBZOverview?.close(false);
   PBZCompendium?.open(cpTab,p.get('entry')||'');
   return;
  }
+ const mode=p.get('mode'),rId=Number(p.get('region'));
  if(mode==='speedrun'){
   leaveThread();PBZModes.state.mode='speedrun';setModeSheet('half');
   model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;

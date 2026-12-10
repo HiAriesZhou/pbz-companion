@@ -634,7 +634,7 @@ def build(site_url: str = '') -> None:
         checked_output(DIST / 'data' / f'{name}.js').write_text(script, encoding='utf-8')
 
     # 模块化脚本
-    for name in ('progress.js', 'layout.js', 'thread.js', 'popup.js', 'modes.js', 'search.js', 'overview.js', 'compendium.js'):
+    for name in ('progress.js', 'qrcodegen.js', 'layout.js', 'thread.js', 'popup.js', 'modes.js', 'search.js', 'overview.js', 'compendium.js'):
         copy_file(ROOT / 'js' / name, DIST / 'js' / name)
     copy_file(ROOT / 'app.js', DIST / 'js' / 'app.js')
 
@@ -663,6 +663,7 @@ def build(site_url: str = '') -> None:
         'data/builds.js',
         'data/lore.js',
         'js/progress.js',
+        'js/qrcodegen.js',
         'js/layout.js',
         'js/thread.js',
         'js/popup.js',
