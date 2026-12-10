@@ -169,12 +169,16 @@ window.PBZSearch = (() => {
     return score;
   }
 
+  function isHiddenBySpoiler(e) {
+    return Boolean(ctx?.isSpoilerFree?.() && ctx?.isFutureEntry?.(e));
+  }
+
   function quickPicks() {
     const scope = ctx.getScope ? ctx.getScope() : 0;
     const picks = [];
     const seen = new Set();
     const push = e => {
-      if (!e || seen.has(e)) return;
+      if (!e || seen.has(e) || isHiddenBySpoiler(e)) return;
       seen.add(e);
       picks.push(e);
     };
@@ -213,25 +217,30 @@ window.PBZSearch = (() => {
     const raw = (query || '').trim();
     const qFull = raw.toLowerCase();
     const tokens = qFull ? qFull.split(/\s+/).filter(Boolean) : [];
+    const safe = Boolean(ctx?.isSpoilerFree?.());
     if (!tokens.length) {
       results = quickPicks();
-      countEl.textContent = '常用直达';
+      countEl.textContent = safe ? '常用直达 · 防剧透已隐藏后续阶段' : '常用直达';
     } else {
       const scored = [];
       for (const e of entries) {
+        if (safe && isHiddenBySpoiler(e)) continue;
         const s = scoreEntry(e, qFull, tokens);
         if (s >= 0) scored.push([s, e]);
       }
       scored.sort((a, b) => b[0] - a[0]);
       results = scored.slice(0, 24).map(([, e]) => e);
-      countEl.textContent = scored.length ? `找到 ${scored.length} 项${scored.length > 24 ? '（显示前 24 项）' : ''}` : '无匹配条目';
+      const suffix = safe ? ' · 防剧透已隐藏后续阶段' : '';
+      countEl.textContent = scored.length ? `找到 ${scored.length} 项${scored.length > 24 ? '（显示前 24 项）' : ''}${suffix}` : `无匹配条目${suffix}`;
     }
     activeIdx = 0;
     if (!results.length) {
-      listEl.innerHTML = `<div class="srch-empty">未找到与“${esc(raw)}”相关的内容，可尝试地区名、任务名、人物或物品关键词。</div>`;
+      listEl.innerHTML = `<div class="srch-empty">未找到与“${esc(raw)}”相关的内容${safe ? '（防剧透模式已过滤未到达阶段的条目）' : '，可尝试地区名、任务名、人物或物品关键词'}。</div>`;
       return;
     }
-    listEl.innerHTML = results.map((e, i) => `
+    listEl.innerHTML = results.map((e, i) => {
+      const subText = safe ? `${e.regionName}${e.warning ? ' · 含防错过红线（防剧透已隐藏剧透详情）' : ' · 防剧透已隐藏详细摘要'}` : e.sub;
+      return `
       <button type="button" class="srch-item ${i === 0 ? 'active' : ''}" role="option" aria-selected="${i === 0}" data-srch-idx="${i}">
         <span class="srch-row-top">
           <span class="f-kind ${e.badgeClass}">${esc(e.badge)}</span>
@@ -239,9 +248,10 @@ window.PBZSearch = (() => {
           ${e.warning ? '<span class="srch-warn" title="含易错过或不可逆提示">易错过</span>' : ''}
           <span class="srch-region">${esc(e.regionName)}</span>
         </span>
-        <span class="srch-sub">${highlight(e.sub, tokens)}</span>
+        <span class="srch-sub">${safe ? esc(subText) : highlight(subText, tokens)}</span>
       </button>
-    `).join('');
+    `;
+    }).join('');
   }
 
   function setActive(idx) {

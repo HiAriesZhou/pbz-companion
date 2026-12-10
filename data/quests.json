@@ -4460,7 +4460,9 @@
         "healer-mercy",
         "baishan-secret",
         "resonant-strings"
-      ]
+      ],
+      "safeTitle": "第一阶段 · 血色森林关底战前",
+      "safeDesc": "击败血色森林关底 Boss 前，先清完悲泣溪谷驿站与营地的 8 条前期委托；之后部分前期支线会永久关闭。"
     },
     {
       "id": "cp-manor",
@@ -4476,7 +4478,9 @@
         "brother",
         "cube",
         "kin-against-kin"
-      ]
+      ],
+      "safeTitle": "第二阶段 · 中盘探索与进入山庄前",
+      "safeDesc": "陆家村、庞镇、正道大营、梅谷湖与枷笼山的红线均可在入庄前触发；进入山庄前优先清完核心迷局与关键支线。"
     },
     {
       "id": "cp-duanhun",
@@ -4493,7 +4497,181 @@
         "chaos",
         "cui",
         "forget-me-not"
-      ]
+      ],
+      "safeTitle": "第三阶段 · 踏入终章雾门前",
+      "safeDesc": "终章越过雾门前结局分支会永久锁定；在此之前确认清完剩余支线、核心迷局与全部 5 处试炼柱。"
+    }
+  ],
+  "guardrails": [
+    {
+      "id": "gr-apprentice-healer",
+      "phase": 0,
+      "kind": "deadline",
+      "questId": "apprentice-healer",
+      "region": 251,
+      "when": "离开悲泣溪谷进入血色森林前",
+      "rule": "先回驿站接「采药」并把药材交齐，不要拖到下张图关底战前再回来。",
+      "risk": "拖延推进会导致无法按原流程完成前期委托。"
+    },
+    {
+      "id": "gr-valley-stage",
+      "phase": 0,
+      "kind": "deadline",
+      "questId": "flower",
+      "region": 251,
+      "when": "推进至血色森林营地后段 / 迎战本区关底 Boss 前",
+      "rule": "先把《血肉花》《清理门户》《难言之隐》全部回驿站交完。",
+      "risk": "关底战后驿站前期委托会关闭或 NPC 转移，错过武装「羽弓」等奖励。"
+    },
+    {
+      "id": "gr-forest-camp",
+      "phase": 0,
+      "kind": "deadline",
+      "questId": "healer-mercy",
+      "region": 252,
+      "when": "血色森林关底 Boss 战前",
+      "rule": "先清完飞贼营地的《救死扶伤》与《盗亦有道》对答（注意核对线索再选）。",
+      "risk": "打完本区关底 Boss 后两条营地支线会永久关闭。"
+    },
+    {
+      "id": "gr-resonant-strings",
+      "phase": 0,
+      "kind": "prep",
+      "questId": "resonant-strings",
+      "region": 252,
+      "when": "血色森林关底 Boss 开战前",
+      "rule": "先集齐血色森林全部 6 朵记忆之花（《弦音》）。",
+      "risk": "未集齐将无法触发本场关底战的特殊助阵。"
+    },
+    {
+      "id": "gr-baishan-start",
+      "phase": 0,
+      "kind": "order",
+      "questId": "baishan-secret",
+      "region": 252,
+      "when": "血色森林关底 Boss 战前",
+      "rule": "先在桥上接取《白山秘闻》，并探完悬崖山舍地窖与底层密室。",
+      "risk": "前期漏接或漏探会让后续区域的关联支线断链。"
+    },
+    {
+      "id": "gr-motherhood-order",
+      "phase": 1,
+      "kind": "order",
+      "questId": "motherhood",
+      "region": 253,
+      "when": "陆家村探索院落大屋前",
+      "rule": "先去右侧河道院内与委托人对话接取《入梦祈子》，再去打大屋里的高大敌人。",
+      "risk": "顺序颠倒会导致支线无法正常触发。"
+    },
+    {
+      "id": "gr-village-report",
+      "phase": 1,
+      "kind": "deadline",
+      "questId": "journey-home",
+      "region": 253,
+      "when": "陆家村井下打通前往下个城镇的通路后、离开陆家村前",
+      "rule": "先回村向两位藏身处的委托人报信（《归途》《兰家大少》），拿到后续钥匙或线索再离开。",
+      "risk": "直接离开推进主线会错过这两条委托的后续流程。"
+    },
+    {
+      "id": "gr-young-mistress-ribbons",
+      "phase": 1,
+      "kind": "prep",
+      "questId": "young-mistress",
+      "region": 253,
+      "when": "陆家村迎战相关关键对手前",
+      "rule": "先收集齐村内与井下的全部 5 条红丝带（《少主》）。",
+      "risk": "未收齐无法解锁隐藏阶段，会错过专属武装与关键合成碎片。"
+    },
+    {
+      "id": "gr-manor-before",
+      "phase": 1,
+      "kind": "deadline",
+      "questId": "lake",
+      "region": 256,
+      "when": "推进主线进入山庄前",
+      "rule": "优先完成核心迷局《湖心秘密》，并清完梅谷湖区域支线（《再会兄长》《方块》《相煎何急》）。",
+      "risk": "入庄为重要不可逆节点，且《湖心秘密》直接决定结局走向。"
+    },
+    {
+      "id": "gr-dark-sect-tower",
+      "phase": 1,
+      "kind": "choice",
+      "questId": "dark-sect",
+      "region": 255,
+      "when": "正道大营 · 鸽舍高塔顶初遇对手时",
+      "rule": "初战不要击败对方，直接钩右侧铁链撤离。",
+      "risk": "初战打败对方会让《魔教之女》当场中断，错过后续助战与饰品奖励。"
+    },
+    {
+      "id": "gr-baishan-camp-order",
+      "phase": 1,
+      "kind": "order",
+      "questId": "baishan-secret",
+      "region": 255,
+      "when": "正道大营 · 挑战校场深处 Boss 前",
+      "rule": "先去后山上方山道调查关键遗留线索，再去推校场 Boss 战。",
+      "risk": "跳过调查直接推进会错过《白山秘闻》的后续遗留奖励。"
+    },
+    {
+      "id": "gr-heroic-spirit-save",
+      "phase": 1,
+      "kind": "choice",
+      "questId": "heroic-spirit",
+      "region": 255,
+      "when": "正道大营 / 庞镇遇到受困者时",
+      "rule": "先存档；救下受困者后需在其状态变化前果断动手。",
+      "risk": "错过时机将不会掉落对应记忆之花，影响《不灭侠胆》收集。"
+    },
+    {
+      "id": "gr-forget-me-not-order",
+      "phase": 1,
+      "kind": "order",
+      "questId": "forget-me-not",
+      "region": 257,
+      "when": "推进《勿相忘》支线时",
+      "rule": "先在庞镇驱雾接委托，到枷笼山后先开牢笼救人，再去山门下取信。",
+      "risk": "打乱接取与救人顺序会导致任务无法正常交接。"
+    },
+    {
+      "id": "gr-atonement-choice",
+      "phase": 1,
+      "kind": "choice",
+      "questId": "atonement",
+      "region": 257,
+      "when": "枷笼山交付《赎罪名单》出现对话分支时",
+      "rule": "选择不宽恕 / 交战路线，战后再与旁边目标对话取钥匙。",
+      "risk": "选宽恕可能无法稳妥开启后续支线《白雪儿》与对应奖励。"
+    },
+    {
+      "id": "gr-chaos-weapon",
+      "phase": 2,
+      "kind": "prep",
+      "questId": "chaos",
+      "region": 252,
+      "when": "中盘地图变化后，重返镜林再战《三面混沌》强敌前",
+      "rule": "务必先装备对应铸魂武器（「炽刃」）再开战。",
+      "risk": "未装备无法触发额外阶段，会错过关键打造材料。"
+    },
+    {
+      "id": "gr-cui-before-boss",
+      "phase": 2,
+      "kind": "order",
+      "questId": "cui",
+      "region": 258,
+      "when": "踏入终章山路双人战前",
+      "rule": "先在途中找到目标交付前期随身遗物（《小翠》）。",
+      "risk": "先打 Boss 会错过战中助战与战后饰品奖励。"
+    },
+    {
+      "id": "gr-final-fog-gate",
+      "phase": 2,
+      "kind": "deadline",
+      "questId": "blood",
+      "region": 258,
+      "when": "终章「最后的挽回之地」越过雾门前",
+      "rule": "确认已完成核心迷局《湖心秘密》，且全部 5 处试炼柱均已挑战获胜（仅发现不算）。",
+      "risk": "越过雾门后结局分支永久锁定，未达标将无法进入完整隐藏结局。"
     }
   ]
 }

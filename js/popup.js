@@ -57,12 +57,38 @@ window.PBZPopup = (() => {
     missed: g => `${g.short}已过 · 可能已关闭`
   };
 
+  const GUARDRAIL_KIND = {
+    deadline: '时限红线',
+    choice: '初战·抉择红线',
+    order: '顺序红线',
+    prep: '前置准备红线'
+  };
+
   function renderWarning(q) {
     const gate = PBZOverview.gateState(ctx.done).byQuest.get(q.id);
     if (!q.warning && !gate) return '';
     const tag = gate ? `<strong class="gate-tag ${gate.state}">${esc(GATE_TAG[gate.state](gate.gate))}</strong>` : '';
     const body = q.warning ? `注意：${esc(q.warning)}` : esc(gate.gate.desc);
     return `<p class="warning">${tag}${body}</p>`;
+  }
+
+  function renderSpoilerGuardrails(q, gs) {
+    const gate = gs.byQuest.get(q.id);
+    const allItems = GUARDRAILS.filter(g => g.questId === q.id);
+    const items = allItems.filter(g => g.phase <= gs.index);
+    const laterCount = allItems.length - items.length;
+    const laterNote = laterCount ? `<p class="p-gr-later">${ico('shield')}此任务在后续阶段还有 ${laterCount} 条防错过红线，推进至对应阶段后自动解锁。</p>` : '';
+    const gateLine = gate ? `<p class="warning"><strong class="gate-tag ${gate.state}">${esc(GATE_TAG[gate.state](gate.gate))}</strong>${esc(gate.gate.safeDesc)}</p>` : '';
+    if (items.length) {
+      const cards = items.map(g => `<div class="p-guardrail gr-${esc(g.kind)}"><div class="p-gr-head"><span class="ov-gr-kind gr-${esc(g.kind)}">${GUARDRAIL_KIND[g.kind]}</span><span class="p-gr-when">${esc(g.when)}</span></div><p class="p-gr-rule"><b>红线：</b>${esc(g.rule)}</p><p class="p-gr-risk"><b>影响：</b>${esc(g.risk)}</p></div>`).join('');
+      return gateLine + `<div class="p-sec"><h3>无剧透防错过红线</h3><div class="p-gr-list">${cards}</div>${laterNote}</div>`;
+    }
+    if (laterNote) return gateLine + laterNote;
+    if (gateLine) return gateLine;
+    if (q.warning) {
+      return `<div class="p-guardrail p-guardrail-warn"><strong>此任务含易错过注意事项</strong><p class="p-gr-risk">可在下方临时展开详细攻略查看具体提醒。</p></div>`;
+    }
+    return `<div class="p-guardrail p-guardrail-ok">${ico('shield')}<span>此任务暂无已知不可逆截断红线，可放心自由探索。</span></div>`;
   }
 
   function renderSteps(q) {
@@ -119,11 +145,33 @@ window.PBZPopup = (() => {
     }
     const activePin = qAnchor[0];
     const isDone = done.has(q.id);
-    const pins = q.pins.map(([id, l]) => `<button class="chip ${(model.spot ? model.spot.id === id : id === activePin) ? 'active' : ''}" data-locate="${id}" data-slabel="${esc(l)}" data-owner="${q.id}">${ico('pin')}${esc(l)}</button>`).join('');
-    return `<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(kindIco[q.kind])}${q.kind}${q.kind === '主线' ? ' ' + q.num : ''}</span><h2 id="poptitle">${esc(q.name)}</h2></div><span class="p-loc">${esc(regions[marks[activePin][0]])} · ${esc(qAnchor[1])}</span></div><div class="p-head-acts"><button class="p-done ${isDone ? 'on' : ''}" data-done="${q.id}" aria-pressed="${isDone}">${doneCaption(isDone)}</button><button class="p-thread" data-thread-toggle aria-pressed="${isThread}">脉络</button><button type="button" class="p-icon-btn" data-copy-link aria-label="复制直达链接" title="复制直达链接">${ico('link')}</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
-      + (isCollect && !isThread ? '<div class="p-site-status" hidden><span role="status"></span><button type="button" data-clear-collect-site>清除定位</button></div>' : '')
-      + `<div class="p-body">`
-      + (isThread ? threadHtml : `<p class="p-intro">${esc(q.intro)}</p>`
+    const safe = Boolean(ctx.isSpoilerFree?.());
+    const revealed = Boolean(ctx.isQuestRevealed?.(q.id));
+    const shielded = safe && !revealed && !isThread;
+    const gs = shielded ? PBZOverview.gateState(done) : null;
+    const futureLocked = Boolean(shielded && !isDone && ctx.isFutureQuest?.(q));
+    const visiblePins = shielded
+      ? q.pins.filter(([id]) => !PBZOverview.isFutureRegion(marks[id][0], gs.index))
+      : q.pins;
+    const hiddenPinCount = q.pins.length - visiblePins.length;
+    const pins = visiblePins.map(([id, l]) => `<button class="chip ${(model.spot ? model.spot.id === id : id === activePin) ? 'active' : ''}" data-locate="${id}" data-slabel="${esc(l)}" data-owner="${q.id}">${ico('pin')}${esc(l)}</button>`).join('');
+    const pinsSec = futureLocked
+      ? ''
+      : `<div class="p-sec"><h3>相关地点</h3><div class="p-pins">${pins}</div>${hiddenPinCount ? `<p class="p-gr-later">${ico('shield')}另有 ${hiddenPinCount} 处后续区域地点，推进至对应阶段后显示。</p>` : ''}</div>`;
+    const threadBtn = shielded ? '' : `<button class="p-thread" data-thread-toggle aria-pressed="${isThread}">脉络</button>`;
+    const revealBar = safe && revealed && !isThread
+      ? `<div class="p-reveal-bar"><span>${ico('shield')}已临时展开此任务攻略，切换或关闭后恢复防剧透</span><button type="button" data-hide-quest="${esc(q.id)}">重新隐藏</button></div>`
+      : '';
+    const bodyHtml = isThread
+      ? threadHtml
+      : futureLocked
+      ? `<div class="p-spoiler-veil"><p>${ico('shield')}此任务属于尚未到达的后续阶段，防剧透模式已隐藏名称、地点与详细攻略，推进主线后自动解锁。</p><button type="button" class="p-reveal-btn" data-reveal-quest="${esc(q.id)}">提前查看此任务详情（含剧透）</button></div>`
+      : shielded
+      ? renderSpoilerGuardrails(q, gs)
+        + pinsSec
+        + `<div class="p-spoiler-veil"><p>${ico('shield')}防剧透模式已隐藏剧情简介、任务流程、关键人物与后续关联。</p><button type="button" class="p-reveal-btn" data-reveal-quest="${esc(q.id)}">展开此任务详细攻略（含剧透）</button></div>`
+      : revealBar
+        + `<p class="p-intro">${esc(q.intro)}</p>`
         + renderWarning(q)
         + renderSteps(q)
         + renderQuestCollectibles(q)
@@ -137,8 +185,12 @@ window.PBZPopup = (() => {
         + renderRelGroup('结局分支关联', rels.ending)
         + renderRelGroup('后续影响', rels.unlocks)
         + renderRelGroup('可选内容', rels.optional)
-        + renderRelGroup('相关剧情', rels.story))
-      + `</div>`;
+        + renderRelGroup('相关剧情', rels.story);
+    const displayTitle = futureLocked ? (q.kind === '主线' ? `后续主线 ${q.num}` : '后续阶段任务') : q.name;
+    const displayLoc = futureLocked ? '后续区域 · 尚未到达' : `${regions[marks[activePin][0]]} · ${qAnchor[1]}`;
+    return `<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(kindIco[q.kind])}${q.kind}${q.kind === '主线' ? ' ' + q.num : ''}</span><h2 id="poptitle">${esc(displayTitle)}</h2></div><span class="p-loc">${esc(displayLoc)}</span></div><div class="p-head-acts"><button class="p-done ${isDone ? 'on' : ''}" data-done="${q.id}" aria-pressed="${isDone}">${doneCaption(isDone)}</button>${threadBtn}<button type="button" class="p-icon-btn" data-copy-link aria-label="复制直达链接" title="复制直达链接">${ico('link')}</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
+      + (isCollect && !isThread ? '<div class="p-site-status" hidden><span role="status"></span><button type="button" data-clear-collect-site>清除定位</button></div>' : '')
+      + `<div class="p-body">${bodyHtml}</div>`;
   }
 
   return { init, doneCaption, renderSteps, renderCard, renderPinbar };

@@ -639,3 +639,71 @@ h1,h2,h3,p{margin:0}
 .ov-cp.cp-passed .ov-cp-phase{color:#a8ecca;border-color:rgba(86,194,148,.4)}
 .ov-row.missed{border-color:rgba(160,164,160,.3);background:rgba(30,32,33,.85)}
 .ov-row.missed .ov-row-name{color:#c9ccc8}
+
+/* 防剧透护栏：图例开关、手札无剧透红线与任务卡遮罩。 */
+.lg-grid .f-kind.t-spoiler{grid-column:1 / -1;justify-content:space-between;padding:0 7px;gap:6px}
+.f-kind.t-spoiler{background:rgba(255,250,236,.04);color:#b9b2a4;border:1px solid var(--edge-soft)}
+.f-kind.t-spoiler[aria-pressed="true"]{background:rgba(52,140,104,.22);color:#9bf0cc;border-color:rgba(86,194,148,.5)}
+.f-kind.t-spoiler .gate-key-title{display:inline-flex;align-items:center;gap:4px}
+.spoiler-key-state{font-size:10px;font-weight:600;padding:1px 5px;border-radius:99px;background:rgba(255,255,255,.06);color:#9a9488}
+.f-kind.t-spoiler[aria-pressed="true"] .spoiler-key-state{background:rgba(86,194,148,.24);color:#b7f7dc}
+
+.ov-head-acts{display:inline-flex;align-items:center;gap:8px;flex:none}
+.ov-spoiler-btn{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 10px;border-radius:99px;font-size:12px;font-weight:600;color:#bfb8aa;background:rgba(255,250,236,.04);border:1px solid var(--edge);white-space:nowrap}
+.ov-spoiler-btn:hover{color:var(--gold-hi);border-color:rgba(207,169,104,.45)}
+.ov-spoiler-btn.on{color:#9bf0cc;background:rgba(52,140,104,.22);border-color:rgba(86,194,148,.52)}
+.ov-spoiler-btn .ico{width:13px;height:13px}
+
+.ov-gr-intro{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:11px 13px;border-radius:9px;background:linear-gradient(135deg,rgba(26,46,42,.62),rgba(18,24,26,.78));border:1px solid rgba(86,194,148,.34)}
+.ov-gr-intro-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 240px}
+.ov-gr-intro-copy strong{font:700 13.5px/1.35 var(--serif);color:#c8f7e2}
+.ov-gr-intro-copy span{font-size:12px;color:#b8c7c1;line-height:1.5}
+.ov-gr-shield-on{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:99px;font-size:11.5px;font-weight:600;color:#9bf0cc;background:rgba(52,140,104,.24);border:1px solid rgba(86,194,148,.46);white-space:nowrap}
+.ov-gr-shield-on .ico{width:13px;height:13px}
+
+.ov-spoiler-veil{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px;border-radius:8px;background:rgba(14,18,21,.76);border:1px dashed rgba(154,174,178,.32);color:#9faab0;font-size:12px;line-height:1.5}
+.ov-spoiler-veil-copy{display:inline-flex;align-items:center;gap:7px;min-width:0;flex:1 1 200px}
+.ov-spoiler-veil-copy .ico{width:14px;height:14px;color:#7ba8a0;flex:none}
+.ov-spoiler-veil-copy b{color:#e6decb}
+
+.ov-gr-kind{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;font-size:10.5px;font-weight:700;line-height:1.4;white-space:nowrap;border:1px solid transparent}
+.ov-gr-kind.gr-deadline{color:#ffb8a8;background:rgba(229,81,60,.2);border-color:rgba(229,81,60,.45)}
+.ov-gr-kind.gr-choice{color:#e1c3ff;background:rgba(155,107,214,.22);border-color:rgba(176,132,232,.45)}
+.ov-gr-kind.gr-order{color:#f5d593;background:rgba(207,169,104,.2);border-color:rgba(207,169,104,.45)}
+.ov-gr-kind.gr-prep{color:#9ee8da;background:rgba(66,174,154,.2);border-color:rgba(90,198,178,.45)}
+.ov-gr-when,.ov-gr-rule,.ov-gr-risk{font-size:12px;line-height:1.5;margin-top:3px}
+.ov-gr-when{color:#cfc7b6}
+.ov-gr-when b,.ov-gr-rule b,.ov-gr-risk b{font-weight:600;color:var(--mute)}
+.ov-gr-rule{color:#fff3dc;font-weight:600}
+.ov-gr-rule b{color:#f6a493}
+.ov-gr-risk{color:#a8a296;font-size:11.5px}
+
+.p-gr-list{display:flex;flex-direction:column;gap:8px}
+.p-guardrail{padding:9px 11px;border-radius:8px;background:rgba(22,27,31,.82);border:1px solid rgba(207,169,104,.24);display:flex;flex-direction:column;gap:4px}
+.p-guardrail.gr-choice{border-color:rgba(176,132,232,.42);background:rgba(36,24,48,.52)}
+.p-guardrail.gr-deadline{border-color:rgba(229,81,60,.42);background:rgba(52,22,18,.52)}
+.p-guardrail.gr-order{border-color:rgba(207,169,104,.4);background:rgba(44,35,20,.5)}
+.p-guardrail.gr-prep{border-color:rgba(90,198,178,.4);background:rgba(18,38,36,.52)}
+.p-guardrail-ok{flex-direction:row;align-items:center;gap:8px;color:#9de8c6;border-color:rgba(86,194,148,.34);background:rgba(20,38,32,.52);font-size:12px}
+.p-guardrail-warn{border-color:rgba(229,178,77,.38);background:rgba(46,36,18,.52);font-size:12px;color:#f5d593}
+.p-gr-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.p-gr-when{font-size:11.5px;color:#d6ceb9;font-weight:600}
+.p-gr-rule{margin:0;font-size:12.5px;line-height:1.5;color:#fff4df}
+.p-gr-rule b{color:#f6a493}
+.p-gr-risk{margin:0;font-size:11.5px;line-height:1.5;color:var(--mute)}
+
+.p-spoiler-veil{padding:12px;border-radius:9px;background:rgba(14,18,21,.82);border:1px dashed rgba(154,174,178,.34);display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+.p-spoiler-veil p{margin:0;display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.55;color:#a8b3b8}
+.p-spoiler-veil .ico{width:14px;height:14px;color:#7ba8a0;flex:none;margin-top:2px}
+.p-reveal-btn{min-height:30px;padding:0 12px;border-radius:6px;font-size:12px;font-weight:600;color:#f6e9cc;background:rgba(207,169,104,.16);border:1px solid rgba(207,169,104,.44)}
+.p-reveal-btn:hover{background:rgba(207,169,104,.28);border-color:rgba(232,203,146,.65)}
+.p-reveal-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:7px;background:rgba(24,42,38,.66);border:1px solid rgba(86,194,148,.34);font-size:11.5px;color:#a8ecca}
+.p-reveal-bar span{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.p-reveal-bar button{flex:none;min-height:24px;padding:0 8px;border-radius:5px;font-size:11px;font-weight:600;color:#d6f5e6;background:rgba(52,140,104,.28);border:1px solid rgba(86,194,148,.48)}
+.p-reveal-bar button:hover{background:rgba(52,140,104,.42)}
+
+@media(max-width:650px){
+  .ov-spoiler-btn{min-height:26px;padding:0 8px;font-size:11px}
+}
+.p-gr-later{margin:6px 0 0;display:flex;align-items:flex-start;gap:5px;font-size:11.5px;color:#8fa1a6;line-height:1.45}
+.p-gr-later .ico{width:12.5px;height:12.5px;color:#7ba8a0;flex:none;margin-top:2px}

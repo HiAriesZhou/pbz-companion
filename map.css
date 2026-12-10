@@ -187,3 +187,10 @@
 .gate-pip.missed{fill:#5d625f;stroke:#151819;stroke-width:1}
 .gate-slash{stroke:#c9ccc8;stroke-width:1.2;stroke-linecap:round;fill:none}
 .qnode.gate-now .nameplate{stroke:rgba(229,81,60,.7)}
+
+/* 防剧透遮罩节点：未到达阶段的后续任务以虚线暗底呈现，避免提前透出章节名与任务名。 */
+.qnode.spoiler-masked{opacity:.62}
+.qnode.spoiler-masked:is(:hover,:focus-visible){opacity:.9}
+.qnode.spoiler-masked .nameplate{fill:rgba(16,20,23,.88);stroke:rgba(130,152,158,.36);stroke-dasharray:3 2.5}
+.qnode.spoiler-masked text{fill:#9aa5a8}
+.qnode.spoiler-masked .node-ico{color:#7ba8a0}

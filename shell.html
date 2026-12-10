@@ -91,6 +91,10 @@
   <symbol id="ico-upload" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
     <path d="M8 10.5V3M5.2 5.5 8 2.7l2.8 2.8M3 13h10"/>
   </symbol>
+  <!-- 防剧透护盾 -->
+  <symbol id="ico-shield" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 1.8L13.2 4v4.1c0 3.2-2.2 5.3-5.2 6.2-3-.9-5.2-3-5.2-6.2V4L8 1.8Z"/><path d="M6 8.2 7.5 9.7 10.4 6.6"/>
+  </symbol>
 </defs></svg>
 <main id="atlas" aria-label="影之刃零交互任务地图">
 <div id="map" tabindex="0" role="group" aria-label="任务地图"><svg class="map-grid" aria-hidden="true" width="100%" height="100%"><defs>
@@ -139,6 +143,7 @@
         <button type="button" class="f-kind t-done" data-lg-done aria-pressed="false" title="点击切换隐藏或显示已完成任务"><svg class="ico" aria-hidden="true"><use href="#ico-check"/></svg>已完成</button>
         <button type="button" class="f-kind t-pin" data-lg-spot aria-disabled="true" title="有定位点时点击居中回看"><svg class="ico" aria-hidden="true"><use href="#ico-pin"/></svg>定位</button>
         <button type="button" class="f-kind t-gate" data-lg-lights aria-pressed="true" title="点击开关地图关口灯：红点当前必清、黄圈后续关口、灰斜线关口已过"><span class="gate-key-title">关口灯</span><span class="gate-key-dots" aria-hidden="true"><span class="gate-dot now"></span>必清<span class="gate-dot later"></span>后续<span class="gate-dot missed"></span>已过</span></button>
+        <button type="button" class="f-kind t-spoiler" data-lg-spoiler aria-pressed="false" title="开启防剧透：只显示无剧透防错过红线，隐藏剧情流程、人物关系与未到阶段"><span class="gate-key-title"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg>防剧透</span><span class="spoiler-key-state" aria-hidden="true">关</span></button>
       </div>
     </div>
     <div id="lg-status" class="lg-status" hidden></div>
@@ -169,12 +174,16 @@
         <svg class="ico ov-head-ico" aria-hidden="true"><use href="#ico-book"/></svg>
         <div>
           <h2 id="overview-title">江湖手札</h2>
-          <p class="ov-head-sub">真结局推演 · 易错过关口 · 八区总览 · 进度备份</p>
+          <p class="ov-head-sub">无剧透红线 · 真结局推演 · 八区总览 · 进度备份</p>
         </div>
       </div>
-      <button type="button" id="overview-close" class="srch-close" aria-label="关闭江湖手札">Esc</button>
+      <div class="ov-head-acts">
+        <button type="button" class="ov-spoiler-btn" data-ov-spoiler aria-pressed="false" title="开启后全站隐去剧情剧透、终局名与未到达阶段，仅展示防错过红线"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
+        <button type="button" id="overview-close" class="srch-close" aria-label="关闭江湖手札">Esc</button>
+      </div>
     </div>
     <div class="ov-tabs" role="tablist" aria-label="手札分页">
+      <button type="button" role="tab" data-ov-tab="guardrails" aria-selected="false">防错过红线</button>
       <button type="button" role="tab" data-ov-tab="ending" aria-selected="true" class="active">真结局与关口</button>
       <button type="button" role="tab" data-ov-tab="regions" aria-selected="false">八区进度</button>
       <button type="button" role="tab" data-ov-tab="backup" aria-selected="false">备份与迁移</button>
