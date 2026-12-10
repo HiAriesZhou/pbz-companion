@@ -393,6 +393,225 @@ window.PBZProgress = (() => {
     return removed;
   }
 
+  const SHARE_MODES = ['quest', 'qstep', 'collect', 'speedrun'];
+  const SHARE_VERSION = 1;
+  const SHARE_FLAG_SLOT_META = 0x10;
+  const textEncoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+  const textDecoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8', { fatal: false }) : null;
+
+  function crc16(bytes, len = bytes.length) {
+    let crc = 0xffff;
+    for (let i = 0; i < len; i++) {
+      crc ^= bytes[i] << 8;
+      for (let b = 0; b < 8; b++) {
+        crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xffff) : ((crc << 1) & 0xffff);
+      }
+    }
+    return crc;
+  }
+
+  function bytesToBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(str) {
+    if (!/^[A-Za-z0-9_-]+$/.test(str) || str.length % 4 === 1) return null;
+    const b64 = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (str.length % 4)) % 4);
+    try {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  function encodeUtf8(str) {
+    if (textEncoder) return textEncoder.encode(str);
+    const enc = unescape(encodeURIComponent(str));
+    const out = new Uint8Array(enc.length);
+    for (let i = 0; i < enc.length; i++) out[i] = enc.charCodeAt(i);
+    return out;
+  }
+
+  function decodeUtf8(bytes) {
+    if (textDecoder) return textDecoder.decode(bytes);
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    try { return decodeURIComponent(escape(s)); } catch { return ''; }
+  }
+
+  function packModeBits(store) {
+    if (!store) return new Uint8Array(0);
+    const ids = [...store.ids];
+    const maxBytes = Math.ceil(ids.length / 8);
+    const buf = new Uint8Array(maxBytes);
+    let lastNonZero = -1;
+    for (let i = 0; i < ids.length; i++) {
+      if (store.done.has(ids[i])) {
+        const byteIdx = i >> 3;
+        buf[byteIdx] |= 1 << (i & 7);
+        if (byteIdx > lastNonZero) lastNonZero = byteIdx;
+      }
+    }
+    return lastNonZero < 0 ? new Uint8Array(0) : buf.subarray(0, lastNonZero + 1);
+  }
+
+  function encodeShareToken({ includeSlotMeta = true } = {}) {
+    const active = getActiveSlot();
+    const sections = [];
+    const counts = {};
+    let total = 0;
+    for (const mode of SHARE_MODES) {
+      const store = stores.get(mode);
+      const count = store ? store.done.size : 0;
+      counts[mode] = count;
+      total += count;
+      const bits = packModeBits(store);
+      if (bits.length > 255) throw new RangeError(`mode ${mode} exceeds bitmap length`);
+      sections.push(bits);
+    }
+
+    let nameBytes = new Uint8Array(0);
+    if (includeSlotMeta && active?.name) {
+      let trimmed = active.name.slice(0, 20);
+      nameBytes = encodeUtf8(trimmed);
+      while (nameBytes.length > 60 && trimmed.length > 0) {
+        trimmed = [...trimmed].slice(0, -1).join('');
+        nameBytes = encodeUtf8(trimmed);
+      }
+    }
+    const tagIdx = includeSlotMeta && active?.tag ? SLOT_TAGS.indexOf(active.tag) + 1 : 0;
+    const hasMeta = Boolean(includeSlotMeta && (nameBytes.length || tagIdx > 0));
+
+    let payloadLen = 1; // header
+    for (const sec of sections) payloadLen += 1 + sec.length;
+    if (hasMeta) payloadLen += 2 + nameBytes.length;
+
+    const full = new Uint8Array(payloadLen + 2);
+    let offset = 0;
+    full[offset++] = SHARE_VERSION | (hasMeta ? SHARE_FLAG_SLOT_META : 0);
+    for (const sec of sections) {
+      full[offset++] = sec.length;
+      full.set(sec, offset);
+      offset += sec.length;
+    }
+    if (hasMeta) {
+      full[offset++] = tagIdx;
+      full[offset++] = nameBytes.length;
+      full.set(nameBytes, offset);
+      offset += nameBytes.length;
+    }
+    const sum = crc16(full, payloadLen);
+    full[offset++] = (sum >> 8) & 0xff;
+    full[offset++] = sum & 0xff;
+
+    const token = `v1.${bytesToBase64Url(full)}`;
+    return { token, total, counts, byteLength: full.length, charLength: token.length };
+  }
+
+  function extractShareToken(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    const hashMatch = text.match(/(?:^|[#?&])sync=(v1\.[A-Za-z0-9_-]+)/);
+    if (hashMatch) return hashMatch[1];
+    const bareMatch = text.match(/^v1\.[A-Za-z0-9_-]+$/);
+    if (bareMatch) return bareMatch[0];
+    return null;
+  }
+
+  function decodeShareToken(raw) {
+    const token = extractShareToken(raw);
+    if (!token) {
+      return { ok: false, error: '未识别到有效的进度同步口令（应为 v1. 开头）。' };
+    }
+    const body = token.slice(3);
+    const bytes = base64UrlToBytes(body);
+    if (!bytes || bytes.length < 7 || bytes.length > 1024) {
+      return { ok: false, error: '同步口令格式无效或长度异常，请确认链接完整。' };
+    }
+    const payloadLen = bytes.length - 2;
+    const expected = crc16(bytes, payloadLen);
+    const actual = (bytes[payloadLen] << 8) | bytes[payloadLen + 1];
+    if (expected !== actual) {
+      return { ok: false, error: '同步口令校验失败，可能复制不完整或已被截断。' };
+    }
+
+    let offset = 0;
+    const header = bytes[offset++];
+    const version = header & 0x0f;
+    const reserved = header & 0xe0;
+    if (version !== SHARE_VERSION || reserved !== 0) {
+      return { ok: false, error: '不支持的同步口令版本，请刷新页面后重试。' };
+    }
+    const hasMeta = Boolean(header & SHARE_FLAG_SLOT_META);
+
+    const modes = {};
+    const counts = {};
+    let total = 0;
+    let ignored = 0;
+    for (const mode of SHARE_MODES) {
+      if (offset >= payloadLen) {
+        return { ok: false, error: '同步口令内容不完整，请重新生成链接。' };
+      }
+      const len = bytes[offset++];
+      if (offset + len > payloadLen) {
+        return { ok: false, error: '同步口令数据段越界，请重新生成链接。' };
+      }
+      const store = stores.get(mode);
+      const ids = store ? [...store.ids] : [];
+      const list = [];
+      for (let byteIdx = 0; byteIdx < len; byteIdx++) {
+        const val = bytes[offset + byteIdx];
+        if (!val) continue;
+        for (let bit = 0; bit < 8; bit++) {
+          if (!(val & (1 << bit))) continue;
+          const idx = (byteIdx << 3) + bit;
+          if (idx < ids.length) list.push(ids[idx]);
+          else ignored++;
+        }
+      }
+      offset += len;
+      modes[mode] = list;
+      counts[mode] = list.length;
+      total += list.length;
+    }
+
+    let slot = null;
+    if (hasMeta) {
+      if (offset + 2 > payloadLen) {
+        return { ok: false, error: '同步口令槽位信息不完整，请重新生成链接。' };
+      }
+      const tagIdx = bytes[offset++];
+      const nameLen = bytes[offset++];
+      if (offset + nameLen > payloadLen) {
+        return { ok: false, error: '同步口令存档名称越界，请重新生成链接。' };
+      }
+      const name = decodeUtf8(bytes.subarray(offset, offset + nameLen)).trim().slice(0, 20);
+      offset += nameLen;
+      const tag = tagIdx >= 1 && tagIdx <= SLOT_TAGS.length ? SLOT_TAGS[tagIdx - 1] : '';
+      if (name || tag) slot = { name, tag };
+    }
+
+    if (offset !== payloadLen) {
+      return { ok: false, error: '同步口令包含多余字节，请确认链接未被修改。' };
+    }
+
+    return {
+      ok: true,
+      format: 'pbz_progress_backup',
+      version: 1,
+      token,
+      slot,
+      modes,
+      counts: { ...counts, total },
+      ignored
+    };
+  }
+
   function sync(event) {
     if (event && event.storageArea !== storage) return [];
     const key = event ? event.key : null;
@@ -422,6 +641,9 @@ window.PBZProgress = (() => {
     deleteSlot,
     exportSnapshot,
     importSnapshot,
+    encodeShareToken,
+    decodeShareToken,
+    extractShareToken,
     resetAll,
     sync
   };

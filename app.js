@@ -1072,7 +1072,15 @@ function copyCurrentLink(){
 function applyHash(){
  const raw=location.hash.replace(/^#/,'');
  if(!raw)return;
- const p=new URLSearchParams(raw),mode=p.get('mode'),rId=Number(p.get('region'));
+ const p=new URLSearchParams(raw),syncRaw=p.get('sync');
+ if(syncRaw){
+  try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  const decoded=PBZProgress.decodeShareToken(syncRaw);
+  if(!decoded.ok){showToast(decoded.error);return}
+  PBZOverview.openIncomingSync(decoded);
+  return;
+ }
+ const mode=p.get('mode'),rId=Number(p.get('region'));
  if(mode==='speedrun'){
   leaveThread();PBZModes.state.mode='speedrun';setModeSheet('half');
   model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;

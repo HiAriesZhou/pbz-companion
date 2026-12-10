@@ -764,3 +764,20 @@ h1,h2,h3,p{margin:0}
   .ov-slot{flex-direction:column;align-items:stretch;gap:8px}
   .ov-slot-acts{justify-content:flex-end}
 }
+
+/* 跨设备同步：接收确认条、短口令框与离线二维码展示区。 */
+.ov-sync-incoming{border-color:rgba(207,169,104,.52);background:linear-gradient(155deg,rgba(44,35,20,.62),rgba(18,22,25,.88));box-shadow:inset 0 1px 0 rgba(255,244,216,.12)}
+.ov-sync-grid{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.ov-sync-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:9px}
+.ov-sync-code{width:100%;min-height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--edge);background:rgba(10,13,15,.85);color:#dfd5be;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;text-overflow:ellipsis;cursor:text}
+.ov-sync-code:focus{outline:none;border-color:rgba(207,169,104,.55)}
+.ov-sync-qr-wrap{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px}
+.ov-sync-qr{width:140px;height:140px;padding:4px;border-radius:9px;background:#f7f3ea;border:1px solid rgba(207,169,104,.45);box-shadow:0 4px 14px rgba(0,0,0,.36);display:flex;align-items:center;justify-content:center}
+.ov-qr-svg{width:100%;height:100%;display:block;border-radius:5px}
+.ov-qr-fallback{font-size:11px;color:#3d4449;text-align:center;padding:8px}
+.ov-sync-qr-cap{font-size:11px;color:var(--mute)}
+@media(max-width:650px){
+  .ov-sync-grid{flex-direction:column;align-items:stretch}
+  .ov-sync-qr-wrap{align-self:center;margin-top:2px}
+  .ov-sync-qr{width:156px;height:156px}
+}
