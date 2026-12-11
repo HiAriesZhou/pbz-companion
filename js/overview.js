@@ -513,7 +513,7 @@ window.PBZOverview = (() => {
           </div>
         </div>`;
       }
-      const statLine = `任务 ${s.counts.quest || 0}/${totals.quest || 0} · 收集 ${s.counts.collect || 0}/${totals.collect || 0} · 速通 ${s.counts.speedrun || 0}/${totals.speedrun || 0}`;
+      const statLine = `任务 ${s.counts.quest || 0}/${totals.quest || 0} · 收集 ${s.counts.collect || 0}/${totals.collect || 0} · 速通 ${s.counts.speedrun || 0}/${totals.speedrun || 0}${totals.achieve ? ` · 成就勾选 ${s.counts.achieve || 0}/${totals.achieve}` : ''}`;
       const switchBtn = s.active ? '' : `<button type="button" class="ov-mini-btn primary" data-ov-slot-switch="${esc(s.id)}">切换</button>`;
       const delBtn = slots.length > 1
         ? `<button type="button" class="ov-mini-btn danger ${deleteArmedId === s.id ? 'armed' : ''}" data-ov-slot-delete="${esc(s.id)}">${deleteArmedId === s.id ? '确认删除' : '删除'}</button>`
@@ -614,10 +614,11 @@ window.PBZOverview = (() => {
         <span class="ov-count">${c.total} 项</span>
       </div>
       <div class="ov-snap-stats">
-        <span>任务完成 <b>${c.quest}</b></span>
-        <span>流程步骤 <b>${c.qstep}</b></span>
-        <span>收集条目 <b>${c.collect}</b></span>
-        <span>速通步骤 <b>${c.speedrun}</b></span>
+        <span>任务完成 <b>${c.quest || 0}</b></span>
+        <span>流程步骤 <b>${c.qstep || 0}</b></span>
+        <span>收集条目 <b>${c.collect || 0}</b></span>
+        <span>速通步骤 <b>${c.speedrun || 0}</b></span>
+        ${incomingSync.hasCompendium !== false ? `<span>成就勾选 <b>${c.achieve || 0}</b></span><span>资料库已阅 <b>${c.lore || 0}</b></span>` : ''}
       </div>
       <div class="ov-btn-row">
         ${canNew ? `<button type="button" class="ov-btn primary" data-ov-sync-apply="new">新建独立存档并导入</button>` : ''}
@@ -643,7 +644,7 @@ window.PBZOverview = (() => {
             <p class="ov-sec-desc">将当前存档压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。</p>
           </div>
         </div>
-        <p class="ov-hint-line">「${esc(active.name)}」暂无勾选进度；勾选任意任务、流程步骤、收集品或速通步骤后，会自动生成同步短链接与离线二维码。</p>
+        <p class="ov-hint-line">「${esc(active.name)}」暂无勾选进度；勾选任意任务、流程步骤、收集品、速通步骤、成就或资料库已阅后，会自动生成同步短链接与离线二维码。</p>
         ${syncNoticeHtml}
       </section>`;
     }
@@ -658,10 +659,12 @@ window.PBZOverview = (() => {
       <div class="ov-sync-grid">
         <div class="ov-sync-info">
           <div class="ov-snap-stats">
-            <span>任务 <b>${info.counts.quest}</b></span>
-            <span>步骤 <b>${info.counts.qstep}</b></span>
-            <span>收集 <b>${info.counts.collect}</b></span>
-            <span>速通 <b>${info.counts.speedrun}</b></span>
+            <span>任务 <b>${info.counts.quest || 0}</b></span>
+            <span>步骤 <b>${info.counts.qstep || 0}</b></span>
+            <span>收集 <b>${info.counts.collect || 0}</b></span>
+            <span>速通 <b>${info.counts.speedrun || 0}</b></span>
+            <span>成就 <b>${info.counts.achieve || 0}</b></span>
+            <span>资料 <b>${info.counts.lore || 0}</b></span>
           </div>
           <input type="text" readonly class="ov-sync-code" id="ov-sync-code" value="${esc(info.token)}" aria-label="当前存档同步口令">
           <div class="ov-btn-row">
@@ -706,6 +709,8 @@ window.PBZOverview = (() => {
           <span>流程步骤 <b>${stepCount}</b></span>
           <span>收集条目 <b>${(m.collect || []).length}</b></span>
           <span>速通步骤 <b>${(m.speedrun || []).length}</b></span>
+          <span>成就勾选 <b>${(m.achieve || []).length}</b></span>
+          <span>资料库已阅 <b>${(m.lore || []).length}</b></span>
         </div>
         <div class="ov-btn-row">
           <button type="button" class="ov-btn primary" data-ov-export-file>${ico('download')}下载当前存档 JSON</button>
@@ -736,7 +741,7 @@ window.PBZOverview = (() => {
         <div class="ov-sec-head">
           <div>
             <h3>重置当前存档「${esc(active.name)}」</h3>
-            <p class="ov-sec-desc">仅清空当前存档的任务、步骤、全收集与速通勾选记录，不影响其他存档槽位。</p>
+            <p class="ov-sec-desc">仅清空当前存档的任务、步骤、全收集、速通、成就勾选与资料库已阅记录，不影响其他存档槽位。</p>
           </div>
         </div>
         <div class="ov-btn-row">

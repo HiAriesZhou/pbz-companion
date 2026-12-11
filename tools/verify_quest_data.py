@@ -23,7 +23,7 @@ class QuestDataTests(unittest.TestCase):
         self.root = Path(temp.name)
         for name in ('assets', 'data', 'js'):
             shutil.copytree(ROOT / name, self.root / name)
-        for name in ('LICENSE', '_headers', 'app.js', 'geography.js', 'manifest.webmanifest',
+        for name in ('LICENSE', '_headers', 'app.js', 'compendium.css', 'geography.js', 'manifest.webmanifest',
                      'map.css', 'modes.css', 'shell.html', 'style.css', 'tools/build.py'):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -288,7 +288,12 @@ class QuestDataTests(unittest.TestCase):
         self.assertIn('./', precache)
         self.assertIn(f'./{manifest_match.group(1)}', precache)
         self.assertTrue(any(entry.startswith('./data/quests.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./data/achievements.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./data/builds.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./data/lore.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./styles/compendium.css?v=') for entry in precache))
         self.assertTrue(any(entry.startswith('./js/qrcodegen.js?v=') for entry in precache))
+        self.assertTrue(any(entry.startswith('./js/compendium.js?v=') for entry in precache))
         self.assertTrue(any(entry.startswith('./js/app.js?v=') for entry in precache))
         self.assertLess(html.index('js/qrcodegen.js?v='), html.index('js/overview.js?v='))
         self.assertFalse(any('og-image.jpg' in entry for entry in precache))
@@ -336,6 +341,278 @@ class QuestDataTests(unittest.TestCase):
         emitted = (self.root / 'dist' / 'data' / 'quests.js').read_text(encoding='utf-8')
         self.assertIn('["m8","chaos","path"', emitted)
         self.assertIn('["m8","mindseal","path"', emitted)
+
+    def test_compendium_data_emitted_and_validated(self):
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        dist = self.root / 'dist'
+        for name, const_name in (('achievements', 'ACHIEVEMENTS_DATA'), ('builds', 'BUILDS_DATA'), ('lore', 'LORE_DATA')):
+            text = (dist / 'data' / f'{name}.js').read_text(encoding='utf-8')
+            self.assertTrue(text.startswith(f'const {const_name} = '), f'{name}.js 缺少常量声明')
+        ach = json.loads((self.root / 'data' / 'achievements.json').read_text(encoding='utf-8'))
+        items = ach['items']
+        self.assertEqual(len(items), 66, 'Steam 官方成就应严格为 66 项')
+        api_names = {item['apiName'] for item in items}
+        self.assertEqual(api_names, {f'ACH_{i:03d}' for i in range(1, 67)})
+        self.assertEqual(sum(1 for item in items if item['hidden']), 31)
+        self.assertEqual(sum(1 for item in items if item.get('isMeta')), 1)
+        self.assertTrue(all('tier' not in item for item in items))
+
+    def test_invalid_achievement_quest_ref_rejected(self):
+        path = self.root / 'data' / 'achievements.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['items'][1]['questIds'] = ['nonexistent-quest']
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected('nonexistent-quest')
+
+    def test_invalid_achievement_autosync_without_links_rejected(self):
+        path = self.root / 'data' / 'achievements.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        target = next(item for item in data['items'] if not item.get('isMeta') and not item['questIds'] and not item['collectGroups'])
+        target['autoSync'] = True
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected(target['id'], '自动联动')
+
+    def test_invalid_build_pin_region_mismatch_rejected(self):
+        path = self.root / 'data' / 'builds.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        target = next(a for a in data['arsenal'] if a.get('pinId') is not None)
+        target['region'] = 251 if target['region'] != 251 else 258
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected(target['id'], '不一致')
+
+    def test_invalid_lore_related_entry_rejected(self):
+        path = self.root / 'data' / 'lore.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        data['entries'][0]['related'].append('lore-missing-entry')
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected('lore-missing-entry')
+
+    def test_invalid_lore_document_paragraphs_rejected(self):
+        path = self.root / 'data' / 'lore.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        book = next(e for e in data['entries'] if e.get('documents'))
+        book['documents'][0]['paragraphs'] = []
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected(book['id'], '缺少有效段落')
+
+    def test_invalid_lore_memory_line_rejected(self):
+        path = self.root / 'data' / 'lore.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        mem = next(e for e in data['entries'] if e.get('memories'))
+        mem['memories'][0]['segments'][0]['lines'][0]['text'] = ''
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected(mem['id'], 'text')
+
+    def test_invalid_lore_memory_petals_rejected(self):
+        path = self.root / 'data' / 'lore.json'
+        data = json.loads(path.read_text(encoding='utf-8'))
+        mem = next(e for e in data['entries'] if e.get('memories'))
+        mem['memories'][0]['petals'] = 0
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        self.assert_build_rejected(mem['id'], 'petals')
+
+    def test_progress_share_token_compendium_compatibility(self):
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('未安装 Node.js，跳过进度同步口令兼容性测试')
+        script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const root = process.argv[1];
+const ach = JSON.parse(fs.readFileSync(root + '/data/achievements.json', 'utf8'));
+const lore = JSON.parse(fs.readFileSync(root + '/data/lore.json', 'utf8'));
+function makeStorage() {
+  const map = new Map();
+  return {
+    get length() { return map.size; },
+    key(i) { return [...map.keys()][i] ?? null; },
+    getItem(k) { return map.has(k) ? map.get(k) : null; },
+    setItem(k, v) { map.set(String(k), String(v)); },
+    removeItem(k) { map.delete(k); },
+    clear() { map.clear(); }
+  };
+}
+const sandbox = {
+  window: { localStorage: makeStorage() },
+  TextEncoder,
+  TextDecoder,
+  atob,
+  btoa,
+  console,
+};
+sandbox.window.window = sandbox.window;
+vm.runInNewContext(fs.readFileSync(root + '/js/progress.js', 'utf8'), sandbox);
+const P = sandbox.window.PBZProgress;
+const qStore = P.createStore('quest', null, ['m1', 'm2', 'm3']);
+const sStore = P.createStore('qstep', null, ['m1:0', 'm2:0']);
+const cStore = P.createStore('collect', null, ['c1', 'c2']);
+const rStore = P.createStore('speedrun', null, ['sr1']);
+const aStore = P.createStore('achieve', null, ach.items.map(i => i.id));
+const lStore = P.createStore('lore', null, lore.entries.map(e => e.id));
+
+// 1. 仅勾选主线时不应置位 SHARE_FLAG_COMPENDIUM (0x20)，保持与旧版 v1. 字节兼容
+qStore.toggle('m1');
+const baseEnc = P.encodeShareToken();
+const baseHeader = Buffer.from(baseEnc.token.slice(3).replace(/-/g, '+').replace(/_/g, '/'), 'base64')[0];
+if ((baseHeader & 0x20) !== 0) {
+  console.error('UNEXPECTED_COMPENDIUM_FLAG_WHEN_EMPTY', baseHeader);
+  process.exit(1);
+}
+const baseDec = P.decodeShareToken(baseEnc.token);
+if (!baseDec.ok || baseDec.hasCompendium !== false || baseDec.counts.quest !== 1 || baseDec.counts.achieve !== 0 || baseDec.counts.lore !== 0) {
+  console.error('BASE_DECODE_FAIL', baseDec);
+  process.exit(2);
+}
+
+// 2. 勾选成就与资料库已阅后应置位 0x20 并完整往返同步
+aStore.toggle('ach-049');
+aStore.toggle('ach-065');
+lStore.toggle(lore.entries[0].id);
+const compEnc = P.encodeShareToken();
+const compHeader = Buffer.from(compEnc.token.slice(3).replace(/-/g, '+').replace(/_/g, '/'), 'base64')[0];
+if ((compHeader & 0x20) === 0) {
+  console.error('MISSING_COMPENDIUM_FLAG', compHeader);
+  process.exit(3);
+}
+const compDec = P.decodeShareToken(compEnc.token);
+if (!compDec.ok || compDec.hasCompendium !== true || compDec.counts.achieve !== 2 || compDec.counts.lore !== 1 || compDec.counts.total !== 4) {
+  console.error('COMP_DECODE_FAIL', compDec);
+  process.exit(4);
+}
+const created = P.createSlot({ name: '二周目验证', tag: '真结局', copyFrom: null });
+if (!created.ok) process.exit(5);
+const imp = P.importSnapshot(compDec, { replace: true });
+if (!imp.ok || !aStore.done.has('ach-049') || !aStore.done.has('ach-065') || !lStore.done.has(lore.entries[0].id)) {
+  console.error('SLOT_IMPORT_FAIL', imp);
+  process.exit(6);
+}
+console.log('OK');
+"""
+        res = subprocess.run([node, '-e', script, str(self.root)], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr or res.stdout)
+
+    def test_search_index_builds_clean_compendium_entries(self):
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('未安装 Node.js，跳过全局搜索索引测试')
+        script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const root = process.argv[1];
+const ach = JSON.parse(fs.readFileSync(root + '/data/achievements.json', 'utf8'));
+const bld = JSON.parse(fs.readFileSync(root + '/data/builds.json', 'utf8'));
+const lore = JSON.parse(fs.readFileSync(root + '/data/lore.json', 'utf8'));
+const listeners = {};
+const inputEl = { value: '', addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); }, focus(){}, select(){} };
+const listEl = { innerHTML: '', addEventListener(){}, querySelectorAll(){ return []; } };
+const countEl = { textContent: '' };
+const modalEl = { hidden: true, addEventListener(){} };
+const byId = { 'search-modal': modalEl, 'search-input': inputEl, 'search-list': listEl, 'search-count': countEl };
+const sandbox = {
+  window: {},
+  document: { getElementById: id => byId[id] || null, activeElement: null },
+  queueMicrotask: fn => fn(),
+};
+vm.runInNewContext(fs.readFileSync(root + '/js/search.js', 'utf8'), sandbox);
+sandbox.window.PBZSearch.init({
+  quests: [],
+  regions: { 251: '悲泣溪谷', 252: '血色森林', 253: '陆家村', 254: '庞镇 · 戏梦山庄', 255: '正道大营', 256: '梅谷湖', 257: '枷笼山', 258: '断魂山' },
+  marks: {},
+  pinNames: new Map(),
+  questDetails: {},
+  collectibles: [],
+  routes: [],
+  achievements: ach,
+  builds: bld,
+  lore,
+  getScope: () => 0,
+  isSpoilerFree: () => false,
+  isFutureEntry: () => false,
+  onSelect: () => {},
+});
+const queries = [
+  '成就', 'Steam', '逆天改命', 'Defy Destiny', 'ACH_066', '流派', '开荒', '武装', '资料库', '冰控',
+  '斧老大的绝笔信', '狗屁凌云九座', '虚空的记忆之花', '今天能不能不练了',
+];
+for (const q of queries) {
+  sandbox.window.PBZSearch.open(q);
+  if (!listEl.innerHTML.includes('srch-item')) {
+    console.error('EMPTY_RESULT for query:', q);
+    process.exit(1);
+  }
+  if (listEl.innerHTML.includes('undefined')) {
+    console.error('UNDEFINED_IN_RENDER for query:', q, listEl.innerHTML.slice(0, 300));
+    process.exit(2);
+  }
+  sandbox.window.PBZSearch.close(false);
+}
+console.log('OK');
+"""
+        res = subprocess.run([node, '-e', script, str(self.root)], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr or res.stdout)
+
+    def test_v1_share_token_replace_preserves_compendium_progress(self):
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('未安装 Node.js，跳过进度同步兼容性测试')
+        script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const root = process.argv[1];
+const mem = new Map();
+const localStorage = {
+  getItem: k => (mem.has(k) ? mem.get(k) : null),
+  setItem: (k, v) => { mem.set(k, String(v)); },
+  removeItem: k => { mem.delete(k); },
+};
+const sandbox = {
+  window: { localStorage, addEventListener() {} },
+  localStorage,
+  TextEncoder,
+  TextDecoder,
+  btoa: s => Buffer.from(s, 'binary').toString('base64'),
+  atob: s => Buffer.from(s, 'base64').toString('binary'),
+  Uint8Array,
+  Date,
+};
+vm.runInNewContext(fs.readFileSync(root + '/js/progress.js', 'utf8'), sandbox);
+const P = sandbox.window.PBZProgress;
+const qStore = P.createStore('quest', '', ['m1', 'm2']);
+const sStore = P.createStore('qstep', '', ['m1:0']);
+const cStore = P.createStore('collect', '', ['c1', 'c2']);
+const rStore = P.createStore('speedrun', '', ['r1']);
+const aStore = P.createStore('achieve', '', ['ach-1', 'ach-2']);
+const lStore = P.createStore('lore', '', ['lore-doc-four-axes', 'lore-mem-forest']);
+
+qStore.set('m1', true);
+const enc = P.encodeShareToken();
+if (!enc || !enc.token) { console.error('ENCODE_FAILED'); process.exit(1); }
+
+qStore.set('m1', false);
+qStore.set('m2', true);
+aStore.set('ach-1', true);
+lStore.set('lore-doc-four-axes', true);
+
+const dec = P.decodeShareToken(enc.token);
+if (!dec.ok) { console.error('DECODE_FAILED', dec); process.exit(2); }
+const imp = P.importSnapshot(dec, { replace: true });
+if (!imp.ok) { console.error('IMPORT_FAILED', imp); process.exit(3); }
+if (!qStore.done.has('m1') || qStore.done.has('m2')) { console.error('QUEST_NOT_REPLACED'); process.exit(4); }
+if (!aStore.done.has('ach-1') || !lStore.done.has('lore-doc-four-axes')) {
+  console.error('COMPENDIUM_WIPED', aStore.exportList(), lStore.exportList());
+  process.exit(5);
+}
+// 完整 JSON 备份覆盖导入仍应按预期清空未列出的 mode
+const jsonImp = P.importSnapshot({ modes: { quest: ['m2'] } }, { replace: true });
+if (!jsonImp.ok || aStore.done.has('ach-1') || lStore.done.has('lore-doc-four-axes')) {
+  console.error('JSON_REPLACE_SHOULD_CLEAR');
+  process.exit(6);
+}
+console.log('OK');
+"""
+        res = subprocess.run([node, '-e', script, str(self.root)], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr or res.stdout)
 
 
 if __name__ == '__main__':

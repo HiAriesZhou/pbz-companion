@@ -137,3 +137,31 @@
 - 逐项清单收录九组收集任务、五根龙柱和八项断魂山收集。珍宝只计拾取点，不计小张的交付地点；《弦音》和《虚空幻象》共用的六朵花只计一次。
 - 断魂山六朵花按互动地图原名整理：[玄礼其四](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914010)、[其五](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914012)、[其六](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914009)、[怪物其一](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914011)、[其二](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914014)、[其三](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914013)。
 - [力者与锯者战斗路书](https://www.gamersky.com/tools/guide-map/roadbooks/53?areaId=748324193&nodeId=1758638444)核对[断肢锯](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914086)和[白山派头带](https://www.gamersky.com/tools/map/pb0/?mapId=258&landmarkId=914062)。头带需小翠支线解锁陆解元助战，战后与其对话。
+
+## 影境藏经阁（成就规划、流派构筑与资料库 Wiki）
+
+核对日期：2026-12-10。所有来源与口径说明仅收录在本文件，不写入前端界面。
+
+### Steam 全成就规划（`data/achievements.json`）
+
+- Steam 官方成就清单（App ID `4115450`）：共 66 项官方成就（35 项常规成就、31 项隐藏成就，含 1 项全成就总目标 `ACH_066`「逆天改命」；无 PS5 奖杯分级）。
+- [Steam Achievement Guide · Phantom Blade Zero（App ID 4115450 中英文对照与隐藏标记）](https://steamachievementguide.app/zh-cn/game/4115450)
+- [游民星空《影之刃零》全成就解锁条件一览（Steam 66 项对照与单周目防错过提示）](https://www.gamersky.com/handbook/202610/2237267.shtml)
+- 收录口径：严格以 Steam 官方 66 项成就编号（`ACH_001`–`ACH_066`）、简中/英文名称、官方解锁条件与隐藏状态为准（任意难度、单周目可全达成、无联机/六十六天模式强制要求；全成就总目标 `ACH_066` 按同一存档内累计检测）。仅当关联的任务或收集组完成能严格等价保证游戏内解锁时开启 `autoSync: true` 自动联动，其余支线首领、多目标挑战、养成与武器招式成就提供任务/地区直达按钮并支持手动勾选。
+
+### 玩法机制、流派构筑与核心武装（`data/builds.json`）
+
+- 战斗体系核对自游戏公开试玩实机、官方「影境战斗系统」介绍及已核实的全任务/收集奖励（双主武器易武切换、五类影之武装、凶斩/鬼步/格挡破衡机制、杀气值与护甲槽）。
+- 所有带地标编号的武装均与 `data/quests.json` 和 `geography.js` 中的已核实地点一致（例如《以彼之道》断肢锯、梅谷湖幻术琵琶、庞镇/戏梦山庄与枷笼山支线奖励）；不确定的掉落或未核实属性数值不做杜撰。
+
+### 影境资料库 Wiki（`data/lore.json`）
+
+- 游戏内原始文献与记忆之花对白出处：
+  - [《影之刃零》典藏文献与记忆之花专题（B 站 BWIKI）](https://wiki.biligame.com/yingzhiren/%E9%A6%96%E9%A1%B5)（收录 15 卷书卷原文与全部 37 朵记忆之花逐瓣对白）
+  - [Phantom Blade Zero Lore Archive（MetaBot.gg）](https://metabot.gg/zh-cn/pbz/lore)（补齐剩余 7 卷官方典藏书卷原文：《武林通史》《心法图册》《黑商指南》《神兵谱》《江湖名录》《怪志》《门派图鉴》）
+- 收录口径：共七大分类 51 篇词条，严格区分「游戏内完整原文」与「编注考据导读」：
+  - **典藏书卷（全 22 卷原文）**：完整收录游戏内 22 卷典藏、案卷、书信、图谱与名录，共计 217 篇原始文献正文与落款（原 `lore-doc-four-axes` 编号保持稳定并就地升级为完整原文卷），供文献与档案爱好者逐篇研读。
+  - **记忆之花（全 37 朵对白）**：按八大区域分 8 卷收录全部 37 朵记忆之花、128 瓣追忆片段、1,037 句完整角色对白与属性加成说明。
+  - **考据与导读（21 篇）**：涵盖系列渊源（《雨血》三部曲到《影之刃》系列与「影境」世界观）、本作剧情与三关口考据、江湖人物志、案卷导读与碑文异闻录；在界面中与原始文献区隔呈现，并标注防剧透分级（0 级无剧透 / 1 级中后期剧透 / 2 级终局考据）。
+- 版权声明：游戏内典藏书卷、案卷书信与记忆之花对白之原文著作权归灵游坊（S-GAME）所有，本库仅作非商业性质的玩家资料归档与检索使用。
+
