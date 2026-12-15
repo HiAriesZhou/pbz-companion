@@ -9,5 +9,6 @@ Red Light, Green Light (红绿灯) is an unofficial Phantom Blade Zero player ha
 - For user-facing changes, inspect the map, a quest card, gameplay mode switches (speedrun/collectibles), and a location jump on desktop and mobile. Keep uncertain landmarks unpinned and record sources in `REFERENCES.md`.
 - Maintain gameplay data in `data/*.json`; build validates identifiers, references and collectible regions before writing output. Keep saved progress IDs stable.
 - Switching modes in the same region must preserve the exact camera. Returning to speedrun must restore the current route step.
+- 防剧透是全站浏览设置。新增地图标签、搜索结果、跳转或攻略入口时，默认不要渲染未到阶段或未经审查的剧情内容。直达链接只定位，不代替玩家确认揭开。
 - Cloudflare Workers serves only `dist/` via `wrangler.jsonc`. The build copies `_headers` into `dist/`. See [deployment settings](README.md#部署) for the build command and dashboard-managed domain. Obtain the owner's approval immediately before any public deployment, including **Save and Deploy** for the first release and merges to `main` that trigger an automatic release.
 - Keep generated output, captures, downloaded evidence, credentials, and machine-specific files out of Git.

@@ -9,15 +9,15 @@
     ['lg', '大'],
   ];
 
-  const SPOILER_DESC = {
-    1: '中度剧透（涉及中后期支线、关口变局或人物身世）',
-    2: '深度剧透（涉及终局核心真相、黑手布局或真结局分歧）',
-  };
+  const ACH_MASK_TITLE = '含剧透成就';
+  const LORE_MASK_TITLE = '含剧透词条';
 
   let ctx = null;
   let openFlag = false;
   let activeTab = 'achievements';
   let returnFocusEl = null;
+  let lastSpoilerFree = false;
+  let lastSlotId;
 
   // 成就板块状态
   let achCat = 'all';
@@ -29,6 +29,8 @@
 
   // 流派板块状态
   let buildSub = 'builds'; // 'builds' | 'arsenal'
+  let buildRevealed = false;
+  let buildTargetId = '';
   let buildTag = 'all';
   let buildQuery = '';
   let arsenalSlot = 'all';
@@ -37,6 +39,7 @@
   // 资料库 Wiki 状态
   let loreSelectedId = '';
   let loreQuery = '';
+  let loreQueryFromTag = false;
   let loreUnreadOnly = false;
   let loreDrawerOpen = false;
   let loreFont = 'md';
@@ -48,6 +51,7 @@
   let collectGroupIds = new Map();
   let achCatById = new Map();
   let loreById = new Map();
+  let loreNumberById = new Map();
   let loreCatById = new Map();
   let cpById = new Map();
 
@@ -67,6 +71,24 @@
 
   function isSpoilerFree() {
     return Boolean(ctx && ctx.getSpoilerFree && ctx.getSpoilerFree());
+  }
+
+  function resetSpoilerReveals() {
+    revealedAch.clear();
+    revealedLore.clear();
+    buildRevealed = false;
+    if (loreQueryFromTag && isSpoilerFree()) {
+      loreQuery = '';
+      loreQueryFromTag = false;
+    }
+  }
+
+  function syncSpoilerRevealScope() {
+    const safe = isSpoilerFree();
+    const slotId = window.PBZProgress?.getActiveSlot?.()?.id;
+    if (safe !== lastSpoilerFree || slotId !== lastSlotId) resetSpoilerReveals();
+    lastSpoilerFree = safe;
+    lastSlotId = slotId;
   }
 
   function questDoneCount(qids) {
@@ -193,9 +215,29 @@
   }
 
   /* ==================== 板块一：Steam 全成就规划 ==================== */
+  function renderRoadmap(summary) {
+    const esc = ctx.esc;
+    const gateState = ctx.getGateState?.();
+    const cpPhaseIdx = gateState ? gateState.index : 0;
+    const allClear = Boolean(gateState && !gateState.gate);
+    const roadmapHtml = summary.roadmap.map((rm, idx) => {
+      const isCurrent = gateState && !allClear && idx === cpPhaseIdx;
+      const isPast = gateState && (allClear || idx < cpPhaseIdx);
+      const stateCls = isPast ? 'done' : isCurrent ? 'now' : '';
+      const stateText = isPast ? '阶段已过' : isCurrent ? '当前关口' : '后续阶段';
+      const active = achCpFilter === rm.checkpointId;
+      return `<button type="button" class="cp-rm-card${active ? ' active' : ''}" data-ach-cp="${esc(rm.checkpointId)}" aria-pressed="${active}">
+        <div class="cp-rm-head"><strong>${esc(rm.phase)}</strong><span class="cp-rm-state ${stateCls}">${stateText}</span></div>
+        <p class="cp-rm-focus">${esc(rm.focus)}</p>
+      </button>`;
+    }).join('');
+    return `<section class="cp-roadmap" aria-label="单周目三阶段路线">${roadmapHtml}</section>`;
+  }
+
   function renderAchievementsTab() {
     const esc = ctx.esc;
     const ach = ctx.achievements;
+    const safe = isSpoilerFree();
     const statusMap = evalAllAchievements();
     const total = ach.items.length;
     let doneCount = 0, missTotal = 0, missDone = 0, hiddenTotal = 0, hiddenDone = 0;
@@ -212,21 +254,6 @@
       }
     }
     const pct = total ? Math.round((doneCount / total) * 100) : 0;
-    const gateState = ctx.getGateState ? ctx.getGateState() : null;
-    const cpPhaseIdx = gateState ? gateState.index : 0;
-    const allClear = Boolean(gateState && !gateState.gate);
-
-    const roadmapHtml = ach.summary.roadmap.map((rm, idx) => {
-      const isCurrent = gateState && !allClear && idx === cpPhaseIdx;
-      const isPast = gateState && (allClear || idx < cpPhaseIdx);
-      const stateCls = isPast ? 'done' : isCurrent ? 'now' : '';
-      const stateText = isPast ? '阶段已过' : isCurrent ? '当前关口' : '后续阶段';
-      const active = achCpFilter === rm.checkpointId;
-      return `<button type="button" class="cp-rm-card${active ? ' active' : ''}" data-ach-cp="${esc(rm.checkpointId)}" aria-pressed="${active}">
-        <div class="cp-rm-head"><strong>${esc(rm.phase)}</strong><span class="cp-rm-state ${stateCls}">${stateText}</span></div>
-        <p class="cp-rm-focus">${esc(rm.focus)}</p>
-      </button>`;
-    }).join('');
 
     const catCounts = new Map();
     for (const c of ach.categories) catCounts.set(c.id, 0);
@@ -251,26 +278,36 @@
             </div>
             <div class="cp-bar" role="progressbar" aria-valuenow="${doneCount}" aria-valuemin="0" aria-valuemax="${total}"><i style="width:${pct}%"></i></div>
           </div>
-          <div class="cp-ach-facts">
+          ${safe ? '' : `<div class="cp-ach-facts">
             <span class="cp-fact"><b>难度</b>${esc(ach.summary.difficulty)}</span>
             <span class="cp-fact"><b>周目</b>${esc(ach.summary.playthroughs)}</span>
             <span class="cp-fact"><b>联机</b>${esc(ach.summary.online)}</span>
-          </div>
+          </div>`}
         </div>
-        <p class="cp-ach-note">${esc(ach.summary.platformNote)} 仅当任务完成能严格保证解锁时自动联动达成；其余首领讨伐、养成与武器招式成就可点击左侧勾选框手动记录。</p>
+        <p class="cp-ach-note">${safe
+          ? '可手动勾选记录进度，也可单独揭开成就查看详情。'
+          : `${esc(ach.summary.platformNote)} 仅当任务完成能严格保证解锁时自动联动达成；其余首领讨伐、养成与武器招式成就可点击左侧勾选框手动记录。`}</p>
       </section>
-      <section class="cp-roadmap" aria-label="单周目三阶段路线">${roadmapHtml}</section>
+      ${safe ? '<section class="cp-empty" data-ach-roadmap-masked>成就路线含剧透，已隐藏。</section>' : renderRoadmap(ach.summary)}
       <div class="cp-toolbar">
         <div class="cp-pills" role="group" aria-label="成就分类筛选">${pillsHtml}</div>
         <div class="cp-tools-right">
-          ${achCpFilter ? `<button type="button" class="cp-pill" data-ach-cp-clear aria-pressed="true">关口筛选：${esc(cpById.get(achCpFilter)?.short || achCpFilter)} ✕</button>` : ''}
+          ${!safe && achCpFilter ? `<button type="button" class="cp-pill" data-ach-cp-clear aria-pressed="true">关口筛选：${esc(cpById.get(achCpFilter)?.short || achCpFilter)} ✕</button>` : ''}
           <button type="button" class="cp-pill" data-ach-only-hidden aria-pressed="${achOnlyHidden}">仅看隐藏</button>
           <button type="button" class="cp-pill" data-ach-hide-done aria-pressed="${achHideDone}">隐藏已完成</button>
-          <input type="search" class="cp-search" id="cp-ach-search" value="${esc(achQuery)}" placeholder="搜中英文名、ACH 编号或攻略…" aria-label="搜索 Steam 成就">
+          <input type="search" class="cp-search" id="cp-ach-search" value="${esc(achQuery)}" placeholder="${safe ? '搜成就编号或已显示内容…' : '搜中英文名、ACH 编号或攻略…'}" aria-label="搜索 Steam 成就">
         </div>
       </div>
       <div id="cp-ach-list" class="cp-ach-list">${renderAchievementRows(statusMap)}</div>
     `;
+  }
+
+  function isAchievementMasked(item) {
+    return isSpoilerFree() && !item.isMeta && !revealedAch.has(item.id);
+  }
+
+  function maskedAchievementCode(item) {
+    return /^ACH_\d+$/.test(item.apiName) ? item.apiName : '';
   }
 
   function renderAchievementRows(statusMap) {
@@ -283,12 +320,15 @@
       if (achOnlyHidden && !item.hidden) return false;
       if (achCat === 'missable' && !item.missable) return false;
       if (achCat !== 'all' && achCat !== 'missable' && item.category !== achCat) return false;
-      if (achCpFilter && item.checkpointId !== achCpFilter) return false;
+      if (!safe && achCpFilter && item.checkpointId !== achCpFilter) return false;
       if (terms.length) {
-        const masked = safe && item.hidden && !revealedAch.has(item.id);
-        const hay = masked
-          ? `${item.apiName} ${item.safeHint} 隐藏 易错过`.toLowerCase()
-          : `${item.apiName} ${item.name} ${item.enName} ${item.condition} ${item.guide} ${item.safeHint}`.toLowerCase();
+        const content = isAchievementMasked(item)
+          ? maskedAchievementCode(item)
+          : `${item.apiName} ${item.name} ${item.enName} ${item.condition} ${item.guide} ${item.safeHint}`;
+        const maskLabels = safe && !item.isMeta
+          ? `${ACH_MASK_TITLE}${item.hidden ? ' 隐藏' : ''}${item.missable ? ' 易错过' : ''}`
+          : '';
+        const hay = `${content} ${maskLabels}`.toLowerCase();
         if (!terms.every(t => hay.includes(t))) return false;
       }
       return true;
@@ -300,18 +340,17 @@
 
     return rows.map(item => {
       const st = statusMap.get(item.id);
-      const masked = safe && item.hidden && !revealedAch.has(item.id);
-      const cp = item.checkpointId ? cpById.get(item.checkpointId) : null;
+      const masked = isAchievementMasked(item);
+      const cp = !masked && item.checkpointId ? cpById.get(item.checkpointId) : null;
       const catLabel = achCatById.get(item.category)?.label || item.category;
-      const title = masked ? '隐藏成就 · 防剧透已遮罩' : item.name;
-      const cond = masked ? item.safeHint : item.condition;
+      const title = masked ? ACH_MASK_TITLE : item.name;
+      const code = masked ? maskedAchievementCode(item) : item.apiName;
       const guide = masked ? '' : item.guide;
 
       const badges = [
-        item.isMeta
-          ? '<span class="cp-badge-meta">全成就总目标</span>'
-          : `<span class="cp-ach-cat">${esc(catLabel)}</span>`,
-        `<span class="cp-ach-api">${esc(item.apiName)}</span>`,
+        item.isMeta ? '<span class="cp-badge-meta">全成就总目标</span>' : '',
+        !item.isMeta && !masked ? `<span class="cp-ach-cat">${esc(catLabel)}</span>` : '',
+        code ? `<span class="cp-ach-api">${esc(code)}</span>` : '',
         item.missable ? `<span class="cp-badge-miss">易错过${cp ? ` · ${esc(cp.short)}` : ''}</span>` : '',
         item.hidden ? '<span class="cp-badge-hid">隐藏</span>' : '',
         st.auto ? '<span class="cp-badge-auto">进度联动已达成</span>' : '',
@@ -322,7 +361,7 @@
 
       const links = [];
       if (masked) {
-        links.push(`<button type="button" class="cp-chip-btn" data-ach-reveal="${esc(item.id)}">揭开此隐藏成就</button>`);
+        links.push(`<button type="button" class="cp-chip-btn" data-ach-reveal="${esc(item.id)}">揭开此成就（含剧透）</button>`);
       } else {
         for (const qid of item.questIds) links.push(renderQuestChip(qid));
         if (!item.questIds.length && item.region != null) links.push(renderRegionChip(item.region));
@@ -336,7 +375,7 @@
         <button type="button" class="cp-ach-chk${st.done ? ' on' : ''}${st.auto && !st.manual ? ' auto' : ''}" data-ach-toggle="${esc(item.id)}" aria-pressed="${st.done}" aria-label="${esc(title)}：${chkTitle}" title="${esc(chkTitle)}">${st.done ? '✓' : ''}</button>
         <div class="cp-ach-main">
           <div class="cp-ach-top"><span class="cp-ach-name">${esc(title)}</span>${!masked && item.enName ? `<span class="cp-ach-en">${esc(item.enName)}</span>` : ''}${badges}</div>
-          <div class="cp-ach-cond">${esc(cond)}</div>
+          ${masked ? '' : `<div class="cp-ach-cond">${esc(item.condition)}</div>`}
           ${guide ? `<div class="cp-ach-guide">${esc(guide)}</div>` : ''}
           ${links.length ? `<div class="cp-ach-links">${links.join('')}</div>` : ''}
         </div>
@@ -345,6 +384,10 @@
   }
 
   /* ==================== 板块二：流派构筑 ==================== */
+  function isBuildPageMasked() {
+    return isSpoilerFree() && !buildRevealed;
+  }
+
   function renderBuildsTab() {
     const esc = ctx.esc;
     const data = ctx.builds;
@@ -354,6 +397,17 @@
         <button type="button" role="tab" class="cp-subtab${buildSub === 'arsenal' ? ' active' : ''}" data-bd-sub="arsenal" aria-selected="${buildSub === 'arsenal'}">核心武装与饰品速查（${data.arsenal.length}）</button>
       </div>
     `;
+
+    if (isBuildPageMasked()) {
+      const label = buildSub === 'arsenal' ? '武装速查' : '流派构筑';
+      return `${subtabs}
+        <section class="cp-spoiler-gate" data-bd-masked="${buildSub}">
+          <svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg>
+          <h3>${label}已隐藏</h3>
+          <p>本页可能透露装备名称、获取地点和关联任务。</p>
+          <button type="button" class="ov-btn primary" data-bd-reveal="${buildSub}">展开${label}（含剧透）</button>
+        </section>`;
+    }
 
     if (buildSub === 'arsenal') {
       const slots = [
@@ -500,33 +554,40 @@
   }
 
   function isLoreMasked(entry) {
-    return isSpoilerFree() && entry.spoilerLevel >= 1 && !revealedLore.has(entry.id);
+    return isSpoilerFree() && !revealedLore.has(entry.id);
+  }
+
+  function maskedLoreTitle(entry) {
+    return `${LORE_MASK_TITLE} ${loreNumberById.get(entry.id)}`;
+  }
+
+  // 遮罩时用目录编号，避免在按钮属性中暴露带语义的词条 ID。
+  function loreEntryId(ref) {
+    if (loreById.has(ref)) return ref;
+    if (!/^\d+$/.test(ref)) return '';
+    return ctx.lore.entries[Number(ref) - 1]?.id || '';
+  }
+
+  function matchesLoreQuery(entry, terms) {
+    const maskLabel = isSpoilerFree() ? maskedLoreTitle(entry) : '';
+    if (isLoreMasked(entry)) return terms.every(t => maskLabel.includes(t));
+    const cat = loreCatById.get(entry.category);
+    const regName = entry.region != null ? (ctx.regions[entry.region] || '') : '';
+    const docText = (entry.documents || []).map(d =>
+      `${d.title} ${d.location || ''} ${(d.paragraphs || []).join(' ')} ${d.signature || ''}`
+    ).join(' ');
+    const memText = (entry.memories || []).map(m =>
+      `${m.name} ${m.bonus || ''} ${m.description || ''} ${(m.segments || []).map(s => `${s.title} ${(s.lines || []).map(l => `${l.speaker} ${l.text}`).join(' ')}`).join(' ')}`
+    ).join(' ');
+    const hay = `${maskLabel} ${entry.title} ${entry.subtitle} ${entry.format} ${entry.summary} ${entry.excerpt} ${entry.sourceNote} ${entry.tags.join(' ')} ${entry.sections.map(s => s.heading + ' ' + s.paragraphs.join(' ')).join(' ')} ${docText} ${memText} ${cat ? cat.name : ''} ${regName}`.toLowerCase();
+    return terms.every(t => hay.includes(t));
   }
 
   function filteredLoreEntries() {
-    const safe = isSpoilerFree();
     const terms = loreQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return ctx.lore.entries.filter(entry => {
       if (loreUnreadOnly && ctx.loreStore.set.has(entry.id)) return false;
-      if (terms.length) {
-        const masked = safe && entry.spoilerLevel >= 1 && !revealedLore.has(entry.id);
-        const cat = loreCatById.get(entry.category);
-        const regName = entry.region != null ? (ctx.regions[entry.region] || '') : '';
-        let hay;
-        if (masked) {
-          hay = `${cat ? cat.name : ''} ${entry.format} ${regName} 剧透`.toLowerCase();
-        } else {
-          const docText = (entry.documents || []).map(d =>
-            `${d.title} ${d.location || ''} ${(d.paragraphs || []).join(' ')} ${d.signature || ''}`
-          ).join(' ');
-          const memText = (entry.memories || []).map(m =>
-            `${m.name} ${m.bonus || ''} ${m.description || ''} ${(m.segments || []).map(s => `${s.title} ${(s.lines || []).map(l => `${l.speaker} ${l.text}`).join(' ')}`).join(' ')}`
-          ).join(' ');
-          hay = `${entry.title} ${entry.subtitle} ${entry.format} ${entry.summary} ${entry.excerpt} ${entry.sourceNote} ${entry.tags.join(' ')} ${entry.sections.map(s => s.heading + ' ' + s.paragraphs.join(' ')).join(' ')} ${docText} ${memText} ${cat ? cat.name : ''} ${regName}`.toLowerCase();
-        }
-        if (!terms.every(t => hay.includes(t))) return false;
-      }
-      return true;
+      return !terms.length || matchesLoreQuery(entry, terms);
     });
   }
 
@@ -541,12 +602,13 @@
     const esc = ctx.esc;
     const readCount = ctx.loreStore.set.size;
     const total = ctx.lore.entries.length;
+    const placeholder = isSpoilerFree() ? '搜词条编号或已揭开的内容…' : '检索书卷原文、记忆之花、人物、碑文…';
     return `
       <div class="cp-wiki-shell${loreDrawerOpen ? ' drawer-open' : ''}" id="cp-wiki-shell">
         <div class="cp-wiki-backdrop" data-wiki-drawer-close></div>
         <aside class="cp-wiki-nav" aria-label="资料库目录">
           <div class="cp-wiki-nav-head">
-            <input type="search" class="cp-search" id="cp-wiki-search" value="${esc(loreQuery)}" placeholder="检索书卷原文、记忆之花、人物、碑文…" aria-label="检索资料库">
+            <input type="search" class="cp-search" id="cp-wiki-search" value="${esc(loreQuery)}" placeholder="${placeholder}" aria-label="检索资料库">
             <div class="cp-wiki-nav-stats">
               <span>已阅 <b>${readCount}/${total}</b> 篇</span>
               <button type="button" class="cp-pill" data-wiki-unread aria-pressed="${loreUnreadOnly}" style="min-height:24px;padding:0 8px;font-size:11px">仅看未读</button>
@@ -580,16 +642,16 @@
         const active = entry.id === loreSelectedId;
         const isRead = ctx.loreStore.set.has(entry.id);
         const masked = isLoreMasked(entry);
-        const displayTitle = masked ? `${entry.format} · 含剧透词条（点击可揭开）` : entry.title;
-        return `<button type="button" class="cp-wiki-item${active ? ' active' : ''}${isRead ? ' read' : ''}" data-wiki-select="${esc(entry.id)}" aria-current="${active ? 'page' : 'false'}">
+        const ref = masked ? loreNumberById.get(entry.id) : entry.id;
+        const displayTitle = masked ? maskedLoreTitle(entry) : entry.title;
+        return `<button type="button" class="cp-wiki-item${active ? ' active' : ''}${isRead ? ' read' : ''}" data-wiki-select="${esc(ref)}" aria-current="${active ? 'page' : 'false'}">
           <span class="cp-wiki-dot" aria-hidden="true"></span>
           <span class="cp-wiki-item-main">
             <span class="cp-wiki-item-title">${esc(displayTitle)}</span>
-            <span class="cp-wiki-item-meta">
+            ${masked ? '' : `<span class="cp-wiki-item-meta">
               <span>${esc(entry.format)}</span>
               ${entry.region != null && ctx.regions[entry.region] ? `<span>· ${esc(ctx.regions[entry.region])}</span>` : ''}
-              ${masked ? `<span class="cp-wiki-lock">${entry.spoilerLevel === 2 ? '深度剧透' : '剧透'}</span>` : ''}
-            </span>
+            </span>`}
           </span>
         </button>`;
       }).join('');
@@ -613,6 +675,7 @@
     const cat = loreCatById.get(entry.category);
     const isRead = ctx.loreStore.set.has(entry.id);
     const masked = isLoreMasked(entry);
+    const ref = masked ? loreNumberById.get(entry.id) : entry.id;
 
     const fontBtns = FONT_SIZES.map(([key, label]) =>
       `<button type="button" data-wiki-font="${key}" aria-pressed="${loreFont === key}" title="切换正文为${label}字号">${label}</button>`
@@ -627,24 +690,23 @@
         <div class="cp-wiki-rbar-left">
           <button type="button" class="ov-mini-btn cp-wiki-drawer-btn" data-wiki-drawer-open aria-expanded="${loreDrawerOpen}">☰ 目录</button>
           ${backBtn}
-          <span class="cp-wiki-crumb"><b>${esc(cat ? cat.short : '')}</b> › ${esc(entry.format)}</span>
+          <span class="cp-wiki-crumb">${masked ? esc(maskedLoreTitle(entry)) : `<b>${esc(cat ? cat.short : '')}</b> › ${esc(entry.format)}`}</span>
         </div>
         <div class="cp-wiki-rbar-right">
           <div class="cp-font-group" role="group" aria-label="正文字号">${fontBtns}</div>
-          <button type="button" class="ov-mini-btn${isRead ? ' on' : ''}" data-wiki-toggle-read="${esc(entry.id)}" aria-pressed="${isRead}">${isRead ? '✓ 已阅' : '标为已阅'}</button>
+          <button type="button" class="ov-mini-btn${isRead ? ' on' : ''}" data-wiki-toggle-read="${esc(ref)}" aria-pressed="${isRead}">${isRead ? '✓ 已阅' : '标为已阅'}</button>
         </div>
       </div>
     `;
 
     if (masked) {
       return `${rbar}
-        <div class="cp-wiki-article-wrap">
-          <div class="cp-spoiler-gate">
+        <div class="cp-wiki-article-wrap" id="cp-wiki-article-wrap">
+          <div class="cp-spoiler-gate" data-wiki-masked>
             <svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg>
-            <h3>当前已开启防剧透 · 本篇词条已遮罩</h3>
-            <p>分级：${esc(SPOILER_DESC[entry.spoilerLevel] || SPOILER_DESC[1])}。所属分类「${esc(cat ? cat.name : '')}」，体裁为「${esc(entry.format)}」。</p>
-            <p>${esc(ctx.lore.overview.note)}</p>
-            <button type="button" class="ov-btn primary" data-wiki-reveal="${esc(entry.id)}">仅揭开本篇阅读</button>
+            <h3>本篇词条已隐藏</h3>
+            <p>展开后可能看到剧情、人物和地点信息。</p>
+            <button type="button" class="ov-btn primary" data-wiki-reveal="${esc(ref)}">揭开本篇（含剧透）</button>
           </div>
         </div>
       `;
@@ -743,10 +805,11 @@
         <div class="cp-wiki-rel-grid">
           ${relatedEntries.map(rel => {
             const relMasked = isLoreMasked(rel);
+            const relRef = relMasked ? loreNumberById.get(rel.id) : rel.id;
             const relCat = loreCatById.get(rel.category);
-            return `<button type="button" class="cp-wiki-rel-card" data-wiki-select="${esc(rel.id)}">
-              <strong>${esc(relMasked ? `${rel.format} · 含剧透词条` : rel.title)}</strong>
-              <span>${esc(relCat ? relCat.short : '')} · ${esc(relMasked ? '开启防剧透已隐去摘要，点击可按需揭开' : rel.summary)}</span>
+            return `<button type="button" class="cp-wiki-rel-card" data-wiki-select="${esc(relRef)}">
+              <strong>${esc(relMasked ? maskedLoreTitle(rel) : rel.title)}</strong>
+              <span>${relMasked ? '选择后可单独揭开' : `${esc(relCat ? relCat.short : '')} · ${esc(rel.summary)}`}</span>
             </button>`;
           }).join('')}
         </div>
@@ -782,11 +845,21 @@
   function renderBody() {
     const body = $('compendium-body');
     if (!body || !ctx) return;
+    syncSpoilerRevealScope();
     syncTabsUI();
     syncTabBadges();
-    if (activeTab === 'achievements') body.innerHTML = renderAchievementsTab();
-    else if (activeTab === 'builds') body.innerHTML = renderBuildsTab();
-    else body.innerHTML = renderLoreTab();
+    if (activeTab === 'achievements') {
+      body.innerHTML = renderAchievementsTab();
+    } else if (activeTab === 'builds') {
+      body.innerHTML = renderBuildsTab();
+      if (buildTargetId && !isBuildPageMasked()) {
+        const card = buildSub === 'arsenal' ? 'data-ar-card' : 'data-bd-card';
+        scrollToSelector(`[${card}="${CSS.escape(buildTargetId)}"]`);
+        buildTargetId = '';
+      }
+    } else {
+      body.innerHTML = renderLoreTab();
+    }
   }
 
   function scrollToSelector(selector) {
@@ -820,27 +893,41 @@
   }
 
   /* ==================== 开关与事件绑定 ==================== */
+  function clearBuildView() {
+    buildRevealed = false;
+    buildTargetId = '';
+  }
+
+  function setActiveTab(tab) {
+    if (tab !== activeTab) clearBuildView();
+    activeTab = tab;
+  }
+
+  function setBuildSub(sub) {
+    if (sub !== buildSub) clearBuildView();
+    buildSub = sub;
+  }
+
   function open(tab, targetId) {
     if (!ctx) return;
     const modal = $('compendium-modal');
     if (!modal) return;
-    if (tab && (tab === 'achievements' || tab === 'builds' || tab === 'lore')) {
-      activeTab = tab;
-    }
+    if (tab === 'achievements' || tab === 'builds' || tab === 'lore') setActiveTab(tab);
     if (targetId) {
       if (activeTab === 'lore' && loreById.has(targetId)) {
         loreQuery = '';
+        loreQueryFromTag = false;
         loreUnreadOnly = false;
         loreSelectedId = targetId;
         const entry = loreById.get(targetId);
         if (entry) loreCollapsedCats.delete(entry.category);
       } else if (activeTab === 'builds') {
-        if (targetId.startsWith('ar-')) {
-          buildSub = 'arsenal';
+        setBuildSub(targetId.startsWith('ar-') ? 'arsenal' : 'builds');
+        buildTargetId = targetId;
+        if (buildSub === 'arsenal') {
           arsenalSlot = 'all';
           arsenalQuery = '';
         } else {
-          buildSub = 'builds';
           buildTag = 'all';
           buildQuery = '';
         }
@@ -861,11 +948,7 @@
     }
     renderBody();
     if (targetId && activeTab === 'achievements') scrollToSelector(`[data-ach-card="${CSS.escape(targetId)}"]`);
-    else if (targetId && activeTab === 'builds') {
-      scrollToSelector(targetId.startsWith('ar-')
-        ? `[data-ar-card="${CSS.escape(targetId)}"]`
-        : `[data-bd-card="${CSS.escape(targetId)}"]`);
-    }
+    else if (targetId && activeTab === 'builds' && isBuildPageMasked()) scrollToSelector(`[data-bd-masked="${buildSub}"]`);
     const activeTabBtn = modal.querySelector(`[data-cp-tab="${activeTab}"]`);
     (activeTabBtn || $('compendium-close'))?.focus({ preventScroll: true });
   }
@@ -875,7 +958,10 @@
     const modal = $('compendium-modal');
     openFlag = false;
     loreDrawerOpen = false;
+    resetSpoilerReveals();
+    buildTargetId = '';
     if (modal) modal.hidden = true;
+    $('compendium-body')?.replaceChildren();
     ctx?.onOpenChange?.(false);
     if (restoreFocus) {
       const target = returnFocusEl && returnFocusEl.isConnected ? returnFocusEl : $('compendium-btn');
@@ -890,6 +976,7 @@
     modal.dataset.bound = '1';
 
     modal.addEventListener('click', e => {
+      if (!openFlag) return;
       if (e.target === modal) { close(true); return; }
       const el = e.target.closest('button,[data-wiki-drawer-close]');
       if (!el) return;
@@ -900,7 +987,7 @@
         return;
       }
       if (el.dataset.cpTab) {
-        activeTab = el.dataset.cpTab;
+        setActiveTab(el.dataset.cpTab);
         renderBody();
         return;
       }
@@ -934,7 +1021,9 @@
         return;
       }
       if (el.dataset.achReveal) {
-        revealedAch.add(el.dataset.achReveal);
+        const id = el.dataset.achReveal;
+        if (activeTab !== 'achievements' || !isSpoilerFree()) return;
+        revealedAch.add(id);
         const list = $('cp-ach-list');
         if (list) list.innerHTML = renderAchievementRows(evalAllAchievements());
         return;
@@ -944,7 +1033,7 @@
         renderBody();
         return;
       }
-      if (el.dataset.achCp) {
+      if (el.dataset.achCp && !isSpoilerFree()) {
         achCpFilter = achCpFilter === el.dataset.achCp ? '' : el.dataset.achCp;
         renderBody();
         return;
@@ -967,7 +1056,13 @@
 
       // 流派板块交互
       if (el.dataset.bdSub) {
-        buildSub = el.dataset.bdSub;
+        setBuildSub(el.dataset.bdSub);
+        renderBody();
+        return;
+      }
+      if (el.dataset.bdReveal) {
+        if (activeTab !== 'builds' || el.dataset.bdReveal !== buildSub || !isBuildPageMasked()) return;
+        buildRevealed = true;
         renderBody();
         return;
       }
@@ -984,7 +1079,7 @@
 
       // 资料库 Wiki 交互
       if (el.dataset.wikiSelect) {
-        selectLoreEntry(el.dataset.wikiSelect, true);
+        selectLoreEntry(loreEntryId(el.dataset.wikiSelect));
         return;
       }
       if (el.dataset.wikiCat) {
@@ -1007,7 +1102,9 @@
         return;
       }
       if (el.dataset.wikiToggleRead) {
-        ctx.loreStore.toggle(el.dataset.wikiToggleRead);
+        const id = loreEntryId(el.dataset.wikiToggleRead);
+        if (!id) return;
+        ctx.loreStore.toggle(id);
         syncTabBadges();
         const tree = $('cp-wiki-tree');
         if (tree) tree.innerHTML = renderWikiTree();
@@ -1018,7 +1115,10 @@
         return;
       }
       if (el.dataset.wikiReveal) {
-        revealedLore.add(el.dataset.wikiReveal);
+        const id = loreEntryId(el.dataset.wikiReveal);
+        const entry = loreById.get(id);
+        if (activeTab !== 'lore' || id !== loreSelectedId || !entry || !isLoreMasked(entry)) return;
+        revealedLore.add(id);
         const tree = $('cp-wiki-tree');
         if (tree) tree.innerHTML = renderWikiTree();
         const reader = $('cp-wiki-reader');
@@ -1041,6 +1141,7 @@
       }
       if (el.dataset.wikiTag) {
         loreQuery = el.dataset.wikiTag;
+        loreQueryFromTag = true;
         loreDrawerOpen = true;
         renderBody();
         return;
@@ -1061,6 +1162,7 @@
 
     // 输入框局部刷新（避免重绘销毁 input 导致输入法失焦）
     modal.addEventListener('input', e => {
+      if (!openFlag) return;
       const target = e.target;
       if (!(target instanceof HTMLInputElement)) return;
       if (target.id === 'cp-ach-search') {
@@ -1077,6 +1179,7 @@
         if (grid) grid.innerHTML = renderArsenalCards();
       } else if (target.id === 'cp-wiki-search') {
         loreQuery = target.value;
+        loreQueryFromTag = false;
         const tree = $('cp-wiki-tree');
         if (tree) tree.innerHTML = renderWikiTree();
       }
@@ -1111,6 +1214,7 @@
     }
     achCatById = new Map((ctx.achievements?.categories || []).map(c => [c.id, c]));
     loreById = new Map((ctx.lore?.entries || []).map(e => [e.id, e]));
+    loreNumberById = new Map((ctx.lore?.entries || []).map((e, i) => [e.id, String(i + 1)]));
     loreCatById = new Map((ctx.lore?.categories || []).map(c => [c.id, c]));
     cpById = new Map((ctx.checkpoints || []).map(cp => [cp.id, cp]));
 
@@ -1121,8 +1225,8 @@
 
   function refresh() {
     if (!ctx) return;
-    syncTabBadges();
     if (openFlag) renderBody();
+    else syncTabBadges();
   }
 
   window.PBZCompendium = {
@@ -1131,6 +1235,7 @@
     close,
     isOpen: () => openFlag,
     refresh,
+    resetSpoilerReveals,
     stats: computeStats,
   };
 })();
