@@ -37,26 +37,48 @@ let collectLegendExpanded=false;
 const LIGHTS_KEY='pbz_lights_v1';
 let lightsOn=(()=>{try{return localStorage.getItem(LIGHTS_KEY)!=='0'}catch{return true}})();
 const SPOILER_KEY='pbz_spoiler_free_v1';
+const SPOILER_RESET_KEY='pbz_spoiler_reset_v1';
 let spoilerFree=(()=>{try{return localStorage.getItem(SPOILER_KEY)==='1'}catch{return false}})();
-let revealedQuestId=null;
-function setSpoilerFree(next){
- spoilerFree=Boolean(next);
- revealedQuestId=null;
- if(spoilerFree)leaveThread();
- try{localStorage.setItem(SPOILER_KEY,spoilerFree?'1':'0')}catch{}
- showToast(spoilerFree?'防剧透已开启：仅展示无剧透红线，隐藏剧情与未到阶段':'防剧透已关闭：恢复完整攻略视图');
- update();
+let revealedQuestId=null,revealedMode=null,pendingModeHash='',lastProtectedStage=-1;
+const getGateState=()=>PBZOverview.gateState(done,spoilerFree);
+const modeDetailsVisible=()=>!spoilerFree||revealedMode===PBZModes.state.mode;
+const isRegionLocked=(region,gs=getGateState())=>spoilerFree&&PBZOverview.isFutureRegion(region,gs.index);
+const isMapRegionLocked=(region,gs)=>isRegionLocked(region,gs)&&!(PBZModes.state.mode!=='quest'&&modeDetailsVisible());
+function resetSpoilerReveals(){
+ revealedQuestId=null;revealedMode=null;pendingModeHash='';
+ PBZOverview.resetSpoilerReveals();
+ PBZCompendium.resetSpoilerReveals();
+ if(spoilerFree){leaveThread();model.spot=null}
+}
+function syncSpoilerReset(){
+ resetSpoilerReveals();
+ if(!spoilerFree)return;
+ try{localStorage.setItem(SPOILER_RESET_KEY,`${PBZProgress.getActiveSlot().id}|${Date.now()}`)}
+ catch(error){console.warn('无法同步防剧透遮罩',error)}
+}
+function setSpoilerFree(next,{persist=true,notify=true}={}){
+ if(spoilerFree===next)return;
+ const resumeMode=!next&&pendingModeHash&&pendingModeHash===location.hash;
+ spoilerFree=next;
+ resetSpoilerReveals();
+ if(!next&&model.spot?.safe){
+  const {id,quest}=model.spot;
+  const pin=byId.get(quest)?.pins.find(([pinId])=>pinId===id);
+  model.spot={...model.spot,label:pin?.[1]||pinNames.get(id)||marks[id][3],safe:false};
+ }
+ if(persist){
+  try{localStorage.setItem(SPOILER_KEY,spoilerFree?'1':'0')}
+  catch(error){console.warn('无法保存防剧透设置',error)}
+ }
+ if(notify)showToast(spoilerFree?'防剧透已开启：未到阶段和详细攻略已遮罩':'防剧透已关闭：恢复完整攻略视图');
+ if(resumeMode){applyHash(true);return}
+ update(({panel})=>{if(!model.scope)fitWorld(panel)});
 }
 const LATE_STAGE_QUESTS={cry:1,red:1,chaos:1,'fist-heart':2,'use-against-them':2,mindseal:2};
-function isFutureQuest(q,gs){
- if(!spoilerFree||!gs.gate||gs.index>=2)return false;
- if(q.kind==='主线'){
-  const ci=MAIN_CHAPTERS.indexOf(q.id),ai=MAIN_CHAPTERS.indexOf(gs.gate.anchorQuest);
-  return ci>ai&&ai>=0;
- }
- const minPhase=LATE_STAGE_QUESTS[q.id];
- if(minPhase&&gs.index<minPhase)return true;
- return PBZOverview.isFutureRegion(marks[q.pins[0][0]][0],gs.index);
+function isFutureQuest(q,gs=getGateState()){
+ if(!spoilerFree||!q||!gs.gate)return false;
+ if(q.kind==='主线')return MAIN_CHAPTERS.indexOf(q.id)>MAIN_CHAPTERS.indexOf(gs.gate.anchorQuest);
+ return gs.index<(LATE_STAGE_QUESTS[q.id]||0)||isRegionLocked(marks[q.pins[0][0]][0],gs);
 }
 const compactCollectLegend=()=>small()&&Boolean(activeCollectQuest()&&model.spot)&&size.h<=600;
 const isLegendCollapsed=()=>compactCollectLegend()?!collectLegendExpanded:small()&&thread?!thread.legendExpanded:legendCollapsed;
@@ -87,8 +109,16 @@ function fitScale(bounds,box=safe()){const [l,t,r,d]=bounds;return Math.min((box
 const minZoom=()=>Math.min(fitScale(FULL_BOUNDS)/1.2,thread?.fitMinimum??Infinity),maxZoom=()=>Math.max(minZoom(),fitScale(REGION_BOX));
 function fit(bounds,limit=Infinity,b=safe()){cancelMotion();const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;layoutCam={...cam};applyCamera();if(fingers.size)start()}
 function fitRegion(r,panel){const [x,y]=sheet[r];fit([x+REGION_BOX[0],y+REGION_BOX[1],x+REGION_BOX[2],y+REGION_BOX[3]],maxZoom(),modeBox(panel))}
-function home(){model.scope=0;model.region=0;clear(({panel})=>fit(FULL_BOUNDS,maxZoom(),modeBox(panel)))}
-function seekRegion(r){model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';clear(({panel})=>fitRegion(r,panel))}
+function fitWorld(panel){
+ const visible=Object.entries(sheet).filter(([r])=>!isMapRegionLocked(+r)).map(([,center])=>center);
+ const xs=visible.map(([x])=>x),ys=visible.map(([,y])=>y);
+ const bounds=visible.length===Object.keys(sheet).length?FULL_BOUNDS:[
+  Math.min(...xs)+REGION_BOX[0],Math.min(...ys)+REGION_BOX[1],Math.max(...xs)+REGION_BOX[2],Math.max(...ys)+REGION_BOX[3]
+ ];
+ fit(bounds,maxZoom(),modeBox(panel));
+}
+function home(){model.scope=0;model.region=0;clear(({panel})=>fitWorld(panel))}
+function seekRegion(r){if(isMapRegionLocked(r))return;model.scope=r;model.region=r;if(!baseVisible().length)model.kind='全部';clear(({panel})=>fitRegion(r,panel))}
 const scene=$('scene'),ink=$('ink'), reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const CAMERA_RESPONSE_MS=55, INPUT_IDLE_MS=100;
 let layoutCam={...cam}, target=null, frame=0, idle=0, lastFrame=0, inputQuiet=true, lastInkScale=NaN, lastLod='';
@@ -182,7 +212,15 @@ function paintCamera(now){
  applyCamera(matrix);
  if(!target&&inputQuiet&&!fingers.size){refreshRegionTabs(matrix);zoomButtons(cam.k)}
 }
-function formTerrain(){const roads=passages.map(([a,b])=>`<path class="passage-casing" d="M${sheet[a]}L${sheet[b]}"/><path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');$('terrain').innerHTML=roads+Object.entries(sheet).map(([r,[x,y]])=>`<g class="terrain-region region-${r}" transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('')}
+let terrainVisibility='';
+function formTerrain(gs=getGateState()){
+ const areas=Object.entries(sheet).filter(([r])=>!isMapRegionLocked(+r,gs));
+ const visible=new Set(areas.map(([r])=>+r)),key=[...visible].join(',');
+ if(key===terrainVisibility)return;
+ terrainVisibility=key;
+ const roads=passages.filter(([a,b])=>visible.has(a)&&visible.has(b)).map(([a,b])=>`<path class="passage-casing" d="M${sheet[a]}L${sheet[b]}"/><path class="passage" d="M${sheet[a]}L${sheet[b]}"/>`).join('');
+ $('terrain').innerHTML=roads+areas.map(([r,[x,y]])=>`<g class="terrain-region region-${r}" transform="translate(${x-.88*128} ${y-.88*128}) scale(.88)">${terrain[r].map((d,i)=>`<path class="contour-${i}" fill-rule="evenodd" d="${d}"/>`).join('')}</g>`).join('');
+}
 const place=(x,y,w,h,taken,center=false,avoid=null)=>PBZLayout.place(x,y,w,h,taken,size,center,avoid);
 function legendBottom(){
  const lg=$('legend');
@@ -217,8 +255,9 @@ PBZPopup.init({
  neighbors,kindIco:KIND_ICO,regions,marks,pinPlace,
  done,stepDone,clDone:PBZModes.clDone,model,questSteps,collectiblesByQuest,
  isSpoilerFree:()=>spoilerFree,
+ getGateState,isRegionLocked,
  isQuestRevealed:id=>revealedQuestId===id,
- isFutureQuest:q=>isFutureQuest(q,PBZOverview.gateState(done))
+ isFutureQuest
 });
 const doneCaption=PBZPopup.doneCaption;
 const renderSteps=PBZPopup.renderSteps;
@@ -244,7 +283,7 @@ function leaveThread(){
 }
 function toggleThread(trigger){
  if(thread){leaveThread();update();if(!trigger.isConnected)$('popup').querySelector('[data-thread-toggle]')?.focus();return}
- if(PBZModes.state.mode!=='quest'||!model.picked)return;
+ if(spoilerFree||PBZModes.state.mode!=='quest'||!model.picked)return;
  thread={camera:{...cam},layout:{...layoutCam},viewport:[size.w,size.h],group:null,expanded:$('popup').classList.contains('expanded'),selection:
   {picked:model.picked,pin:model.pin,edge:model.edge,open:model.open,spot:model.spot}};
  $('popup').classList.remove('expanded');
@@ -312,7 +351,7 @@ function renderPopup(){
 function regionLabel(r,cx,cy,taken,overview,counts){
  const x=sx(cx),y=sy(cy-80);
  const n=regions[r],active=model.scope===r,fs=small()?13:17;
- const label=overview?`${n} · ${counts?.get(r)??(counts?0:quests.filter(q=>hasRegion(q,r)).length)}`:n;
+ const label=overview?`${n} · ${counts?.get(r)??(counts?0:quests.filter(q=>hasRegion(q,r)&&!isFutureQuest(q)).length)}`:n;
  const w=Math.ceil(textWidth(label,fs)+label.length*fs*.12)+12,h=overview?26:25;
  const b=place(x,y,w,h,taken,true),ox=b.x+w/2,oy=b.y+h/2;
  const skin=overview?' area-count':'';
@@ -321,21 +360,24 @@ function regionLabel(r,cx,cy,taken,overview,counts){
 function draw(view=modeView(),controls=measureControls()){
  const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r],#map [data-sr-step],#map [data-cl-focus],#map [data-collect-site]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r','data-sr-step','data-cl-focus','data-collect-site'].includes(a.name));
  $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${layoutCam.k})`);
- const taken=controls.boxes,mode=PBZModes.state.mode,summarize=mode==='collect'&&small()&&!model.scope;
+ const taken=controls.boxes,mode=PBZModes.state.mode,summarize=!view.locked&&mode==='collect'&&small()&&!model.scope;
+ const gs=getGateState();
  const flow=mode==='quest'?threadView():null;
  const overview=!flow&&mode==='quest'&&regionalOverview(),counts=summarize?new Map():null;
  if(counts)for(const c of view.items)counts.set(c.region,(counts.get(c.region)||0)+1);
- const baseQs=flow?quests.filter(q=>flow.nodes.has(q.id)):overview||mode!=='quest'?[]:baseVisible(),baseSet=new Set(baseQs.map(q=>q.id));
+ const baseQs=flow?quests.filter(q=>flow.nodes.has(q.id)):overview||mode!=='quest'?[]:baseVisible().filter(q=>canPlotQuest(q,gs));
+ const baseSet=new Set(baseQs.map(q=>q.id));
  const selected=model.picked,near=neighbors(selected),nearIds=new Set(near.map(e=>e.id));
  const guestQs=!flow&&selected?quests.filter(q=>!baseSet.has(q.id)&&hasRegion(q,model.scope)&&(!overview&&(q.id===selected||nearIds.has(q.id))||q.id===selected&&isCollectQuest(q))):[];
  const pts=new Map();
  const popBox=flow&&!isModal()&&!$('popup').hidden?controlRect($('popup')):null;
  if(popBox)taken.push(popBox);
  for(const q of baseQs){const [x,y]=mapPoint((flow?threadAnchor(q):regionalEntry(q)||baseAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
- $('areas').innerHTML=Object.entries(sheet).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview||summarize,counts)).join('');
- if(mode!=='quest')PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
- else drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow});
- const activeStep=mode==='speedrun'?view.steps[view.index]:null;
+ $('areas').innerHTML=Object.entries(sheet).filter(([r])=>!isMapRegionLocked(+r,gs)).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview||summarize,counts)).join('');
+ if(mode==='quest')drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow,gs});
+ else if(!view.locked)PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
+ else{$('labels').replaceChildren();$('lines').replaceChildren()}
+ const activeStep=mode==='speedrun'&&!view.locked?view.steps[view.index]:null;
  const hasModeLabel=mode==='collect'&&!summarize&&Boolean(view.locatedCollect)
   ||Boolean(activeStep&&model.spot?.id===activeStep.pinId&&(!model.scope||marks[activeStep.pinId][0]===model.scope));
  if(flow)$('spot').replaceChildren();else renderSpot(!hasModeLabel);
@@ -372,12 +414,15 @@ const GATE_NOTE={now:g=>`${g.short}前必清`,later:g=>`${g.short}前完成`,mis
 function questNodeLabel(q,entry,checked,guest,junction,light){
  return `${q.kind}：${q.name}${entry?'（本区地点）':''}${checked?'（已完成）':''}${light?'，'+GATE_NOTE[light.state](light.gate):''}${guest?'，跨类关联':''}${junction?'，脉络交汇':''}`;
 }
-function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
+function canPlotQuest(q,gs){
+ const pin=(regionalEntry(q)||baseAnchor(q))[0];
+ return !isFutureQuest(q,gs)&&!isRegionLocked(marks[pin][0],gs);
+}
+function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow,gs}){
  const ns=[];
- const gs=PBZOverview.gateState(done);
  const gates=lightsOn&&!flow?gs.byQuest:null;
- const hideWires=spoilerFree&&selected&&revealedQuestId!==selected;
- const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id),entry=!flow&&regionalEntry(q),light=gates?.get(q.id)||null,hasWarn=!flow&&(Boolean(q.warning)||Boolean(light));const masked=!flow&&!isDone&&revealedQuestId!==q.id&&isFutureQuest(q,gs);const name=masked?(q.kind==='主线'?`${q.num} 后续主线`:light?'后续红线任务':'后续探索'):(q.kind==='主线'?q.num+' ':'')+q.name+(entry?' · 本区地点':''),w=Math.ceil(textWidth(name,12.5))+28+(hasWarn?7:0);const b=place(x,y,w,24,taken);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
+ const hideWires=spoilerFree;
+ const renderNode=(q,guest)=>{const [x,y]=pts.get(q.id),c=colors[q.kind],isDone=done.has(q.id),entry=!flow&&regionalEntry(q),light=gates?.get(q.id)||null,hasWarn=!flow&&(Boolean(q.warning)||Boolean(light));const name=(q.kind==='主线'?q.num+' ':'')+q.name+(entry?' · 本区地点':''),w=Math.ceil(textWidth(name,12.5))+28+(hasWarn?7:0);const b=place(x,y,w,24,taken);const tx=clamp(x,b.x,b.x+w),ty=clamp(y,b.y,b.y+24);
   const mark=q.kind==='主线'?`<circle cx="${x}" cy="${y}" r="5.6"/><circle cx="${x}" cy="${y}" r="2.1" fill="#14181b" stroke="none"/>`:q.kind==='迷局'?`<path d="M${x} ${y-5.8}l5.8 5.8-5.8 5.8-5.8-5.8Z"/>`:q.kind==='收集'?`<path d="M${x} ${y-5.5}l5.2 9h-10.4Z"/>`:`<rect x="${x-4.5}" y="${y-4.5}" width="9" height="9" rx="1.5"/>`;
   const halo=selected===q.id?`<circle class="halo" cx="${x}" cy="${y}" r="11"/>`:'';
   const plate=q.kind==='主线'
@@ -387,7 +432,7 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
    :q.kind==='收集'
    ?`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="5"/><rect class="plate-accent" x="${b.x}" y="${b.y+4}" width="2.5" height="16" rx="1.2"/>`
    :`<rect class="nameplate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="2"/><line class="scroll-rod" x1="${b.x+1}" y1="${b.y-1.5}" x2="${b.x+1}" y2="${b.y+25.5}"/><line class="scroll-rod" x1="${b.x+w-1}" y1="${b.y-1.5}" x2="${b.x+w-1}" y2="${b.y+25.5}"/>`;
-  const nodeIco=`<use class="node-ico" href="#ico-${isDone?'check':masked?'shield':KIND_ICO[q.kind]}" x="${b.x+7}" y="${b.y+5.5}" width="13" height="13"/>`;
+  const nodeIco=`<use class="node-ico" href="#ico-${isDone?'check':KIND_ICO[q.kind]}" x="${b.x+7}" y="${b.y+5.5}" width="13" height="13"/>`;
   const px=b.x+w-6.5,py=b.y+12;
   const warnPip=light?.state==='now'?`<circle class="gate-pip now" cx="${px}" cy="${py}" r="3.3"/>`:light?.state==='later'?`<circle class="gate-pip later" cx="${px}" cy="${py}" r="3"/>`:light?`<circle class="gate-pip missed" cx="${px}" cy="${py}" r="3.1"/><path class="gate-slash" d="M${px-2.2} ${py+2.2}L${px+2.2} ${py-2.2}"/>`:hasWarn?`<circle class="warn-pip" cx="${px}" cy="${py}" r="2.6"/>`:'';
   const dimmed=!flow&&selected&&q.id!==selected&&(hideWires||!nearIds.has(q.id));
@@ -396,9 +441,9 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
   const point=flow?`${ring}<circle class="thread-point" cx="${x}" cy="${y}" r="4"/>`:`${halo}<g fill="${c}" stroke="#121619" stroke-width="1.6">${mark}</g>`;
   const nameplate=flow?`<rect class="nameplate thread-plate" x="${b.x}" y="${b.y}" width="${w}" height="24" rx="5"/>`:plate;
   const location=esc((flow?threadAnchor(q):entry||anchor(q))[1]);
-  const ariaLabel=masked?`${q.kind}：${name}，尚未到达阶段（防剧透已隐去名称）`:questNodeLabel(q,entry,isDone,guest,junction,light);
-  const titleText=masked?`${q.kind} · ${name} · 防剧透已隐藏后续章节名称`:`${q.kind} · ${q.name} · ${location}${light?' · '+GATE_NOTE[light.state](light.gate):hasWarn?' · 含易错过提醒':''}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}`;
-  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}${hasWarn?' has-warn':''}${light?' gate-'+light.state:''}${masked?' spoiler-masked':''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${esc(ariaLabel)}"><title>${titleText}</title><path data-map-scale class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark" data-ax="${x}" data-ay="${y}">${point}</g><g class="plate" data-ax="${tx}" data-ay="${ty}">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text>${warnPip}</g></g>`);
+  const ariaLabel=questNodeLabel(q,entry,isDone,guest,junction,light);
+  const titleText=`${q.kind} · ${esc(q.name)}${spoilerFree?'':' · '+location}${light?' · '+GATE_NOTE[light.state](light.gate):hasWarn?' · 含易错过提醒':''}${junction?' · 交汇：'+[...joined].map(esc).join('、'):''}`;
+  ns.push(`<g role="button" tabindex="0" data-pick="${q.id}" class="qnode k-${q.kind} ${selected===q.id?'picked':''} ${guest?'guest':''} ${isDone?'done':''} ${dimmed?'unrelated':''}${entry?' regional-entry':''}${hasWarn?' has-warn':''}${light?' gate-'+light.state:''}" data-anchor-pin="${(flow?threadAnchor(q):entry||anchor(q))[0]}" aria-label="${esc(ariaLabel)}"><title>${titleText}</title><path data-map-scale class="lead" d="M${x} ${y}L${tx} ${ty}"/><g class="node-mark" data-ax="${x}" data-ay="${y}">${point}</g><g class="plate" data-ax="${tx}" data-ay="${ty}">${nameplate}${nodeIco}<text x="${b.x+23}" y="${b.y+16}">${name}</text>${warnPip}</g></g>`);
  };
  for(const q of baseQs)renderNode(q,false);
  if(!hideWires)for(const q of guestQs){const [x,y]=mapPoint((regionalEntry(q)||guestAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);renderNode(q,true)}
@@ -415,7 +460,7 @@ function drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow}){
 }
 function drawCollectSites(){
  const layer=$('collect-sites'),quest=activeCollectQuest();
- if(!quest){layer.replaceChildren();return}
+ if(!quest||spoilerFree&&revealedQuestId!==quest.id){layer.replaceChildren();return}
  const project=id=>{const [x,y]=mapPoint(id);return [sx(x),sy(y)]};
  const origin=collectOrigin(quest)[0],start=project(origin),lines=[],nodes=[];
  for(const [id,label] of new Map(quest.pins)){
@@ -501,23 +546,41 @@ function syncLegend(measure=true){
  status.innerHTML=model.hideDone?`<span>${label}</span><span class="lg-status-acts"><button type="button" class="lg-clear" data-lg-clear>复位</button></span>`:'';
  if(measure)syncLegendBottom();
 }
-function syncRegionBar(){
+function syncRegionBar(gs){
  const cur=String(model.scope||0);
  document.querySelectorAll('#region-bar [data-region-jump]').forEach(b=>{
   const on=b.dataset.regionJump===cur;
   b.setAttribute('aria-pressed',String(on));
+  b.hidden=isMapRegionLocked(+b.dataset.regionJump,gs);
  });
 }
-function modeView(){return PBZModes.view(model.scope,regions,marks,model.spot?.collectId)}
+function modeView(){
+ return PBZModes.view(model.scope,regions,marks,model.spot?.collectId,{locked:!modeDetailsVisible(),canConceal:spoilerFree});
+}
 function update(beforeDraw){
+ const gs=getGateState();
+ if(spoilerFree&&gs.index<lastProtectedStage)resetSpoilerReveals();
+ lastProtectedStage=spoilerFree?gs.index:-1;
+ if(isMapRegionLocked(model.scope||model.region,gs)){
+  model.scope=0;model.region=0;model.spot=null;
+  beforeDraw=({panel})=>fitWorld(panel);
+ }
+ if(spoilerFree&&model.spot&&!modeDetailsVisible()){
+  const {id,quest,safe}=model.spot;
+  const reveal=Boolean(revealedQuestId&&quest===revealedQuestId);
+  if(!(safe&&!isFutureQuest(byId.get(quest),gs)||reveal)||isRegionLocked(marks[id][0],gs))model.spot=null;
+ }
+ if(spoilerFree&&model.pin&&isRegionLocked(marks[model.pin][0],gs))model.pin=0;
+ formTerrain(gs);
  const view=modeView();
  document.querySelectorAll('#modes [data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===PBZModes.state.mode)));
- syncRegionBar();
+ syncRegionBar(gs);
  const atlas=$('atlas');
  atlas.dataset.mode=PBZModes.state.mode;
  atlas.dataset.filter=model.kind;
  atlas.dataset.scope=model.scope?'region':'world';
  atlas.dataset.spoilerFree=spoilerFree?'true':'false';
+ atlas.dataset.modeLocked=String(Boolean(view.locked));
  atlas.classList.toggle('thread-open',Boolean(thread));
  atlas.classList.toggle('has-pick',Boolean(model.picked));
  syncLod();
@@ -528,6 +591,7 @@ function update(beforeDraw){
  beforeDraw?.(controls);renderPopup();draw(view,controls);
  PBZOverview?.refresh();
  PBZCompendium?.refresh();
+ PBZSearch.refresh();
 }
 const POPUP_SHARE={peek:'18%',half:'46%',full:'82%'};
 const MODE_DRAWER_H={peek:'112px',half:'40%',full:'78%'};
@@ -552,15 +616,16 @@ function cycleModeSheet(){
  setModeSheet(cur==='half'?'full':cur==='full'?'peek':'half');
 }
 function modeSheetHeight(stage=$('mode-panel')?.dataset.sheet||'half'){
- return stage==='peek'?112:size.h*(stage==='full'?0.78:0.4);
+ return !modeDetailsVisible()||stage==='peek'?112:size.h*(stage==='full'?0.78:0.4);
 }
-function setMode(nextMode){
- const previousMode=PBZModes.state.mode;
- if(previousMode===nextMode)return;
+function activateMode(nextMode){
+ if(PBZModes.state.mode===nextMode)return false;
  PBZModes.state.mode=nextMode;
+ revealedMode=null;pendingModeHash='';
  if(nextMode!=='quest')setModeSheet('half');
- clear();
+ return true;
 }
+function setMode(nextMode){if(activateMode(nextMode))clear()}
 function modeBox(panel=controlRect($('mode-panel'))){
  const box=safe();
  if(!panel||PBZModes.state.mode==='quest')return box;
@@ -585,7 +650,7 @@ function focusModePin(spot){
 }
 function focusSpeedrunStep(idx){
  const {route,steps}=modeView();
- if(!steps.length)return;
+ if(!steps?.length)return;
  if(small()&&$('mode-panel').dataset.sheet==='full')setModeSheet('half');
  const index=clamp(idx,0,steps.length-1),step=steps[index];
  PBZModes.state.routeId=route.id;PBZModes.state.stepId=step.id;
@@ -593,7 +658,7 @@ function focusSpeedrunStep(idx){
  $('mode-panel').querySelector('.sr-step.active')?.scrollIntoView({block:'nearest'});
 }
 function focusCollectItem(itemId){
- const item=modeView().items.find(c=>c.id===itemId);
+ const item=modeView().items?.find(c=>c.id===itemId);
  if(!item)return;
  if(small()&&$('mode-panel').dataset.sheet==='full')setModeSheet('half');
  focusModePin({id:item.pinId,label:item.name,quest:item.questId,collectId:item.id});
@@ -669,16 +734,22 @@ function reopenSpot(){
  const q=byId.get(model.spot?.quest);
  if(!q)return;
  const sameQuestView=activeCollectQuest()===q;
- PBZModes.state.mode='quest';model.picked=q.id;model.open=true;
+ activateMode('quest');model.picked=q.id;model.open=true;
  model.pin=isCollectQuest(q)?collectOrigin(q)[0]:q.pins.some(([id])=>id===model.spot.id)?model.spot.id:0;
  if(!sameQuestView){update();return}
  renderPopup();
  const body=$('popup').querySelector('.p-body');if(body)body.scrollTop=collectPopupScroll;
  $('popup').querySelector('[data-locate].active')?.focus({preventScroll:true});
 }
-function focusSpot(pinId,label,ownerId,moveAnchor=false){
+function focusSpot(pinId,label,ownerId,moveAnchor=false,fromGuide=false){
  const owner=byId.get(ownerId);
- if(isCollectQuest(owner)&&activeCollectQuest()===owner){focusCollectSite(pinId,label,owner);return}
+ if(!owner||!marks[pinId])return;
+ const safe=spoilerFree&&revealedQuestId!==ownerId;
+ if(spoilerFree&&isRegionLocked(marks[pinId][0]))return;
+ const pinIndex=owner.pins.findIndex(([id])=>id===pinId);
+ if(safe&&(isFutureQuest(owner)||!fromGuide&&(isCollectQuest(owner)||pinIndex<0)))return;
+ if(safe)label=pinIndex<0?'关联地点':`地点 ${pinIndex+1}`;
+ if(!safe&&isCollectQuest(owner)&&activeCollectQuest()===owner){focusCollectSite(pinId,label,owner);return}
  model.picked=ownerId;model.edge=-1;
  if(isCollectQuest(owner))model.pin=collectOrigin(owner)[0];
  else{
@@ -687,25 +758,27 @@ function focusSpot(pinId,label,ownerId,moveAnchor=false){
   if(moveAnchor||owner.pins.some(([p])=>p===pinId))model.pin=pinId;
   else if(marks[model.pin]?.[0]!==model.region)model.pin=0;
  }
- model.spot={id:pinId,label,quest:ownerId};
+ model.spot={id:pinId,label,quest:ownerId,safe};
  if(isModal())model.open=false;
  if(small())setPopupSheet('half');
  const [x,y]=mapPoint(pinId);fit([x-110,y-90,x+110,y+90],maxZoom(),visibleSpotBox());update();
 }
 function notifyBacktrackUnlock(id){
  if(!done.has(id))return;
- const unlocked=PBZOverview.unlockedByQuest(id,done,{safe:spoilerFree,isFutureQuest:q=>isFutureQuest(q,PBZOverview.gateState(done))});
+ const unlocked=PBZOverview.unlockedByQuest(id,done,{safe:spoilerFree,isFutureQuest});
  if(!unlocked.length)return;
  const names=unlocked.slice(0,2).map(x=>`《${x.quest.name}》`).join('、');
  showToast(unlocked.length<=2?`已解锁回溯：${names}`:`已解锁 ${unlocked.length} 项回溯：${names} 等（可在手札查看）`);
 }
 function toggleQuestWithHint(id){
+ if(!done.has(id)&&isFutureQuest(byId.get(id))){showToast('尚未到此阶段，不能标记此任务完成');return false}
  toggleQuestProgress(id);
  notifyBacktrackUnlock(id);
+ return true;
 }
 function toggleDone(button){
  const id=button.dataset.done,q=byId.get(id);
- toggleQuestWithHint(id);
+ if(!toggleQuestWithHint(id))return;
  // 筛选会改变可见节点，脉络排版依赖卡片大小，关口锚点、成员任务或回溯前置会改变地图灯态与详情提示，均按完整视图更新。
  const affectsGates=CHECKPOINTS.some(cp=>cp.anchorQuest===id||cp.quests.includes(id));
  const affectsBacktrack=PBZOverview.hasBacktrackLinks(id);
@@ -750,18 +823,32 @@ function togglePopupPreservingScroll(fn,focusSelector){
 }
 function refreshProgress(event){
  if(event.type==='pageshow'&&!event.persisted)return;
- const changed=PBZProgress.sync(event.type==='storage'?event:null);
- if(!changed.length)return;
- if(changed.includes('slots'))revealedQuestId=null;
- if(changed.includes('slots')||changed.includes(PBZModes.state.mode)||changed.includes('collect')||changed.includes('qstep'))update();
- else{PBZOverview?.refresh();PBZCompendium?.refresh()}
+ const storage=event.type==='storage';
+ const slot=PBZProgress.getActiveSlot().id;
+ const changed=PBZProgress.sync(storage?event:null);
+ if(storage&&event.key===SPOILER_KEY&&event.storageArea===localStorage){
+  setSpoilerFree(event.newValue==='1',{persist:false,notify:false});
+  return;
+ }
+ if(!storage){
+  resetSpoilerReveals();
+  try{setSpoilerFree(localStorage.getItem(SPOILER_KEY)==='1',{persist:false,notify:false})}
+  catch(error){console.warn('无法读取防剧透设置',error)}
+  update();return;
+ }
+ if(event.key===SPOILER_RESET_KEY&&event.newValue?.split('|')[0]===slot&&event.storageArea===localStorage){
+  resetSpoilerReveals();update();return;
+ }
+ if(changed.includes('slots')&&slot!==PBZProgress.getActiveSlot().id)resetSpoilerReveals();
+ if(changed.some(key=>['slots','quest','qstep','collect','speedrun'].includes(key)))update();
+ else if(changed.length){PBZOverview.refresh();PBZCompendium.refresh()}
 }
 window.addEventListener('storage',refreshProgress);
 window.addEventListener('pageshow',refreshProgress);
-function changeFilter(k){leaveThread();if(k!==model.kind){layoutCam={...cam};applyCamera()}model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
+function changeFilter(k){leaveThread();revealedQuestId=null;if(k!==model.kind){layoutCam={...cam};applyCamera()}model.kind=k;model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;update()}
 $('mode-panel').addEventListener('change', e=>{
  if(!e.target.matches('[data-sr-route]'))return;
- const route=modeView().routes.find(r=>r.id===e.target.value);
+ const route=modeView().routes?.find(r=>r.id===e.target.value);
  if(!route)return;
  PBZModes.state.routeId=route.id;PBZModes.state.stepId=null;
  focusSpeedrunStep(0);
@@ -786,11 +873,19 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
  if(d.lgLights!==undefined){lightsOn=!lightsOn;try{localStorage.setItem(LIGHTS_KEY,lightsOn?'1':'0')}catch{}showToast(lightsOn?'关口灯已开启：红点必清 · 黄圈后续 · 灰斜线已过':'关口灯已关闭');update();return}
  if(d.lgSpoiler!==undefined){setSpoilerFree(!spoilerFree);return}
  if(d.revealQuest){revealedQuestId=d.revealQuest;update();return}
- if(d.hideQuest){revealedQuestId=null;update();return}
+ if(d.hideQuest){revealedQuestId=null;model.spot=null;update();return}
  if(d.clearCollectSite!==undefined){clearCollectSpot();return}
  if(d.lgSpot!==undefined){if(activeCollectQuest()&&model.spot){panToCollectSpot();return}if(model.spot&&marks[model.spot.id]){const [x,y]=mapPoint(model.spot.id),box=PBZModes.state.mode==='quest'?visibleSpotBox():modeBox();const k=clamp(Math.max(cam.k,fitScale([x-115,y-92,x+115,y+92],box)),minZoom(),maxZoom());setTarget({k,cx:x-(box.l+box.r-size.w)/2/k,cy:y-(box.t+box.b-size.h)/2/k})}return}
  if(d.lgClear!==undefined){model.hideDone=false;update();return}
  if(d.mode){setMode(d.mode);return}
+ if(d.modeReveal!==undefined&&spoilerFree&&PBZModes.state.mode!=='quest'){
+  revealedMode=PBZModes.state.mode;
+  const pending=pendingModeHash;pendingModeHash='';
+  if(pending&&pending===location.hash)applyHash(true);else update();
+  $('mode-panel').querySelector('[data-mode-conceal]')?.focus({preventScroll:true});return;
+ }
+ if(d.modeConceal!==undefined){revealedMode=null;model.spot=null;update(({panel})=>{if(!model.scope)fitWorld(panel)});$('mode-panel').querySelector('[data-mode-reveal]')?.focus();return}
+ if(!modeDetailsVisible()&&PBZModes.state.mode!=='quest'&&b.closest('#mode-panel'))return;
  if(d.srStep!==undefined){focusSpeedrunStep(+d.srStep);return}
  if(d.srNav!==undefined){focusSpeedrunStep(modeView().index+Number(d.srNav));return}
  if(d.srDone){PBZModes.toggleSpeedrunStep(d.srDone);update();return}
@@ -936,27 +1031,33 @@ map.addEventListener('wheel',e=>{
  const {x,y}=localPoint(e),unit=e.deltaMode===1?16:e.deltaMode===2?size.h:1;
  zoom(Math.exp(-clamp(e.deltaY*unit,-150,150)*.002),x,y);
 },{passive:false});
+function openQuest(q,region=null){
+ leaveThread();activateMode('quest');
+ revealedQuestId=null;model.picked=q.id;model.open=true;model.edge=-1;model.pin=0;model.spot=null;
+ if(inLayer(q)===false)model.kind='全部';
+ if(model.hideDone&&done.has(q.id))model.hideDone=false;
+ setPopupSheet('half');
+ if(isFutureQuest(q)){update();return}
+ const primary=marks[q.pins[0][0]][0];
+ if(region!==null){model.scope=regions[region]&&!isRegionLocked(region)&&hasRegion(q,region)?region:0;model.region=model.scope||primary}
+ else if(model.scope&&!hasRegion(q,model.scope)){model.scope=primary;model.region=primary}
+ const here=anchor(q)[0];
+ if(isRegionLocked(marks[here][0])){update();return}
+ model.pin=here;
+ const [x,y]=mapPoint(here);
+ fit([x-150,y-120,x+150,y+120],maxZoom(),visibleSpotBox());
+ update();
+}
 function handleSearchSelect(item){
  if(item.type==='quest'){
   const q=byId.get(item.id);
-  if(!q)return;
-  leaveThread();
-  if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';
-  if(model.kind!=='全部'&&model.kind!==q.kind)model.kind='全部';
-  if(model.hideDone&&done.has(q.id))model.hideDone=false;
-  const rId=marks[q.pins[0][0]][0];
-  if(model.scope&&!hasRegion(q,model.scope)){model.scope=rId;model.region=rId}
-  const here=anchor(q)[0];
-  model.picked=q.id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;
-  setPopupSheet('half');
-  const [x,y]=mapPoint(here);
-  fit([x-150,y-120,x+150,y+120],maxZoom(),visibleSpotBox());
-  update();
+  if(q)openQuest(q);
   return;
  }
  if(item.type==='collect'){
   leaveThread();
-  PBZModes.state.mode='collect';
+  activateMode('collect');
+  if(!modeDetailsVisible()){clear();return}
   PBZModes.state.collectCat='全部';
   if(PBZModes.state.onlyMissing&&PBZModes.clDone.has(item.id))PBZModes.state.onlyMissing=false;
   if(model.scope&&model.scope!==item.regionId){model.scope=item.regionId;model.region=item.regionId}
@@ -968,16 +1069,18 @@ function handleSearchSelect(item){
   const q=byId.get(item.questId);
   if(!q)return;
   leaveThread();
-  if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';
+  activateMode('quest');revealedQuestId=null;
+  if(spoilerFree&&(isFutureQuest(q)||isRegionLocked(marks[item.pinId]?.[0]))){openQuest(q);return}
   if(model.kind!=='全部'&&model.kind!==q.kind)model.kind='全部';
   if(model.hideDone&&done.has(q.id))model.hideDone=false;
-  focusSpot(item.pinId,item.title,q.id,false);
+  focusSpot(item.pinId,item.title,q.id,false,true);
   if(!isModal()){model.open=true;update()}
   return;
  }
  if(item.type==='speedrun'){
   leaveThread();
-  PBZModes.state.mode='speedrun';
+  activateMode('speedrun');
+  if(!modeDetailsVisible()){clear();return}
   PBZModes.state.routeId=item.routeId;
   if(!item.required)PBZModes.state.showOptional=true;
   if(model.scope&&model.scope!==item.regionId){model.scope=item.regionId;model.region=item.regionId}
@@ -991,11 +1094,12 @@ function handleSearchSelect(item){
  if(item.type==='lore'){PBZCompendium?.open('lore',item.id);return}
  if(item.type==='pin'&&marks[item.pinId]){
   leaveThread();
-  if(PBZModes.state.mode!=='quest')PBZModes.state.mode='quest';
   const rId=marks[item.pinId][0];
+  if(isRegionLocked(rId))return;
+  activateMode('quest');revealedQuestId=null;
   if(model.scope&&model.scope!==rId)model.scope=rId;
   model.region=rId;model.picked=null;model.open=false;model.edge=-1;
-  model.spot={id:item.pinId,label:item.title,quest:null};
+  model.spot={id:item.pinId,label:spoilerFree?'关联地点':item.title,quest:null,safe:spoilerFree};
   const [x,y]=mapPoint(item.pinId);
   fit([x-115,y-92,x+115,y+92],maxZoom(),safe());
   update();
@@ -1011,15 +1115,7 @@ PBZSearch.init({
  lore:typeof LORE_DATA!=='undefined'?LORE_DATA:null,
  getScope:()=>model.scope,
  isSpoilerFree:()=>spoilerFree,
- isFutureEntry:e=>{
-  if(e.type==='build'||e.type==='arsenal')return false;
-  if(e.type==='achievement')return Boolean(e.hiddenSpoiler);
-  if(e.type==='lore')return (e.spoilerLevel||0)>=1;
-  const gs=PBZOverview.gateState(done);
-  if(e.type==='quest'){const q=byId.get(e.id);return Boolean(q&&!done.has(q.id)&&isFutureQuest(q,gs))}
-  if(e.questId){const q=byId.get(e.questId);if(q&&!done.has(q.id)&&isFutureQuest(q,gs))return true}
-  return PBZOverview.isFutureRegion(e.regionId,gs.index);
- },
+ isFutureEntry:e=>e.type!=='quest'||isFutureQuest(byId.get(e.id)),
  onToggle:open=>{searchModalOpen=open;applyInert()},
  onSelect:handleSearchSelect
 });
@@ -1034,13 +1130,14 @@ PBZOverview.init({
  toggleQuest:id=>toggleQuestWithHint(id),
  toggleCollectible:id=>PBZModes.toggleCollectible(id),
  onProgressChange:()=>update(),
- onSlotChange:()=>{revealedQuestId=null;update()},
+ onSlotChange:()=>{resetSpoilerReveals();update()},
+ onResetSpoilerReveals:syncSpoilerReset,
  onJumpQuest:id=>handleSearchSelect({type:'quest',id}),
  onJumpCollect:id=>{const c=COLLECTIBLES.find(x=>x.id===id);if(c)handleSearchSelect({type:'collect',id:c.id,regionId:c.region})},
  onJumpRegion:rId=>{if(rId)seekRegion(rId);else home()},
  onJumpMode:mode=>setMode(mode),
  isSpoilerFree:()=>spoilerFree,
- isFutureQuest:q=>isFutureQuest(q,PBZOverview.gateState(done)),
+ isFutureQuest,
  toggleSpoilerFree:()=>setSpoilerFree(!spoilerFree),
  onToggle:open=>{overviewModalOpen=open;applyInert()},
  showToast
@@ -1057,7 +1154,7 @@ PBZCompendium?.init({
  achStore:{set:achDone,toggle:id=>{toggleAchProgress(id);PBZOverview?.refresh()}},
  loreStore:{set:loreDone,toggle:id=>{toggleLoreProgress(id);PBZOverview?.refresh()}},
  getSpoilerFree:()=>spoilerFree,
- getGateState:()=>PBZOverview.gateState(done),
+ getGateState,
  onToggleSpoiler:()=>setSpoilerFree(!spoilerFree),
  onOpenChange:open=>{compendiumModalOpen=open;applyInert()},
  onJumpQuest:id=>handleSearchSelect({type:'quest',id}),
@@ -1080,7 +1177,8 @@ function buildShareUrl(){
   p.set('mode','speedrun');
   const v=modeView();
   if(v.route)p.set('route',v.route.id);
-  if(v.steps[v.index])p.set('step',v.steps[v.index].id);
+  const step=v.steps?.[v.index];
+  if(step)p.set('step',step.id);
   if(model.scope)p.set('region',String(model.scope));
  }else if(mode==='collect'){
   p.set('mode','collect');
@@ -1108,7 +1206,7 @@ function copyCurrentLink(){
   navigator.clipboard.writeText(url).then(()=>showToast('已复制直达链接'),()=>fallbackCopy(url));
  }else fallbackCopy(url);
 }
-function applyHash(){
+function applyHash(replayMode=false){
  const raw=location.hash.replace(/^#/,'');
  if(!raw)return;
  const p=new URLSearchParams(raw),syncRaw=p.get('sync');
@@ -1127,8 +1225,11 @@ function applyHash(){
   return;
  }
  const mode=p.get('mode'),rId=Number(p.get('region'));
+ if(spoilerFree&&replayMode!==true&&(mode==='speedrun'||mode==='collect')){
+  activateMode(mode);revealedMode=null;clear();pendingModeHash=location.hash;return;
+ }
  if(mode==='speedrun'){
-  leaveThread();PBZModes.state.mode='speedrun';setModeSheet('half');
+  leaveThread();activateMode('speedrun');setModeSheet('half');
   model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;
   const routeId=p.get('route'),stepId=p.get('step');
   const route=SPEEDRUN_ROUTES.find(r=>r.id===routeId);
@@ -1146,7 +1247,7 @@ function applyHash(){
   return;
  }
  if(mode==='collect'){
-  leaveThread();PBZModes.state.mode='collect';PBZModes.state.collectCat='全部';setModeSheet('half');
+  leaveThread();activateMode('collect');PBZModes.state.collectCat='全部';setModeSheet('half');
   model.picked=null;model.open=false;model.edge=-1;model.pin=0;model.spot=null;
   const itemId=p.get('item'),item=itemId&&COLLECTIBLES.find(c=>c.id===itemId);
   if(item){
@@ -1162,22 +1263,10 @@ function applyHash(){
   return;
  }
  const qid=p.get('quest')||p.get('q'),q=qid&&byId.get(qid);
- if(q){
-  leaveThread();PBZModes.state.mode='quest';
-  if(model.kind!=='全部'&&model.kind!==q.kind)model.kind='全部';
-  if(model.hideDone&&done.has(q.id))model.hideDone=false;
-  if(regions[rId]&&hasRegion(q,rId)){model.scope=rId;model.region=rId}
-  else{model.scope=0;model.region=marks[q.pins[0][0]][0]}
-  const here=anchor(q)[0];
-  model.picked=q.id;model.open=true;model.edge=-1;model.pin=here;model.spot=null;
-  setPopupSheet('half');
-  const [x,y]=mapPoint(here);fit([x-150,y-120,x+150,y+120],maxZoom(),visibleSpotBox());
-  update();
-  return;
- }
+ if(q){openQuest(q,rId);return}
  if(regions[rId])seekRegion(rId);
 }
-function layout(){const h=window.self===window.top?innerHeight:(innerWidth<650?685:720);$('atlas').style.setProperty('--screen',h+'px');const r=$('atlas').getBoundingClientRect();mapOrigin=r;size.w=r.width;size.h=r.height;if(thread){update(fitThread);return}if(model.scope)fitRegion(model.scope);else fit(FULL_BOUNDS);update()}
+function layout(){const h=window.self===window.top?innerHeight:(innerWidth<650?685:720);$('atlas').style.setProperty('--screen',h+'px');const r=$('atlas').getBoundingClientRect();mapOrigin=r;size.w=r.width;size.h=r.height;if(thread){update(fitThread);return}if(model.scope)fitRegion(model.scope);else fitWorld(spoilerFree?controlRect($('mode-panel')):null);update()}
 if(window.ResizeObserver)new ResizeObserver(()=>syncLegendBottom()).observe($('legend'));
 window.addEventListener('hashchange',applyHash);
 formTerrain();layout();applyHash();window.addEventListener('resize',layout);

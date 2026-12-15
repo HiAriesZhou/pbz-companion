@@ -161,7 +161,7 @@
         <button type="button" class="f-kind t-done" data-lg-done aria-pressed="false" title="点击切换隐藏或显示已完成任务"><svg class="ico" aria-hidden="true"><use href="#ico-check"/></svg>已完成</button>
         <button type="button" class="f-kind t-pin" data-lg-spot aria-disabled="true" title="有定位点时点击居中回看"><svg class="ico" aria-hidden="true"><use href="#ico-pin"/></svg>定位</button>
         <button type="button" class="f-kind t-gate" data-lg-lights aria-pressed="true" title="点击开关地图关口灯：红点当前必清、黄圈后续关口、灰斜线关口已过"><span class="gate-key-title">关口灯</span><span class="gate-key-dots" aria-hidden="true"><span class="gate-dot now"></span>必清<span class="gate-dot later"></span>后续<span class="gate-dot missed"></span>已过</span></button>
-        <button type="button" class="f-kind t-spoiler" data-lg-spoiler aria-pressed="false" title="开启防剧透：只显示无剧透防错过红线，隐藏剧情流程、人物关系与未到阶段"><span class="gate-key-title"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg>防剧透</span><span class="spoiler-key-state" aria-hidden="true">关</span></button>
+        <button type="button" class="f-kind t-spoiler" data-lg-spoiler aria-pressed="false" title="开启全站防剧透：隐藏未到阶段和详细攻略，可按需查看"><span class="gate-key-title"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg>防剧透</span><span class="spoiler-key-state" aria-hidden="true">关</span></button>
       </div>
     </div>
     <div id="lg-status" class="lg-status" hidden></div>
@@ -171,7 +171,7 @@
 <div id="scrim" hidden></div>
 <section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
 <section id="mode-panel" role="region" aria-label="玩法路线与收集清单" hidden></section>
-<nav id="region-bar" aria-label="地区快速切换"><button type="button" data-region-jump="0" aria-pressed="true">全图</button><button type="button" data-region-jump="251" aria-pressed="false">悲泣溪谷</button><button type="button" data-region-jump="252" aria-pressed="false">血色森林</button><button type="button" data-region-jump="253" aria-pressed="false">陆家村</button><button type="button" data-region-jump="254" aria-pressed="false">庞镇</button><button type="button" data-region-jump="255" aria-pressed="false">正道大营</button><button type="button" data-region-jump="256" aria-pressed="false">梅谷湖</button><button type="button" data-region-jump="257" aria-pressed="false">枷笼山</button><button type="button" data-region-jump="258" aria-pressed="false">断魂山</button></nav>
+<nav id="region-bar" aria-label="地区快速切换"><button type="button" data-region-jump="0" aria-pressed="true">全图</button><button type="button" data-region-jump="251" aria-pressed="false" hidden>悲泣溪谷</button><button type="button" data-region-jump="252" aria-pressed="false" hidden>血色森林</button><button type="button" data-region-jump="253" aria-pressed="false" hidden>陆家村</button><button type="button" data-region-jump="254" aria-pressed="false" hidden>庞镇</button><button type="button" data-region-jump="255" aria-pressed="false" hidden>正道大营</button><button type="button" data-region-jump="256" aria-pressed="false" hidden>梅谷湖</button><button type="button" data-region-jump="257" aria-pressed="false" hidden>枷笼山</button><button type="button" data-region-jump="258" aria-pressed="false" hidden>断魂山</button></nav>
 <a id="github-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库 · 欢迎 Star 与反馈"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span class="gh-link-label">GitHub</span></a>
 <div id="tools" role="group" aria-label="地图操作"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="home">全图</button></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
@@ -198,7 +198,7 @@
       </div>
       <div class="ov-head-acts">
         <button type="button" class="ov-slot-pill" data-ov-open-slots title="查看或切换多周目存档槽位"><span>存档：</span><strong data-ov-active-slot>一周目</strong></button>
-        <button type="button" class="ov-spoiler-btn" data-ov-spoiler aria-pressed="false" title="开启后全站隐去剧情剧透、终局名与未到达阶段，仅展示防错过红线"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
+        <button type="button" class="ov-spoiler-btn" data-ov-spoiler aria-pressed="false" title="开启全站防剧透：仅展示已到阶段和防错过提醒，详细内容可按需查看"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
         <a class="modal-gh-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span>GitHub</span></a>
         <button type="button" id="overview-close" class="srch-close" aria-label="关闭江湖手札">Esc</button>
       </div>
@@ -223,7 +223,7 @@
         </div>
       </div>
       <div class="cp-head-acts">
-        <button type="button" class="ov-spoiler-btn" data-cp-spoiler aria-pressed="false" title="开启后全站与藏经阁同步遮罩剧透内容，隐藏成就与高剧透词条可按需单篇揭开"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
+        <button type="button" class="ov-spoiler-btn" data-cp-spoiler aria-pressed="false" title="开关与全站同步。成就、词条与构筑攻略可按需揭开"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
         <a class="modal-gh-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span>GitHub</span></a>
         <button type="button" id="compendium-close" class="srch-close" aria-label="关闭影境藏经阁">Esc</button>
       </div>

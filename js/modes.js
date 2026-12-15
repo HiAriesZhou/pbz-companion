@@ -20,7 +20,8 @@ window.PBZModes = (() => {
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ico = id => `<svg class="ico" aria-hidden="true"><use href="#ico-${id}"/></svg>`;
 
-  function view(scope, regions, marks, locatedCollectId) {
+  function view(scope, regions, marks, locatedCollectId, { locked = false, canConceal = false } = {}) {
+    if (locked && state.mode !== 'quest') return { locked: true };
     const routes = SPEEDRUN_ROUTES.filter(r => !scope || r.steps.some(s => marks[s.pinId][0] === scope));
     const route = routes.find(r => r.id === state.routeId) || routes.find(r => r.region === scope) || routes[0];
     const steps = route?.steps.filter(s => state.showOptional || s.required) || [];
@@ -36,7 +37,7 @@ window.PBZModes = (() => {
     const matching = all.filter(c => category === '全部' || c.category === category);
     const items = matching.filter(c => !state.onlyMissing || !clDone.has(c.id));
     const locatedCollect = items.find(c => c.id === locatedCollectId);
-    return {route, routes, steps, index, all, cats, category, items, locatedCollect, scope, marks, regions, name: regions[scope] || '全图'};
+    return {route, routes, steps, index, all, cats, category, items, locatedCollect, scope, marks, regions, canConceal, name: regions[scope] || '全图'};
   }
 
   function refreshPanel(view) {
@@ -45,7 +46,7 @@ window.PBZModes = (() => {
     const scroll = body?.scrollTop || 0;
     const active = document.activeElement;
     const key = panel.contains(active) && [...active.attributes].find(a => a.name.startsWith('data-'));
-    const sameMode = panel.dataset.mode === state.mode;
+    const sameMode = panel.dataset.mode === state.mode && panel.dataset.locked === String(Boolean(view.locked));
     const draft = panel.cloneNode(false);
     renderModePanel(view, draft);
     panel.hidden = draft.hidden;
@@ -59,6 +60,7 @@ window.PBZModes = (() => {
       }
     } else panel.replaceChildren(...draft.children);
     panel.dataset.mode = state.mode;
+    panel.dataset.locked = String(Boolean(view.locked));
     if (!sameMode) return;
     const next = panel.querySelector('.mp-body');
     if (next) next.scrollTop = scroll;
@@ -87,6 +89,18 @@ window.PBZModes = (() => {
       return;
     }
     panel.hidden = false;
+    if (view.locked) {
+      const label = state.mode === 'speedrun' ? '速通' : '全收集';
+      const count = state.mode === 'speedrun' ? srDone.size : clDone.size;
+      panel.innerHTML = `
+        <div class="mp-head">
+          <div class="mp-head-row"><span class="mp-title">${label} · 防剧透</span>
+            <button type="button" class="mp-toggle" data-mode-reveal>查看${label}攻略（含剧透）</button></div>
+          <p class="mp-sub">已记录 ${count} 项进度。路线、地点和攻略提示已隐藏。</p>
+        </div>`;
+      return;
+    }
+    const conceal = view.canConceal ? '<button type="button" class="mp-toggle" data-mode-conceal>重新遮住</button>' : '';
     if (state.mode === 'speedrun') {
       const {route, steps, index} = view;
       if (!route) { panel.innerHTML = '<p class="mp-head">该区域尚无速通路线。</p>'; return; }
@@ -98,7 +112,7 @@ window.PBZModes = (() => {
         <div class="mp-head">
           <div class="mp-head-row">
             <span class="mp-title">${esc(route.name)}</span>
-            <span class="mp-head-acts">
+            <span class="mp-head-acts">${conceal}
               <button class="mp-toggle" data-sr-opt aria-pressed="${state.showOptional}">含可选分支</button>
               <button type="button" class="mp-icon-btn" data-copy-link aria-label="复制当前速通链接" title="复制直达链接">${ico('link')}</button>
             </span>
@@ -156,7 +170,7 @@ window.PBZModes = (() => {
         <div class="mp-head">
           <div class="mp-head-row">
             <span class="mp-title">${esc(view.name)} · 收集清单</span>
-            <span class="mp-head-acts">
+            <span class="mp-head-acts">${conceal}
               <button class="mp-toggle" data-cl-missing aria-pressed="${state.onlyMissing}">仅看未收集</button>
               <button type="button" class="mp-icon-btn" data-copy-link aria-label="复制当前收集链接" title="复制直达链接">${ico('link')}</button>
             </span>

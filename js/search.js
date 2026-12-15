@@ -166,8 +166,6 @@ window.PBZSearch = (() => {
           regionName: `藏经阁 · ${cName}`,
           sub: a.missable ? `易错过 · ${cond}` : cond,
           warning: Boolean(a.missable),
-          hiddenSpoiler: Boolean(a.hidden),
-          spoilerSafeSub: !a.hidden,
           titleLower: `${a.name} ${en} ${api}`.toLowerCase(),
           metaLower: `成就 steam 全成就 ${cName} ${api} ${a.isMeta ? '全成就总目标' : ''}`.toLowerCase(),
           blob: `${a.name} ${en} ${api} 成就 steam 全成就 ${cName} ${cond} ${a.guide || ''} ${a.safeHint || ''}`.toLowerCase()
@@ -190,7 +188,6 @@ window.PBZSearch = (() => {
           regionId: 0,
           regionName: `流派 · ${b.subtitle}`,
           sub: b.core || b.subtitle,
-          spoilerSafeSub: true,
           titleLower: b.name.toLowerCase(),
           metaLower: `流派 构筑 bd ${tagLabels} ${(b.tags || []).join(' ')} ${b.stage || ''} ${b.subtitle}`.toLowerCase(),
           blob: `${b.name} ${b.subtitle} 流派 构筑 bd ${tagLabels} ${(b.tags || []).join(' ')} ${b.stage || ''} ${b.core || ''} ${loopText} ${b.pros || ''} ${gearText}`.toLowerCase()
@@ -207,7 +204,6 @@ window.PBZSearch = (() => {
           regionId: ar.region || 0,
           regionName: rName ? `${ar.slot} · ${rName}` : ar.slot,
           sub: `${ar.style || ''} · ${ar.obtain || ''}`,
-          spoilerSafeSub: true,
           titleLower: ar.name.toLowerCase(),
           metaLower: `武装 武器 道具 饰品 ${ar.slot} ${ar.style || ''} ${rName}`.toLowerCase(),
           blob: `${ar.name} 武装 武器 道具 饰品 ${ar.slot} ${ar.style || ''} ${ar.obtain || ''} ${ar.note || ''} ${rName}`.toLowerCase()
@@ -236,8 +232,6 @@ window.PBZSearch = (() => {
           regionId: e.region || 0,
           regionName: `Wiki · ${cName}`,
           sub: e.summary,
-          spoilerLevel: e.spoilerLevel || 0,
-          spoilerSafeSub: (e.spoilerLevel || 0) === 0,
           titleLower: e.title.toLowerCase(),
           metaLower: `资料库 wiki 背景 文本 原文 典藏 记忆之花 异闻 ${cName} ${e.format} ${docTitles} ${memNames} ${(e.tags || []).join(' ')}`.toLowerCase(),
           blob: `${e.title} ${e.subtitle} ${e.summary} ${e.excerpt} ${secText} ${docText} ${memText} ${cName} ${e.format} ${(e.tags || []).join(' ')} 资料库 wiki`.toLowerCase()
@@ -273,13 +267,14 @@ window.PBZSearch = (() => {
     const scope = ctx.getScope ? ctx.getScope() : 0;
     const picks = [];
     const seen = new Set();
+    const safe = Boolean(ctx?.isSpoilerFree?.());
     const push = e => {
       if (!e || seen.has(e) || isHiddenBySpoiler(e)) return;
       seen.add(e);
       picks.push(e);
     };
     // 优先展示关键剧情/真结局/全图珍宝节点与当前区域任务
-    for (const id of ['m9', 'lake', 'blood', 'zhang-treasures']) {
+    for (const id of safe ? [] : ['m9', 'lake', 'blood', 'zhang-treasures']) {
       push(entries.find(e => e.type === 'quest' && e.id === id));
     }
     for (const e of entries) {
@@ -316,26 +311,27 @@ window.PBZSearch = (() => {
     const safe = Boolean(ctx?.isSpoilerFree?.());
     if (!tokens.length) {
       results = quickPicks();
-      countEl.textContent = safe ? '常用直达 · 防剧透已隐藏后续阶段' : '常用直达';
+      countEl.textContent = safe ? '常用直达 · 防剧透仅检索已到阶段的任务' : '常用直达';
     } else {
       const scored = [];
       for (const e of entries) {
         if (safe && isHiddenBySpoiler(e)) continue;
-        const s = scoreEntry(e, qFull, tokens);
+        const searchable = safe ? { ...e, blob: `${e.titleLower} ${e.metaLower}` } : e;
+        const s = scoreEntry(searchable, qFull, tokens);
         if (s >= 0) scored.push([s, e]);
       }
       scored.sort((a, b) => b[0] - a[0]);
       results = scored.slice(0, 24).map(([, e]) => e);
-      const suffix = safe ? ' · 防剧透已隐藏后续阶段' : '';
+      const suffix = safe ? ' · 防剧透仅检索已到阶段的任务' : '';
       countEl.textContent = scored.length ? `找到 ${scored.length} 项${scored.length > 24 ? '（显示前 24 项）' : ''}${suffix}` : `无匹配条目${suffix}`;
     }
     activeIdx = 0;
     if (!results.length) {
-      listEl.innerHTML = `<div class="srch-empty">未找到与“${esc(raw)}”相关的内容${safe ? '（防剧透模式已过滤未到达阶段的条目）' : '，可尝试地区名、任务名、人物或物品关键词'}。</div>`;
+      listEl.innerHTML = `<div class="srch-empty">未找到与“${esc(raw)}”相关的内容${safe ? '（防剧透只检索已到阶段的任务名、分类和区域）' : '，可尝试地区名、任务名、人物或物品关键词'}。</div>`;
       return;
     }
     listEl.innerHTML = results.map((e, i) => {
-      const maskSub = safe && !e.spoilerSafeSub;
+      const maskSub = safe;
       const subText = maskSub ? `${e.regionName}${e.warning ? ' · 含防错过红线（防剧透已隐藏剧透详情）' : ' · 防剧透已隐藏详细摘要'}` : e.sub;
       return `
       <button type="button" class="srch-item ${i === 0 ? 'active' : ''}" role="option" aria-selected="${i === 0}" data-srch-idx="${i}">
@@ -365,7 +361,7 @@ window.PBZSearch = (() => {
 
   function choose(idx) {
     const item = results[idx];
-    if (!item) return;
+    if (!item || isHiddenBySpoiler(item)) return;
     close(false);
     ctx.onSelect(item);
   }
@@ -379,6 +375,14 @@ window.PBZSearch = (() => {
     renderList(initial);
     ctx.onToggle?.(true);
     queueMicrotask(() => { inputEl.focus(); inputEl.select(); });
+  }
+
+  function refresh() {
+    if (!isOpen()) return;
+    const previous = results[activeIdx];
+    renderList(inputEl.value);
+    const index = results.indexOf(previous);
+    if (index > 0) setActive(index);
   }
 
   function close(restoreFocus = true) {
@@ -424,5 +428,5 @@ window.PBZSearch = (() => {
     });
   }
 
-  return { init, open, close, isOpen };
+  return { init, open, close, isOpen, refresh };
 })();

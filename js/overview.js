@@ -8,10 +8,13 @@ window.PBZOverview = (() => {
   const PILLAR_ORDER = ['c-blood-912315', 'c-blood-912484', 'c-blood-913637', 'c-blood-913615', 'c-xm-pillar'];
   const GUARDRAIL_KIND = { deadline: '时限', choice: '初战·抉择', order: '顺序', prep: '前置准备' };
   const STAGE_SHORT = ['第一阶段', '第二阶段', '第三阶段'];
-  // 已过关口 = 最后一个已勾选锚点主线之前的全部关口；只看锚点，避免漏勾前一章时误判。
-  function gateState(done) {
+  function gateState(done, sequential = false) {
     let index = 0;
-    CHECKPOINTS.forEach((cp, i) => { if (done.has(cp.anchorQuest)) index = i + 1; });
+    // 完整攻略兼容漏勾；防剧透只信连续通过的关口，避免一笔后期进度提前解锁。
+    for (const [i, cp] of CHECKPOINTS.entries()) {
+      if (done.has(cp.anchorQuest)) index = i + 1;
+      else if (sequential) break;
+    }
     const byQuest = new Map();
     CHECKPOINTS.forEach((cp, i) => {
       for (const id of cp.quests) {
@@ -27,7 +30,8 @@ window.PBZOverview = (() => {
   let bodyEl = null;
   let tab = 'ending'; // 'guardrails' | 'ending' | 'regions' | 'backup'
   let userPickedTab = false;
-  let revealedPhases = new Set();
+  const revealedPhases = new Set();
+  let endingRevealed = false;
   let lastFocus = null;
   let backupDraft = '';
   let backupNotice = null; // { ok: boolean, text: string }
@@ -46,6 +50,20 @@ window.PBZOverview = (() => {
 
   const isSpoilerFree = () => Boolean(ctx?.isSpoilerFree?.());
   const isFutureRegion = (region, gateIndex) => (gateIndex === 0 ? region >= 253 : gateIndex === 1 ? region >= 258 : false);
+
+  function resetSpoilerReveals() {
+    revealedPhases.clear();
+    endingRevealed = false;
+  }
+
+  function selectTab(next) {
+    if (tab !== next) resetSpoilerReveals();
+    tab = next;
+  }
+
+  function renderQuestCheck(q, checked) {
+    return `<button type="button" class="ov-chk ${checked ? 'on' : ''}" data-ov-quest="${esc(q.id)}" aria-pressed="${checked}" aria-label="${checked ? '取消完成' : '标记完成'} ${esc(q.name)}">${checked ? '✓' : ''}</button>`;
+  }
 
   function backtrackInfo(questId) {
     const incoming = [];
@@ -89,16 +107,21 @@ window.PBZOverview = (() => {
     const list = opts.quests || ctx?.quests || [];
     const safe = Boolean(opts.safe);
     const futureCheck = opts.isFutureQuest || ctx?.isFutureQuest;
+    const byId = opts.byId || (opts.quests ? new Map(list.map(q => [q.id, q])) : ctx?.byId);
     const ready = [];
     for (const q of list) {
       if (doneSet.has(q.id)) continue;
       if (safe && futureCheck?.(q)) continue;
       const { incoming } = backtrackInfo(q.id);
       if (!incoming.length) continue;
-      const met = incoming.filter(e => doneSet.has(e.from));
-      if (!met.length) continue;
-      const pending = incoming.filter(e => !doneSet.has(e.from));
-      ready.push({ quest: q, met, pending, allReady: pending.length === 0 });
+      const met = [];
+      const pending = [];
+      for (const edge of incoming) {
+        const source = byId?.get(edge.from);
+        const visible = !safe || (source && !futureCheck?.(source));
+        (visible && doneSet.has(edge.from) ? met : pending).push(edge);
+      }
+      if (met.length) ready.push({ quest: q, met, pending, allReady: pending.length === 0 });
     }
     ready.sort((a, b) => Number(b.allReady) - Number(a.allReady));
     return ready;
@@ -110,13 +133,14 @@ window.PBZOverview = (() => {
     const pin = scenePin && ctx.marks[scenePin] && !(safe && isFutureRegion(ctx.marks[scenePin][0], gateIndex))
       ? scenePin
       : fallbackPin;
-    return ctx.regions[ctx.marks[pin][0]] || '';
+    const region = ctx.marks[pin][0];
+    return safe && isFutureRegion(region, gateIndex) ? '' : (ctx.regions[region] || '');
   }
 
   function renderBacktrackSection() {
     const safe = isSpoilerFree();
-    const gs = gateState(ctx.done);
-    const items = backtrackReady(ctx.done, { safe, isFutureQuest: ctx.isFutureQuest });
+    const gs = gateState(ctx.done, safe);
+    const items = backtrackReady(ctx.done, { safe });
     if (!items.length) return '';
     const rows = items.map(({ quest: q, met, pending, allReady }) => {
       const latestMet = met[met.length - 1];
@@ -126,7 +150,7 @@ window.PBZOverview = (() => {
       let hiddenPending = 0;
       for (const e of pending) {
         const fq = ctx.byId.get(e.from);
-        if (safe && fq && ctx.isFutureQuest?.(fq)) hiddenPending++;
+        if (safe && (!fq || ctx.isFutureQuest?.(fq))) hiddenPending++;
         else visiblePending.push(`《${fq?.name || e.from}》`);
       }
       const pendingParts = [...visiblePending, ...(hiddenPending ? [`${hiddenPending} 项后续阶段前置`] : [])];
@@ -177,36 +201,84 @@ window.PBZOverview = (() => {
     const pillarGot = pillars.filter(p => ctx.clDone.has(p.id)).length;
     const bloodQuestDone = ctx.done.has('blood');
     const fiveWins = pillarGot === pillars.length && pillars.length > 0;
-    const safe = isSpoilerFree();
-    let code, title, tone, summary;
+    let title, tone, summary;
     if (!lakeDone) {
-      code = 'annihilation';
       tone = 'tone-warn';
-      title = safe ? `隐藏结局条件：核心迷局未完成 · 试炼柱 ${pillarGot}/${pillars.length}` : '当前走向：湮灭';
-      summary = safe
-        ? '在终章越过雾门前，完成核心迷局《湖心秘密》并将全部 5 处试炼柱挑战获胜，即可解锁完整隐藏结局（防剧透模式已隐去结局名与对手名）。'
-        : '尚未完成《湖心秘密》，终战将止步梦华圣母。完成《湖心秘密》可进入「龙吟」，再集齐五龙柱五胜解锁真结局「决战」。';
+      title = '当前走向：湮灭';
+      summary = '尚未完成《湖心秘密》，终战将止步梦华圣母。完成《湖心秘密》可进入「龙吟」，再集齐五龙柱五胜解锁真结局「决战」。';
     } else if (!fiveWins) {
-      code = 'dragon-roar';
       tone = 'tone-mid';
-      title = safe ? `隐藏结局条件：核心迷局已完成 · 试炼柱 ${pillarGot}/${pillars.length}` : '当前走向：龙吟';
-      summary = safe
-        ? `核心迷局已完成，五处试炼柱已记录 ${pillarGot}/${pillars.length} 胜${bloodQuestDone ? '（请确认 5 处均已挑战获胜）' : ''}。在终章雾门前补齐剩余试炼即可解锁完整隐藏结局。`
-        : `已完成《湖心秘密》，五龙柱已记录 ${pillarGot}/${pillars.length} 胜${bloodQuestDone ? '（你已勾选《血脉觉醒》任务，请确认五根龙柱均已获胜）' : ''}。补齐剩余龙柱即可迎战左殇：真龙之躯。`;
+      title = '当前走向：龙吟';
+      summary = `已完成《湖心秘密》，五龙柱已记录 ${pillarGot}/${pillars.length} 胜${bloodQuestDone ? '（你已勾选《血脉觉醒》任务，请确认五根龙柱均已获胜）' : ''}。补齐剩余龙柱即可迎战左殇：真龙之躯。`;
     } else {
-      code = 'true-end';
       tone = 'tone-ok';
-      title = safe ? '已达成全部隐藏结局前置条件' : '已达成真结局条件：决战（真龙之躯）';
-      summary = safe
-        ? '核心迷局与 5 处试炼柱均已完成，在终章越过雾门后即可进入完整隐藏结局。'
-        : '《湖心秘密》已完成且五处龙柱全胜，在断魂山「最后的挽回之地」越过雾门后即可进入左殇：真龙之躯终战。';
+      title = '已达成真结局条件：决战（真龙之躯）';
+      summary = '《湖心秘密》已完成且五处龙柱全胜，在断魂山「最后的挽回之地」越过雾门后即可进入左殇：真龙之躯终战。';
     }
-    return { code, title, tone, summary, lakeDone, pillars, pillarGot, bloodQuestDone, fiveWins };
+    return { title, tone, summary, lakeDone, pillars, pillarGot, bloodQuestDone, fiveWins };
+  }
+
+  function renderGuardrailPhase(cp, phase, gateIndex, safe) {
+    const ahead = phase > gateIndex;
+    if (ahead && !revealedPhases.has(phase)) {
+      return `<section class="ov-sec ov-cp cp-ahead" data-gr-phase="${phase}">
+        <div class="ov-spoiler-veil">
+          <div class="ov-spoiler-veil-copy">${ico('shield')}<span>${esc(STAGE_SHORT[phase] || cp.short)} · 尚未到达</span></div>
+          <button type="button" class="ov-mini-btn" data-ov-focus="phase-${phase}" data-ov-reveal-phase="${phase}">提前展开（含剧透）</button>
+        </div>
+      </section>`;
+    }
+
+    const items = GUARDRAILS.filter(g => g.phase === phase);
+    const finished = items.filter(g => ctx.done.has(g.questId)).length;
+    const allDone = finished === items.length && items.length > 0;
+    const phaseState = phase < gateIndex ? 'passed' : ahead ? 'ahead' : 'current';
+    const phaseText = { passed: '已通过', current: '当前阶段', ahead: '尚未到达' }[phaseState];
+    const undoBtn = (!safe || !ahead) && ctx.done.has(cp.anchorQuest)
+      ? `<button type="button" class="ov-mini-btn on" data-ov-quest="${esc(cp.anchorQuest)}" aria-pressed="true" title="取消标记${esc(STAGE_SHORT[phase] || cp.short)}已过">✓ 已过${esc(STAGE_SHORT[phase] || cp.short)}</button>`
+      : '';
+    const hideBtn = ahead
+      ? `<button type="button" class="ov-mini-btn" data-ov-focus="phase-${phase}" data-ov-hide-phase="${phase}">收起</button>`
+      : '';
+
+    return `<section class="ov-sec ov-cp ${allDone ? 'all-done' : ''} cp-${phaseState}" data-gr-phase="${phase}">
+      <div class="ov-sec-head">
+        <div>
+          <h3>${esc(cp.safeTitle)}<span class="ov-cp-phase">${phaseText}</span></h3>
+          <p class="ov-sec-desc">${esc(cp.safeDesc)}</p>
+        </div>
+        <span class="ov-cp-acts">${hideBtn}${undoBtn}<span class="ov-count ${allDone ? 'ok' : ''}">${finished}/${items.length}</span></span>
+      </div>
+      <div class="ov-list">
+        ${items.map(g => renderGuardrailRow(g, phase < gateIndex, safe, ahead)).join('')}
+      </div>
+    </section>`;
+  }
+
+  function renderGuardrailRow(g, passed, safe, ahead) {
+    const q = ctx.byId.get(g.questId);
+    if (!q) return '';
+    const checked = ctx.done.has(q.id);
+    const canAct = !safe || (!ahead && !ctx.isFutureQuest?.(q));
+    return `<div class="ov-row ov-gr-row ${checked ? 'done' : ''}${passed && !checked ? ' missed' : ''}">
+      ${canAct ? renderQuestCheck(q, checked) : ''}
+      <div class="ov-row-main">
+        <div class="ov-row-top">
+          <span class="ov-gr-kind gr-${esc(g.kind)}">${GUARDRAIL_KIND[g.kind]}</span>
+          <span class="ov-row-name">《${esc(q.name)}》</span>
+          <span class="ov-row-tag">${esc(ctx.regions[g.region] || '')}</span>
+        </div>
+        <div class="ov-gr-when"><b>节点：</b>${esc(g.when)}</div>
+        <div class="ov-gr-rule"><b>红线：</b>${esc(g.rule)}</div>
+        <div class="ov-gr-risk"><b>影响：</b>${esc(g.risk)}</div>
+      </div>
+      ${canAct ? `<button type="button" class="ov-loc" data-ov-jump-quest="${esc(q.id)}" title="在地图定位">${ico('pin')}定位</button>` : ''}
+    </div>`;
   }
 
   function renderGuardrailsTab() {
-    const gs = gateState(ctx.done);
     const safe = isSpoilerFree();
+    const gs = gateState(ctx.done, safe);
     const shieldAct = safe
       ? `<span class="ov-gr-shield-on">${ico('shield')}全站防剧透已开启</span>`
       : `<button type="button" class="ov-mini-btn" data-ov-spoiler>${ico('shield')}同步开启地图防剧透</button>`;
@@ -221,61 +293,7 @@ window.PBZOverview = (() => {
         </section>`
       : '<section class="ov-gate-now done" data-gate-index="done"><div class="ov-gate-text"><strong>三个阶段均已通过</strong><span>可在下方各阶段卡片右侧取消勾选以回退所处阶段。</span></div></section>';
 
-    const sections = CHECKPOINTS.map((cp, phase) => {
-      const items = GUARDRAILS.filter(g => g.phase === phase);
-      const finished = items.filter(g => ctx.done.has(g.questId)).length;
-      const allDone = finished === items.length && items.length > 0;
-      const phaseState = phase < gs.index ? 'passed' : phase === gs.index ? 'current' : 'ahead';
-      const phaseText = { passed: '已通过', current: '当前阶段', ahead: '尚未到达' }[phaseState];
-      const anchorDone = ctx.done.has(cp.anchorQuest);
-      const locked = phase > gs.index && !revealedPhases.has(phase);
-      const undoBtn = anchorDone
-        ? `<button type="button" class="ov-mini-btn on" data-ov-quest="${esc(cp.anchorQuest)}" aria-pressed="true" title="取消标记${esc(STAGE_SHORT[phase] || cp.short)}已过">✓ 已过${esc(STAGE_SHORT[phase] || cp.short)}</button>`
-        : '';
-      const hideBtn = phase > gs.index && !locked
-        ? `<button type="button" class="ov-mini-btn" data-ov-hide-phase="${phase}">折叠防剧透</button>`
-        : '';
-
-      const body = locked
-        ? `<div class="ov-spoiler-veil">
-            <div class="ov-spoiler-veil-copy">${ico('shield')}<span>尚未到达此阶段 · 含 <b>${items.length}</b> 条无剧透防错过红线（默认折叠以免提前透露后续区域）</span></div>
-            <button type="button" class="ov-mini-btn" data-ov-reveal-phase="${phase}">提前展开查看</button>
-          </div>`
-        : `<div class="ov-list">
-            ${items.map(g => {
-              const q = ctx.byId.get(g.questId);
-              if (!q) return '';
-              const checked = ctx.done.has(g.questId);
-              const missed = phase < gs.index && !checked;
-              const rName = ctx.regions[g.region] || '';
-              return `<div class="ov-row ov-gr-row ${checked ? 'done' : ''}${missed ? ' missed' : ''}">
-                <button type="button" class="ov-chk ${checked ? 'on' : ''}" data-ov-quest="${esc(g.questId)}" aria-pressed="${checked}" aria-label="${checked ? '取消完成' : '标记完成'} ${esc(q.name)}">${checked ? '✓' : ''}</button>
-                <div class="ov-row-main">
-                  <div class="ov-row-top">
-                    <span class="ov-gr-kind gr-${esc(g.kind)}">${GUARDRAIL_KIND[g.kind]}</span>
-                    <span class="ov-row-name">《${esc(q.name)}》</span>
-                    <span class="ov-row-tag">${esc(rName)}</span>
-                  </div>
-                  <div class="ov-gr-when"><b>节点：</b>${esc(g.when)}</div>
-                  <div class="ov-gr-rule"><b>红线：</b>${esc(g.rule)}</div>
-                  <div class="ov-gr-risk"><b>影响：</b>${esc(g.risk)}</div>
-                </div>
-                <button type="button" class="ov-loc" data-ov-jump-quest="${esc(g.questId)}" title="在地图定位">${ico('pin')}定位</button>
-              </div>`;
-            }).join('')}
-          </div>`;
-
-      return `<section class="ov-sec ov-cp ${allDone ? 'all-done' : ''} cp-${phaseState}" data-gr-phase="${phase}">
-        <div class="ov-sec-head">
-          <div>
-            <h3>${esc(cp.safeTitle)}<span class="ov-cp-phase">${phaseText}</span></h3>
-            <p class="ov-sec-desc">${esc(cp.safeDesc)}</p>
-          </div>
-          <span class="ov-cp-acts">${hideBtn}${undoBtn}<span class="ov-count ${allDone ? 'ok' : ''}">${finished}/${items.length}</span></span>
-        </div>
-        ${body}
-      </section>`;
-    }).join('');
+    const sections = CHECKPOINTS.map((cp, phase) => renderGuardrailPhase(cp, phase, gs.index, safe)).join('');
 
     return `
       <section class="ov-gr-intro">
@@ -291,39 +309,80 @@ window.PBZOverview = (() => {
     `;
   }
 
-  function renderEndingTab() {
-    const st = endingStatus();
-    const gs = gateState(ctx.done);
-    const safe = isSpoilerFree();
-    const lakeQ = ctx.byId.get('lake');
-    const bloodQ = ctx.byId.get('blood');
-    const grByQuest = new Map();
-    const grByPhaseQuest = new Map();
-    for (const g of GUARDRAILS) {
-      if (!grByQuest.has(g.questId)) grByQuest.set(g.questId, g);
-      const pk = `${g.phase}:${g.questId}`;
-      if (!grByPhaseQuest.has(pk)) grByPhaseQuest.set(pk, g);
+  function renderEndingGuide(safe) {
+    if (safe && !endingRevealed) {
+      return `<section class="ov-spoiler-veil">
+        <div class="ov-spoiler-veil-copy">${ico('shield')}<span>结局攻略包含结局分支和最终对手。</span></div>
+        <button type="button" class="ov-mini-btn" data-ov-focus="ending" data-ov-reveal-ending>展开结局攻略（含剧透）</button>
+      </section>`;
     }
 
-    const pillarRows = st.pillars.map((p, idx) => {
-      const checked = ctx.clDone.has(p.id);
-      const hiddenLater = safe && isFutureRegion(p.region, gs.index) && !checked;
-      const rName = hiddenLater ? '后续区域' : (ctx.regions[p.region] || '');
-      const title = hiddenLater ? `试炼柱 #${idx + 1}（尚未到达）` : p.name;
-      const hint = safe ? '仅发现不算完成，须挑战并击败对手（防剧透模式已隐藏详情）。' : p.hint;
-      return `<div class="ov-row ${checked ? 'done' : ''}">
-        <button type="button" class="ov-chk ${checked ? 'on' : ''}" data-ov-collect="${esc(p.id)}" aria-pressed="${checked}" aria-label="${checked ? '取消勾选' : '勾选'} ${esc(title)}">${checked ? '✓' : ''}</button>
-        <div class="ov-row-main">
-          <div class="ov-row-top">
-            <span class="ov-row-name">${esc(title)}</span>
-            <span class="ov-row-tag">${esc(rName)}</span>
-          </div>
-          <span class="ov-row-sub">${esc(hint)}</span>
+    const st = endingStatus();
+    const lakeQ = ctx.byId.get('lake');
+    const bloodQ = ctx.byId.get('blood');
+    const pillarRows = st.pillars.map(p => renderPillarRow(p, safe)).join('');
+    return `
+      <section class="ov-banner ${st.tone}">
+        <div class="ov-banner-head">
+          <span class="f-kind t-end">${ico('end')}真结局推演</span>
+          <strong>${esc(st.title)}</strong>
+          ${safe ? '<button type="button" class="ov-mini-btn" data-ov-focus="ending" data-ov-hide-ending>收起攻略</button>' : ''}
         </div>
-        ${hiddenLater ? '' : `<button type="button" class="ov-loc" data-ov-jump-collect="${esc(p.id)}" title="在全收集视图定位">${ico('pin')}定位</button>`}
-      </div>`;
-    }).join('');
+        <p>${esc(st.summary)}</p>
+        <p class="ov-footnote">注：结局分支在断魂山与冷荼开战前锁定；六十六天模式耗尽天数为「饮恨」。</p>
+      </section>
 
+      <section class="ov-sec">
+        <div class="ov-sec-head">
+          <div>
+            <h3>真结局两项核心条件</h3>
+            <p class="ov-sec-desc">${safe ? '此处显示攻略与已有进度。' : '勾选与主地图任务、全收集视图实时互通。'}</p>
+          </div>
+          <span class="ov-count ${(st.lakeDone && st.fiveWins) ? 'ok' : ''}">${(st.lakeDone ? 1 : 0) + (st.fiveWins ? 1 : 0)}/2</span>
+        </div>
+        <div class="ov-list">
+          ${lakeQ ? `<div class="ov-row ${st.lakeDone ? 'done' : ''}">
+            ${safe ? '' : renderQuestCheck(lakeQ, st.lakeDone)}
+            <div class="ov-row-main">
+              <div class="ov-row-top">
+                <span class="f-kind k-迷局">迷局</span>
+                <span class="ov-row-name">《湖心秘密》取得紫金之花</span>
+                <span class="ov-row-tag">梅谷湖</span>
+              </div>
+              <span class="ov-row-sub">六瓣萤火之花 → 四面具开护法四像镜 → 击败风雪刀客并装入阴阳双眼 → 回镜花水月找虚空取紫金之花。</span>
+            </div>
+            ${safe ? '' : `<button type="button" class="ov-loc" data-ov-jump-quest="lake">${ico('pin')}定位</button>`}
+          </div>` : ''}
+        </div>
+        <div class="ov-subhead">
+          <span>《血脉觉醒》五处试炼柱（${st.pillarGot}/${st.pillars.length} 胜）</span>
+          ${safe ? '' : `<span class="ov-subhead-acts">
+            ${bloodQ ? `<button type="button" class="ov-mini-btn ${st.bloodQuestDone ? 'on' : ''}" data-ov-quest="blood" aria-pressed="${st.bloodQuestDone}">${st.bloodQuestDone ? '✓ 任务已标完' : '标完《血脉觉醒》'}</button>` : ''}
+            <button type="button" class="ov-mini-btn" data-ov-jump-quest="blood">${ico('pin')}看任务卡</button>
+          </span>`}
+        </div>
+        <div class="ov-list">${pillarRows}</div>
+      </section>`;
+  }
+
+  function renderPillarRow(p, safe) {
+    const checked = ctx.clDone.has(p.id);
+    return `<div class="ov-row ${checked ? 'done' : ''}">
+      ${safe ? '' : `<button type="button" class="ov-chk ${checked ? 'on' : ''}" data-ov-collect="${esc(p.id)}" aria-pressed="${checked}" aria-label="${checked ? '取消勾选' : '勾选'} ${esc(p.name)}">${checked ? '✓' : ''}</button>`}
+      <div class="ov-row-main">
+        <div class="ov-row-top">
+          <span class="ov-row-name">${esc(p.name)}</span>
+          <span class="ov-row-tag">${esc(ctx.regions[p.region] || '')}</span>
+        </div>
+        <span class="ov-row-sub">${esc(p.hint)}</span>
+      </div>
+      ${safe ? '' : `<button type="button" class="ov-loc" data-ov-jump-collect="${esc(p.id)}" title="在全收集视图定位">${ico('pin')}定位</button>`}
+    </div>`;
+  }
+
+  function renderEndingTab() {
+    const safe = isSpoilerFree();
+    const gs = gateState(ctx.done, safe);
     const anchorQ = gs.gate && ctx.byId.get(gs.gate.anchorQuest);
     const gateNote = gs.gate
       ? `<section class="ov-gate-now" data-gate-index="${gs.index}">
@@ -336,123 +395,78 @@ window.PBZOverview = (() => {
       : '<section class="ov-gate-now done" data-gate-index="done"><div class="ov-gate-text"><strong>三道关口均已通过</strong><span>未勾选的关口任务已标为「可能已关闭」。可在下方已通过关口取消勾选对应主线。</span></div></section>';
 
     const cpCards = CHECKPOINTS.map((cp, cpIndex) => {
-      const items = cp.quests.map(id => ctx.byId.get(id)).filter(Boolean);
-      const finished = items.filter(q => ctx.done.has(q.id)).length;
-      const allDone = finished === items.length && items.length > 0;
-      const phase = cpIndex < gs.index ? 'passed' : cpIndex === gs.index ? 'current' : 'ahead';
-      const phaseText = { passed: '已通过', current: '当前关口', ahead: '尚未到达' }[phase];
-      const cpAnchor = ctx.byId.get(cp.anchorQuest);
-      const anchorDone = ctx.done.has(cp.anchorQuest);
-      const locked = safe && cpIndex > gs.index && !revealedPhases.has(cpIndex);
-      const undoBtn = anchorDone
-        ? `<button type="button" class="ov-mini-btn on" data-ov-quest="${esc(cp.anchorQuest)}" aria-pressed="true" title="取消勾选主线">${safe ? `✓ 已过${esc(STAGE_SHORT[cpIndex] || cp.short)}` : `✓ 《${esc(cpAnchor?.name || cp.anchorQuest)}》`}</button>`
-        : '';
-      const hideBtn = safe && cpIndex > gs.index && !locked
-        ? `<button type="button" class="ov-mini-btn" data-ov-hide-phase="${cpIndex}">折叠</button>`
-        : '';
-      const body = locked
-        ? `<div class="ov-spoiler-veil">
-            <div class="ov-spoiler-veil-copy">${ico('shield')}<span>防剧透模式已折叠尚未到达的关口清单（含 <b>${items.length}</b> 项任务）</span></div>
-            <button type="button" class="ov-mini-btn" data-ov-reveal-phase="${cpIndex}">提前展开查看</button>
-          </div>`
-        : `<div class="ov-list">
-          ${items.map(q => {
-            const checked = ctx.done.has(q.id);
-            const rName = ctx.regions[ctx.marks[q.pins[0][0]][0]] || '';
-            const missed = gs.byQuest.get(q.id)?.state === 'missed';
-            const gr = grByPhaseQuest.get(`${cpIndex}:${q.id}`) || grByQuest.get(q.id);
-            const rawTip = safe ? (gr ? gr.rule : '本阶段截止前完成，避免后续关闭。') : (q.warning || q.intro);
-            const tip = (missed ? '关口已过，可能已关闭。' : '') + rawTip;
-            return `<div class="ov-row ${checked ? 'done' : ''}${missed ? ' missed' : ''}">
-              <button type="button" class="ov-chk ${checked ? 'on' : ''}" data-ov-quest="${esc(q.id)}" aria-pressed="${checked}" aria-label="${checked ? '取消完成' : '标记完成'} ${esc(q.name)}">${checked ? '✓' : ''}</button>
-              <div class="ov-row-main">
-                <div class="ov-row-top">
-                  <span class="f-kind k-${esc(q.kind)}">${esc(q.kind)}</span>
-                  <span class="ov-row-name">${esc(q.name)}</span>
-                  <span class="ov-row-tag">${esc(rName)}</span>
-                </div>
-                <span class="ov-row-sub">${esc(tip)}</span>
-              </div>
-              <button type="button" class="ov-loc" data-ov-jump-quest="${esc(q.id)}" title="定位任务">${ico('pin')}定位</button>
-            </div>`;
-          }).join('')}
-        </div>`;
-      return `<section class="ov-sec ov-cp ${allDone ? 'all-done' : ''} cp-${phase}">
-        <div class="ov-sec-head">
-          <div>
-            <h3>${esc(safe ? cp.safeTitle : cp.title)}<span class="ov-cp-phase">${phaseText}</span></h3>
-            <p class="ov-sec-desc">${esc(safe ? cp.safeDesc : cp.desc)}</p>
-          </div>
-          <span class="ov-cp-acts">${hideBtn}${undoBtn}<span class="ov-count ${allDone ? 'ok' : ''}">${finished}/${items.length}</span></span>
-        </div>
-        ${body}
-      </section>`;
+      if (safe && cpIndex > gs.index) return '';
+      return renderCheckpoint(cp, cpIndex, gs, safe);
     }).join('');
 
-    return `
-      <section class="ov-banner ${st.tone}">
-        <div class="ov-banner-head">
-          <span class="f-kind t-end">${ico(safe ? 'shield' : 'end')}${safe ? '隐藏结局进度（防剧透）' : '真结局推演'}</span>
-          <strong>${esc(st.title)}</strong>
-        </div>
-        <p>${esc(st.summary)}</p>
-        <p class="ov-footnote">${safe ? '注：结局分支在终章雾门前锁定；限时模式耗尽天数会触发特殊失败结局。' : '注：结局分支在断魂山与冷荼开战前锁定；六十六天模式耗尽天数为「饮恨」。'}</p>
-      </section>
+    return `${renderEndingGuide(safe)}${gateNote}${renderBacktrackSection()}${cpCards}`;
+  }
 
-      <section class="ov-sec">
-        <div class="ov-sec-head">
-          <div>
-            <h3>${safe ? '隐藏结局两项核心条件' : '真结局两项核心条件'}</h3>
-            <p class="ov-sec-desc">勾选与主地图任务、全收集视图实时互通。</p>
-          </div>
-          <span class="ov-count ${(st.lakeDone && st.fiveWins) ? 'ok' : ''}">${(st.lakeDone ? 1 : 0) + (st.fiveWins ? 1 : 0)}/2</span>
+  function renderCheckpoint(cp, cpIndex, gs, safe) {
+    const items = cp.quests.map(id => ctx.byId.get(id)).filter(q => q && (!safe || !ctx.isFutureQuest?.(q)));
+    const finished = items.filter(q => ctx.done.has(q.id)).length;
+    const allDone = finished === items.length && items.length > 0;
+    const phase = cpIndex < gs.index ? 'passed' : cpIndex === gs.index ? 'current' : 'ahead';
+    const phaseText = { passed: '已通过', current: '当前关口', ahead: '尚未到达' }[phase];
+    const cpAnchor = ctx.byId.get(cp.anchorQuest);
+    const undoBtn = ctx.done.has(cp.anchorQuest)
+      ? `<button type="button" class="ov-mini-btn on" data-ov-quest="${esc(cp.anchorQuest)}" aria-pressed="true" title="取消勾选主线">${safe ? `✓ 已过${esc(STAGE_SHORT[cpIndex] || cp.short)}` : `✓ 《${esc(cpAnchor?.name || cp.anchorQuest)}》`}</button>`
+      : '';
+    return `<section class="ov-sec ov-cp ${allDone ? 'all-done' : ''} cp-${phase}">
+      <div class="ov-sec-head">
+        <div>
+          <h3>${esc(safe ? cp.safeTitle : cp.title)}<span class="ov-cp-phase">${phaseText}</span></h3>
+          ${safe ? '' : `<p class="ov-sec-desc">${esc(cp.desc)}</p>`}
         </div>
-        <div class="ov-list">
-          ${lakeQ ? `<div class="ov-row ${st.lakeDone ? 'done' : ''}">
-            <button type="button" class="ov-chk ${st.lakeDone ? 'on' : ''}" data-ov-quest="lake" aria-pressed="${st.lakeDone}" aria-label="${st.lakeDone ? '取消完成' : '标记完成'} 湖心秘密">${st.lakeDone ? '✓' : ''}</button>
-            <div class="ov-row-main">
-              <div class="ov-row-top">
-                <span class="f-kind k-迷局">迷局</span>
-                <span class="ov-row-name">${safe ? '《湖心秘密》核心迷局' : '《湖心秘密》取得紫金之花'}</span>
-                <span class="ov-row-tag">${safe && gs.index === 0 ? '中盘区域' : '梅谷湖'}</span>
-              </div>
-              <span class="ov-row-sub">${safe ? '中盘进入山庄前优先完成此迷局（防剧透模式已隐藏流程与Boss信息）。' : '六瓣萤火之花 → 四面具开护法四像镜 → 击败风雪刀客并装入阴阳双眼 → 回镜花水月找虚空取紫金之花。'}</span>
-            </div>
-            <button type="button" class="ov-loc" data-ov-jump-quest="lake">${ico('pin')}定位</button>
-          </div>` : ''}
-        </div>
-        <div class="ov-subhead">
-          <span>《血脉觉醒》五处试炼柱（${st.pillarGot}/${st.pillars.length} 胜）</span>
-          <span class="ov-subhead-acts">
-            ${bloodQ ? `<button type="button" class="ov-mini-btn ${st.bloodQuestDone ? 'on' : ''}" data-ov-quest="blood" aria-pressed="${st.bloodQuestDone}">${st.bloodQuestDone ? '✓ 任务已标完' : '标完《血脉觉醒》'}</button>` : ''}
-            <button type="button" class="ov-mini-btn" data-ov-jump-quest="blood">${ico('pin')}看任务卡</button>
-          </span>
-        </div>
-        <div class="ov-list">${pillarRows}</div>
-      </section>
+        <span class="ov-cp-acts">${undoBtn}<span class="ov-count ${allDone ? 'ok' : ''}">${finished}/${items.length}</span></span>
+      </div>
+      <div class="ov-list">${items.map(q => renderCheckpointRow(q, cpIndex, gs, safe)).join('')}</div>
+    </section>`;
+  }
 
-      ${gateNote}
-      ${renderBacktrackSection()}
-      ${cpCards}
-    `;
+  function renderCheckpointRow(q, cpIndex, gs, safe) {
+    const checked = ctx.done.has(q.id);
+    const rName = ctx.regions[ctx.marks[q.pins[0][0]][0]] || '';
+    const missed = gs.byQuest.get(q.id)?.state === 'missed';
+    const gr = safe && q.id !== 'blood' && (GUARDRAILS.find(g => g.questId === q.id && g.phase === cpIndex)
+      || GUARDRAILS.find(g => g.questId === q.id && g.phase <= gs.index));
+    const rawTip = safe ? (gr ? gr.rule : '本阶段截止前完成，避免后续关闭。') : (q.warning || q.intro);
+    const tip = (missed ? '关口已过，可能已关闭。' : '') + rawTip;
+    return `<div class="ov-row ${checked ? 'done' : ''}${missed ? ' missed' : ''}">
+      ${renderQuestCheck(q, checked)}
+      <div class="ov-row-main">
+        <div class="ov-row-top">
+          <span class="f-kind k-${esc(q.kind)}">${esc(q.kind)}</span>
+          <span class="ov-row-name">${esc(q.name)}</span>
+          <span class="ov-row-tag">${esc(rName)}</span>
+        </div>
+        <span class="ov-row-sub">${esc(tip)}</span>
+      </div>
+      <button type="button" class="ov-loc" data-ov-jump-quest="${esc(q.id)}" title="定位任务">${ico('pin')}定位</button>
+    </div>`;
   }
 
   function renderRegionsTab() {
-    const qTotal = ctx.quests.length;
-    const qDone = ctx.quests.filter(q => ctx.done.has(q.id)).length;
-    const cTotal = ctx.collectibles.length;
-    const cDone = ctx.collectibles.filter(c => ctx.clDone.has(c.id)).length;
-    const srSteps = ctx.routes.flatMap(r => r.steps);
+    const safe = isSpoilerFree();
+    const { index } = gateState(ctx.done, safe);
+    const visibleRegion = region => !safe || !isFutureRegion(region, index);
+    const quests = safe ? ctx.quests.filter(q => visibleRegion(ctx.marks[q.pins[0][0]][0]) && !ctx.isFutureQuest?.(q)) : ctx.quests;
+    const collectibles = ctx.collectibles.filter(c => visibleRegion(c.region));
+    const qTotal = quests.length;
+    const qDone = quests.filter(q => ctx.done.has(q.id)).length;
+    const cTotal = collectibles.length;
+    const cDone = collectibles.filter(c => ctx.clDone.has(c.id)).length;
+    const srSteps = ctx.routes.filter(r => visibleRegion(r.region)).flatMap(r => r.steps);
     const srTotal = srSteps.length;
     const srDone = srSteps.filter(s => ctx.srDone.has(s.id)).length;
     const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 
-    const cards = REGION_ORDER.map(rId => {
+    const cards = REGION_ORDER.filter(visibleRegion).map(rId => {
       const rName = ctx.regions[rId] || String(rId);
-      const rQuests = ctx.quests.filter(q => ctx.marks[q.pins[0][0]][0] === rId);
+      const rQuests = quests.filter(q => ctx.marks[q.pins[0][0]][0] === rId);
       const rQDone = rQuests.filter(q => ctx.done.has(q.id)).length;
       const rWarnLeft = rQuests.filter(q => q.warning && !ctx.done.has(q.id)).length;
-      const rCollects = ctx.collectibles.filter(c => c.region === rId);
+      const rCollects = collectibles.filter(c => c.region === rId);
       const rCDone = rCollects.filter(c => ctx.clDone.has(c.id)).length;
       const qPct = pct(rQDone, rQuests.length);
       const cPct = pct(rCDone, rCollects.length);
@@ -481,7 +495,7 @@ window.PBZOverview = (() => {
           <span class="ov-bar"><i style="width:${pct(qDone, qTotal)}%"></i></span>
         </button>
         <button type="button" class="ov-kpi" data-ov-mode="collect">
-          <span class="ov-kpi-label">全图收集</span>
+          <span class="ov-kpi-label">${safe ? '区域收集' : '全图收集'}</span>
           <strong class="ov-kpi-val">${cDone}<em>/${cTotal}</em></strong>
           <span class="ov-bar cl"><i style="width:${pct(cDone, cTotal)}%"></i></span>
         </button>
@@ -788,6 +802,7 @@ window.PBZOverview = (() => {
       const on = btn.dataset.ovTab === tab;
       btn.setAttribute('aria-selected', String(on));
       btn.classList.toggle('active', on);
+      if (btn.dataset.ovTab === 'regions') btn.textContent = safe ? '区域进度' : '八区进度';
     });
     const scroll = bodyEl.scrollTop;
     const focusInfo = captureBodyFocus();
@@ -806,10 +821,14 @@ window.PBZOverview = (() => {
   function updateTriggerBadge() {
     const btn = document.getElementById('overview-btn');
     if (!btn || !ctx) return;
-    const st = endingStatus();
-    btn.classList.toggle('ov-ready', st.code === 'true-end');
+    const safe = isSpoilerFree();
+    const st = safe ? null : endingStatus();
+    btn.classList.toggle('ov-ready', Boolean(st?.lakeDone && st.fiveWins));
     const dot = btn.querySelector('.ov-btn-count');
-    if (dot) dot.textContent = `${st.pillarGot}/5`;
+    if (dot) {
+      dot.hidden = safe;
+      dot.textContent = safe ? '' : `${st.pillarGot}/5`;
+    }
     const active = PBZProgress.getActiveSlot();
     btn.title = `江湖手札 · 当前存档：${active.name} (G)`;
   }
@@ -820,15 +839,23 @@ window.PBZOverview = (() => {
     editingSlotId = null;
   }
 
+  function notifyProgressReloaded() {
+    resetSpoilerReveals();
+    ctx.onResetSpoilerReveals?.();
+    if (ctx.onProgressChange) ctx.onProgressChange();
+    else render();
+  }
+
   function notifySlotChanged(toastText) {
     clearSlotUiState();
     clearTimeout(resetTimer);
     resetArmed = false;
     backupNotice = null;
     syncNotice = null;
-    if (ctx.onSlotChange) ctx.onSlotChange();
-    else if (ctx.onProgressChange) ctx.onProgressChange();
-    else render();
+    if (ctx.onSlotChange) {
+      resetSpoilerReveals();
+      ctx.onSlotChange();
+    } else notifyProgressReloaded();
     if (toastText) ctx.showToast?.(toastText);
   }
 
@@ -1029,8 +1056,7 @@ window.PBZOverview = (() => {
     if (res.ignored) parts.push(`忽略无效 ${res.ignored} 项`);
     const summary = parts.length ? parts.join('，') : '内容与当前进度一致，无变更';
     syncNotice = { ok: true, text: `已${replace ? '覆盖' : '合并'}同步至「${active.name}」：${summary}。` };
-    if (ctx.onProgressChange) ctx.onProgressChange();
-    else render();
+    notifyProgressReloaded();
     ctx.showToast?.(`已${replace ? '覆盖' : '合并'}同步进度`);
   }
 
@@ -1092,8 +1118,7 @@ window.PBZOverview = (() => {
     const summary = parts.length ? parts.join('，') : '内容与当前进度一致，无变更';
     const active = PBZProgress.getActiveSlot();
     backupNotice = { ok: true, text: `${replace ? '覆盖' : '合并'}导入至「${active.name}」完成：${summary}。` };
-    if (ctx.onProgressChange) ctx.onProgressChange();
-    else render();
+    notifyProgressReloaded();
     ctx.showToast?.(`${replace ? '覆盖' : '合并'}导入完成`);
   }
 
@@ -1113,18 +1138,17 @@ window.PBZOverview = (() => {
     const active = PBZProgress.getActiveSlot();
     const removed = PBZProgress.resetAll();
     backupNotice = { ok: true, text: removed ? `已清空「${active.name}」的 ${removed} 项进度记录。` : `「${active.name}」当前没有任何已保存的进度记录。` };
-    if (ctx.onProgressChange) ctx.onProgressChange();
-    else render();
+    notifyProgressReloaded();
     ctx.showToast?.(`已清空「${active.name}」进度`);
   }
 
   function open(initialTab) {
     if (!modalEl || !ctx) return;
     if (initialTab && ['guardrails', 'ending', 'regions', 'backup'].includes(initialTab)) {
-      tab = initialTab;
+      selectTab(initialTab);
       userPickedTab = true;
     } else if (!userPickedTab && isSpoilerFree()) {
-      tab = 'guardrails';
+      selectTab('guardrails');
     }
     const wasHidden = modalEl.hidden;
     if (wasHidden) {
@@ -1140,6 +1164,7 @@ window.PBZOverview = (() => {
   }
 
   function close(restoreFocus = true) {
+    resetSpoilerReveals();
     if (!modalEl || modalEl.hidden) return;
     clearTimeout(resetTimer);
     resetArmed = false;
@@ -1161,28 +1186,30 @@ window.PBZOverview = (() => {
     modalEl.addEventListener('click', e => {
       if (e.target === modalEl || e.target.closest('#overview-close')) { close(true); return; }
       if (e.target.closest('[data-ov-spoiler]')) {
-        const next = !isSpoilerFree();
-        if (next) {
-          revealedPhases.clear();
-          if (tab === 'ending') tab = 'guardrails';
-        }
+        resetSpoilerReveals();
+        if (!isSpoilerFree() && tab === 'ending') selectTab('guardrails');
         ctx.toggleSpoilerFree?.();
         return;
       }
       const revealBtn = e.target.closest('[data-ov-reveal-phase]');
-      if (revealBtn) {
+      if (tab === 'guardrails' && revealBtn) {
         revealedPhases.add(Number(revealBtn.dataset.ovRevealPhase));
         render();
         return;
       }
       const hideBtn = e.target.closest('[data-ov-hide-phase]');
-      if (hideBtn) {
+      if (tab === 'guardrails' && hideBtn) {
         revealedPhases.delete(Number(hideBtn.dataset.ovHidePhase));
         render();
         return;
       }
+      if (tab === 'ending' && e.target.closest('[data-ov-reveal-ending],[data-ov-hide-ending]')) {
+        endingRevealed = Boolean(e.target.closest('[data-ov-reveal-ending]'));
+        render();
+        return;
+      }
       if (e.target.closest('[data-ov-open-slots]')) {
-        tab = 'backup';
+        selectTab('backup');
         userPickedTab = true;
         resetArmed = false;
         clearSlotUiState();
@@ -1192,7 +1219,7 @@ window.PBZOverview = (() => {
       }
       const tabBtn = e.target.closest('.ov-tabs [data-ov-tab]');
       if (tabBtn) {
-        tab = tabBtn.dataset.ovTab;
+        selectTab(tabBtn.dataset.ovTab);
         userPickedTab = true;
         resetArmed = false;
         clearSlotUiState();
@@ -1317,5 +1344,5 @@ window.PBZOverview = (() => {
     });
   }
 
-  return { init, open, openIncomingSync, close, isOpen, gateState, isFutureRegion, backtrackInfo, hasBacktrackLinks, unlockedByQuest, backtrackReady, backtrackRegion, refresh: () => { updateTriggerBadge(); if (isOpen()) render(); } };
+  return { init, open, openIncomingSync, close, isOpen, resetSpoilerReveals, gateState, isFutureRegion, backtrackInfo, hasBacktrackLinks, unlockedByQuest, backtrackReady, backtrackRegion, refresh: () => { updateTriggerBadge(); if (isOpen()) render(); } };
 })();
