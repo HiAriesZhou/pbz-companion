@@ -618,9 +618,22 @@ def check_threads(page, output):
     page.set_viewport_size({'width': 1280, 'height': 860})
     page.reload()
     assert page.evaluate('''() => {
-        const groups=threadGroups.flatMap(g=>g.edges);
-        return edgeIndices.size===LINKS.length && groups.every(i=>Number.isInteger(i) && LINKS[i]) &&
-            new Set(groups).size===LINKS.length && new Set(threadGroups.map(g=>g.id)).size===threadGroups.length;
+        const pairs = new Set(LINKS.map(([from, to]) => `${from}:${to}`));
+        const declaredIds = THREAD_GROUPS.map(([id]) => id);
+        const declaredKeys = new Set(THREAD_GROUPS.flatMap(([, , keys]) => keys));
+        const independentIds = LINKS.filter(([from, to]) => !declaredKeys.has(`${from}:${to}`))
+            .map(([from, to]) => `edge-${from}-${to}`);
+        const groupIds = [...declaredIds, ...independentIds];
+        return pairs.size === LINKS.length && new Set(groupIds).size === groupIds.length &&
+            [...declaredKeys].every(key => pairs.has(key)) &&
+            LINKS.every(([from, to], index) => {
+                const view = PBZThread.computeView(from, null);
+                const key = `${from}:${to}`;
+                const expectedIds = THREAD_GROUPS.filter(([, , keys]) => keys.includes(key)).map(([id]) => id);
+                if (!expectedIds.length) expectedIds.push(`edge-${from}-${to}`);
+                const actualIds = (view.edges.get(index) ?? []).map(group => group.id);
+                return actualIds.length === expectedIds.length && expectedIds.every(id => actualIds.includes(id));
+            });
     }''')
     page.locator('[data-lg-kind="全部"]').click()
     page.locator('[data-pick="four-axes"]').dispatch_event('click')
@@ -746,7 +759,8 @@ def run(output: Path) -> None:
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.on('request', on_req)
         page.goto(url)
-        assert page.locator('nav,aside,select,#list,#relations,#hint').count() == 0
+        assert page.get_by_role('navigation', name='地区快速切换').is_visible()
+        assert page.locator('nav:not(#region-bar),aside,select,#list,#relations,#hint').count() == 0
         for kind, count in LAYER_TOTALS:
             page.locator(f'[data-lg-kind="{kind}"]').click()
             assert page.locator('.qnode').count() == count
@@ -777,6 +791,17 @@ def run(output: Path) -> None:
         assert page.locator('.guest[data-pick="boat"]').count() == 1
         assert page.evaluate(snap_fn) == main_before
         assert page.evaluate(area_fn) == areas_before
+        # 普通任务只更新勾选状态，不替换任务卡或相邻地图节点。
+        ordinary = page.locator('#popup [data-done="m5"]')
+        ordinary_body = page.locator('#popup .p-body').element_handle()
+        neighbor = page.locator('.qnode[data-pick="m4"]').element_handle()
+        ordinary.focus()
+        for pressed in ('true', 'false'):
+            page.keyboard.press('Space')
+            assert ordinary.get_attribute('aria-pressed') == pressed
+            assert ordinary.evaluate('el => document.activeElement === el')
+            assert ordinary_body.evaluate('el => el.isConnected')
+            assert neighbor.evaluate('el => el.isConnected')
         page.locator('#clear').click()
 
         # 单击主线《破局》直接弹出非模态 Popup（一步直达）
@@ -793,12 +818,14 @@ def run(output: Path) -> None:
         assert '戏梦山庄' in pop_text and '任务流程' in pop_text and '相关人物' in pop_text and '玉儿重逢' in pop_text
         page.screenshot(path=output / 'v7-m8-desktop.png')
 
-        # 勾选不应重建任务卡或其它地图标签；键盘用户能在原按钮上连续切换。
+        # 更新关口会重绘地图和任务卡，但不能改变地图视角或卡片阅读位置，也要恢复键盘焦点。
         button = page.locator('#popup [data-done="m8"]')
         marker = page.locator('.qnode[data-pick="m8"]')
-        body = page.locator('#popup .p-body').element_handle()
-        neighbor = page.locator('.qnode[data-pick="m5"]').element_handle()
+        body = page.locator('#popup .p-body')
+        camera_before = page.evaluate('[cam.cx,cam.cy,cam.k]')
         button.focus()
+        scroll_before = body.evaluate('el => {el.scrollTop = 120; return el.scrollTop}')
+        assert scroll_before > 0
         for checked in (True, False):
             page.keyboard.press('Space')
             assert button.get_attribute('aria-pressed') == str(checked).lower()
@@ -807,7 +834,9 @@ def run(output: Path) -> None:
             assert ('已完成' in marker.get_attribute('aria-label')) == checked
             assert marker.locator('.node-ico').get_attribute('href') == ('#ico-check' if checked else '#ico-main')
             assert button.evaluate('el=>document.activeElement===el')
-            assert body.evaluate('el=>el.isConnected') and neighbor.evaluate('el=>el.isConnected')
+            assert body.evaluate('el => el.scrollTop') == scroll_before
+            assert page.evaluate('[cam.cx,cam.cy,cam.k]') == camera_before
+            assert page.evaluate(snap_fn) == main_before
 
         # 点击地图连线直接高亮 Popup 内对应关联条目
         page.locator('.wire-story text', has_text='玉儿重逢').click()
@@ -844,7 +873,9 @@ def run(output: Path) -> None:
         page.locator('#home').click()
 
         # 逐一打开任务并验证每个实际地点按钮都定位到已核对的地标。
-        assert page.evaluate('Object.values(QUEST_DETAILS).every(d=>d.loot.every(x=>!x[3]||marks[x[3]])&&d.npcs.every(x=>!x[2]||marks[x[2]]))')
+        assert page.evaluate('''Object.values(QUEST_DETAILS).every(d =>
+            (d.loot ?? []).every(x => x[3] === null || marks[x[3]]) &&
+            (d.npcs ?? []).every(x => x[2] === null || marks[x[2]]))''')
         ids = page.locator('.qnode').evaluate_all('(xs)=>xs.map(x=>x.dataset.pick)')
         pins = page.evaluate('quests.flatMap(q=>q.pins.map(([id])=>[q.id,id]))')
         coverage = page.evaluate('''() => {
@@ -880,10 +911,14 @@ def run(output: Path) -> None:
             pills = page.locator('#legend .f-kind').evaluate_all('''xs => xs.map(x => {
                 const {width, height} = x.getBoundingClientRect();
                 const style = getComputedStyle(x);
-                return {width, height, radius: style.borderRadius, fits: x.scrollWidth <= x.clientWidth};
+                return {width, height, radius: style.borderRadius, fits: x.scrollWidth <= x.clientWidth,
+                    wide: x.hasAttribute('data-lg-lights') || x.hasAttribute('data-lg-spoiler')};
             })''')
-            assert len(pills) == 6 and all(p['fits'] for p in pills), (width, pills)
-            assert len({(round(p['width']), p['height'], p['radius']) for p in pills}) == 1, (width, pills)
+            assert len(pills) == 8 and all(p['fits'] for p in pills), (width, pills)
+            for wide, count in [(False, 6), (True, 2)]:
+                group = [p for p in pills if p['wide'] == wide]
+                assert len(group) == count and all(p['width'] > 0 for p in group), (width, group)
+                assert len({(round(p['width']), p['height'], p['radius']) for p in group}) == 1, (width, group)
             if width <= 650:
                 assert page.locator('.nameplate').count() == 0
                 check_regions(page)
