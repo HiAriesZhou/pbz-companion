@@ -609,6 +609,7 @@ h1,h2,h3,p{margin:0}
     touch-action:manipulation;
   }
   #atlas[data-mode="quest"] #map-dock:has(#legend.collapsed){padding-right:112px}
+  #atlas[data-mode="quest"] #map-dock:has(#legend:not(.collapsed)){z-index:21}
   #atlas #map-dock #region-bar{
     position:static;flex:1 1 auto;transform:none;order:1;
     left:auto;right:auto;bottom:auto;width:auto;max-width:none;margin:0;
@@ -676,6 +677,10 @@ h1,h2,h3,p{margin:0}
   #atlas[data-mode="speedrun"] #map-dock,
   #atlas[data-mode="collect"] #map-dock{width:max-content;left:auto;right:8px}
   #pinbar{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 56px);max-width:calc(100% - 20px)}
+  #toast{
+    top:calc(max(8px,env(safe-area-inset-top)) + 96px);bottom:auto;
+    width:max-content;max-width:calc(100% - 24px);white-space:normal;text-align:center;
+  }
   #github-link .gh-link-label,.modal-gh-link span{display:none}
   .modal-gh-link{padding:0 7px}
   #search-modal{padding:14px 10px}
