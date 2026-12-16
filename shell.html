@@ -113,7 +113,7 @@
     <path d="M8 1.2a6.8 6.8 0 0 0-2.15 13.25c.34.06.46-.15.46-.33 0-.16-.01-.7-.01-1.27-1.7.31-2.14-.42-2.28-.8-.08-.2-.41-.8-.7-.96-.24-.13-.58-.45-.01-.46.54-.01.92.5 1.05.7.61 1.03 1.59.74 1.98.56.06-.44.24-.74.43-.91-1.51-.17-3.09-.75-3.09-3.35 0-.74.26-1.35.7-1.82-.07-.17-.3-.87.07-1.8 0 0 .57-.18 1.87.7a6.4 6.4 0 0 1 3.4 0c1.3-.88 1.87-.7 1.87-.7.37.93.14 1.63.07 1.8.44.47.7 1.08.7 1.82 0 2.61-1.59 3.18-3.1 3.35.25.21.46.62.46 1.26 0 .91-.01 1.64-.01 1.87 0 .18.12.4.47.33A6.8 6.8 0 0 0 8 1.2Z"/>
   </symbol>
 </defs></svg>
-<main id="atlas" aria-label="影之刃零交互任务地图">
+<main id="atlas" data-mode="quest" aria-label="影之刃零交互任务地图">
 <div id="map" tabindex="0" role="group" aria-label="任务地图"><svg class="map-grid" aria-hidden="true" width="100%" height="100%"><defs>
 <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M0 6V0H6" fill="none" stroke="rgba(205,184,138,.09)" stroke-width="1"/></pattern>
 </defs><rect width="100%" height="100%" fill="url(#grid)"/></svg>
@@ -125,14 +125,22 @@
 <header class="site-brand">
   <img class="brand-mark" src="assets/logo.webp" width="160" height="160" alt="">
   <div class="brand-copy">
-    <h1 class="brand-title" aria-label="红绿灯 《影之刃零》江湖指南">《影之刃零》江湖指南</h1>
+    <h1 class="brand-title" aria-label="红绿灯 《影之刃零》江湖指南"><span class="brand-full">《影之刃零》江湖指南</span><span class="brand-short">江湖指南</span></h1>
     <p class="brand-slogan">刀锋所向，皆有迹可循</p>
   </div>
 </header>
-<button type="button" id="overview-btn" aria-label="打开江湖手札：真结局追踪、截断点清单与进度备份" title="江湖手札 (G)"><svg class="ico" aria-hidden="true"><use href="#ico-book"/></svg><span class="ov-btn-label">手札</span><span class="ov-btn-count" aria-hidden="true">0/5</span></button>
-<div id="modes" role="group" aria-label="玩法视图"><button data-mode="quest" aria-pressed="true">任务</button><button data-mode="speedrun" aria-pressed="false">速通</button><button data-mode="collect" aria-pressed="false">全收集</button></div>
+<div id="utility-bar">
 <button type="button" id="search-btn" aria-label="搜索任务、地标、人物、道具与收集品" title="全局检索 (⌘K 或 /)"><svg class="ico" aria-hidden="true"><use href="#ico-search"/></svg><span class="search-btn-label">检索</span><kbd class="kbd">/</kbd></button>
+<button type="button" id="overview-btn" aria-label="打开江湖手札：真结局追踪、截断点清单与进度备份" title="江湖手札 (G)"><svg class="ico" aria-hidden="true"><use href="#ico-book"/></svg><span class="ov-btn-label">手札</span><span class="ov-btn-count" aria-hidden="true">0/5</span></button>
 <button type="button" id="compendium-btn" aria-label="打开影境藏经阁：Steam 66 项全成就规划、流派构筑与资料库 Wiki" title="影境藏经阁 (B)"><svg class="ico" aria-hidden="true"><use href="#ico-archive"/></svg><span class="cp-btn-label">藏经阁</span><span class="cp-btn-count" aria-hidden="true">0/66</span></button>
+<a id="github-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库 · 欢迎 Star 与反馈"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span class="gh-link-label">GitHub</span></a>
+</div>
+<div id="modes" role="group" aria-label="玩法视图"><button data-mode="quest" aria-pressed="true">任务</button><button data-mode="speedrun" aria-pressed="false">速通</button><button data-mode="collect" aria-pressed="false">全收集</button></div>
+<div id="pinbar" role="status" aria-live="polite" hidden></div>
+<div id="scrim" hidden></div>
+<section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
+<section id="mode-panel" role="region" aria-label="玩法路线与收集清单" hidden></section>
+<div id="map-dock">
 <section id="legend" aria-label="地图图例与快速筛选">
   <div class="lg-head">
     <span class="lg-head-left">
@@ -142,7 +150,7 @@
     <span class="lg-head-right">
       <span id="lg-badge" class="lg-badge" hidden></span>
       <span class="lg-compass" aria-hidden="true">▴ 北</span>
-      <button type="button" class="lg-toggle" data-lg-toggle aria-expanded="true" aria-controls="lg-body" aria-label="收起图例" title="收起或展开图例">收起</button>
+      <button type="button" class="lg-toggle" data-lg-toggle aria-expanded="true" aria-controls="lg-body" aria-label="收起图例" title="收起或展开图例"><span class="lg-toggle-label">收起</span></button>
     </span>
   </div>
   <div class="lg-wrap"><div id="lg-body" class="lg-body">
@@ -167,13 +175,9 @@
     <div id="lg-status" class="lg-status" hidden></div>
   </div></div>
 </section>
-<div id="pinbar" role="status" aria-live="polite" hidden></div>
-<div id="scrim" hidden></div>
-<section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
-<section id="mode-panel" role="region" aria-label="玩法路线与收集清单" hidden></section>
 <nav id="region-bar" aria-label="地区快速切换"><button type="button" data-region-jump="0" aria-pressed="true">全图</button><button type="button" data-region-jump="251" aria-pressed="false" hidden>悲泣溪谷</button><button type="button" data-region-jump="252" aria-pressed="false" hidden>血色森林</button><button type="button" data-region-jump="253" aria-pressed="false" hidden>陆家村</button><button type="button" data-region-jump="254" aria-pressed="false" hidden>庞镇</button><button type="button" data-region-jump="255" aria-pressed="false" hidden>正道大营</button><button type="button" data-region-jump="256" aria-pressed="false" hidden>梅谷湖</button><button type="button" data-region-jump="257" aria-pressed="false" hidden>枷笼山</button><button type="button" data-region-jump="258" aria-pressed="false" hidden>断魂山</button></nav>
-<a id="github-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库 · 欢迎 Star 与反馈"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span class="gh-link-label">GitHub</span></a>
-<div id="tools" role="group" aria-label="地图操作"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="home">全图</button></div>
+<div id="tools" role="group" aria-label="地图操作"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="home" aria-label="回到全图" title="回到全图"><span class="home-full">全图</span><span class="home-short">适配</span></button></div>
+</div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="search-modal" role="dialog" aria-modal="true" aria-label="全局检索" hidden>
   <div class="srch-box">

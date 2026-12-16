@@ -33,6 +33,7 @@ for(const c of COLLECTIBLES){
 const model={kind:'主线',picked:null,open:false,edge:-1,pin:0,region:0,scope:0,spot:null,hideDone:false},cam={cx:500,cy:310,k:1},size={w:0,h:0};
 const LEGEND_KEY='pbz-legend-collapsed-v1';
 let legendCollapsed=(()=>{try{return localStorage.getItem(LEGEND_KEY)==='1'}catch{return false}})();
+let phoneLegendOpen=false;
 let collectLegendExpanded=false;
 const LIGHTS_KEY='pbz_lights_v1';
 let lightsOn=(()=>{try{return localStorage.getItem(LIGHTS_KEY)!=='0'}catch{return true}})();
@@ -81,7 +82,7 @@ function isFutureQuest(q,gs=getGateState()){
  return gs.index<(LATE_STAGE_QUESTS[q.id]||0)||isRegionLocked(marks[q.pins[0][0]][0],gs);
 }
 const compactCollectLegend=()=>small()&&Boolean(activeCollectQuest()&&model.spot)&&size.h<=600;
-const isLegendCollapsed=()=>compactCollectLegend()?!collectLegendExpanded:small()&&thread?!thread.legendExpanded:legendCollapsed;
+const isLegendCollapsed=()=>compactCollectLegend()?!collectLegendExpanded:small()&&thread?!thread.legendExpanded:small()?!phoneLegendOpen:legendCollapsed;
 const neighbors=id=>LINKS.flatMap(([a,b],i)=>a===id||b===id?[{id:a===id?b:a,i}]:[]);
 const hasRegion=(q,r)=>!r||q.pins.some(([id])=>marks[id][0]===r);
 const inLayer=q=>model.kind==='全部'||q.kind===model.kind;
@@ -103,8 +104,29 @@ function mapPoint(id){const [r,x,y]=marks[id],[cx,cy]=sheet[r];return [cx+(x-128
 // 标牌、地形和连线共用排版坐标。手势更新投影，不改排版位置。
 const sx=x=>(x-layoutCam.cx)*layoutCam.k+size.w/2,sy=y=>(y-layoutCam.cy)*layoutCam.k+size.h/2;
 const small=()=>size.w<=650,isModal=()=>size.w>650&&size.w<1024;
+function atlasY(el,edge){
+ if(!el||!el.getClientRects().length||getComputedStyle(el).display==='none')return null;
+ const rect=el.getBoundingClientRect();
+ return (edge==='bottom'?rect.bottom:rect.top)-mapOrigin.y;
+}
+function topChromeBottom(){
+ const nodes=[document.querySelector('.site-brand'),$('modes'),$('utility-bar')];
+ return Math.max(48,...nodes.map(el=>atlasY(el,'bottom')).filter(v=>v!=null));
+}
+function bottomChromeTop(){
+ const dock=atlasY($('map-dock'),'top');
+ if(dock!=null)return dock;
+ const region=atlasY($('region-bar'),'top');
+ return region!=null?region:size.h-64;
+}
+function safe(){
+ if(!small())return {l:30,r:size.w-30,t:82,b:size.h-56};
+ const t=Math.max(56,topChromeBottom()+8);
+ let b=Math.min(size.h-48,bottomChromeTop()-8);
+ if(b-t<160)b=Math.min(size.h-48,t+Math.max(160,size.h*.5));
+ return {l:12,r:size.w-12,t,b};
+}
 const FULL_BOUNDS=[-8,-28,1008,668],REGION_BOX=[-132,-126,132,126];
-function safe(){return {l:small()?12:30,r:size.w-(small()?12:30),t:small()?62:82,b:size.h-(small()?62:56)}}
 function fitScale(bounds,box=safe()){const [l,t,r,d]=bounds;return Math.min((box.r-box.l)/Math.max(1,r-l),(box.b-box.t)/Math.max(1,d-t))}
 const minZoom=()=>Math.min(fitScale(FULL_BOUNDS)/1.2,thread?.fitMinimum??Infinity),maxZoom=()=>Math.max(minZoom(),fitScale(REGION_BOX));
 function fit(bounds,limit=Infinity,b=safe()){cancelMotion();const [l,t,r,d]=bounds;cam.k=clamp(fitScale(bounds,b),minZoom(),Math.min(limit,maxZoom()));cam.cx=(r+l)/2-(b.r+b.l-size.w)/2/cam.k;cam.cy=(t+d)/2-(b.t+b.b-size.h)/2/cam.k;layoutCam={...cam};applyCamera();if(fingers.size)start()}
@@ -223,6 +245,7 @@ function formTerrain(gs=getGateState()){
 }
 const place=(x,y,w,h,taken,center=false,avoid=null)=>PBZLayout.place(x,y,w,h,taken,size,center,avoid);
 function legendBottom(){
+ if(small())return topChromeBottom();
  const lg=$('legend');
  if(lg.hidden)return $('modes').offsetTop+$('modes').offsetHeight;
  if(isLegendCollapsed()){
@@ -245,7 +268,7 @@ function syncLegendBottom(legend=controlRect($('legend'))){
 function measureControls(){
  const legend=controlRect($('legend')),panel=controlRect($('mode-panel'));
  const boxes=[$('tools'),$('github-link'),$('modes'),$('search-btn'),$('overview-btn'),$('compendium-btn'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
- if(legend)boxes.push(isLegendCollapsed()?{...legend,h:legendBottom()-legend.y}:legend);
+ if(legend)boxes.push(!small()&&isLegendCollapsed()?{...legend,h:legendBottom()-legend.y}:legend);
  if(panel)boxes.push(panel);
  return {legend,panel,boxes};
 }
@@ -519,7 +542,9 @@ function syncLegend(measure=true){
  body.inert=collapsed;
  toggle.setAttribute('aria-expanded',String(!collapsed));
  toggle.setAttribute('aria-label',collapsed?'展开图例':'收起图例');
- toggle.textContent=collapsed?'展开':'收起';
+ const word=toggle.querySelector('.lg-toggle-label');
+ const toggleWord=collapsed?(small()?'图例':'展开'):'收起';
+ if(word)word.textContent=toggleWord;else toggle.textContent=toggleWord;
  lg.querySelectorAll('[data-lg-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lgKind===model.kind)));
  const doneBtn=lg.querySelector('[data-lg-done]');
  doneBtn.setAttribute('aria-pressed',String(model.hideDone));
@@ -865,6 +890,7 @@ document.addEventListener('click',e=>{if(e.target===$('scrim')){clear();return}i
    return;
   }
   if(small()&&thread){thread.legendExpanded=!thread.legendExpanded;syncLegend();fitThread()}
+  else if(small()){phoneLegendOpen=!phoneLegendOpen}
   else{legendCollapsed=!legendCollapsed;try{localStorage.setItem(LEGEND_KEY,legendCollapsed?'1':'0')}catch{}}
   syncLegend();draw();return;
  }

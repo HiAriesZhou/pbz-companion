@@ -43,10 +43,12 @@ button:focus-visible,a:focus-visible{box-shadow:0 0 0 2px rgba(214,186,130,.45)}
 
 .site-brand,#tools,#popup,#legend{position:absolute}
 .site-brand,#tools,#legend{z-index:10}
+#utility-bar,#map-dock{display:contents}
 h1,h2,h3,p{margin:0}
 .site-brand{pointer-events:none;top:14px;left:22px;display:flex;align-items:center;gap:10px}
 .brand-copy{display:grid;gap:4px;white-space:nowrap}
 .brand-title{color:var(--gold-hi);font:700 12.5px/1.25 var(--serif);letter-spacing:.05em}
+.brand-short,.home-short{display:none}
 .brand-slogan{color:var(--mute);font-size:10.5px;line-height:1.25;letter-spacing:.04em}
 .brand-mark{display:block;width:54px;height:54px;flex:none;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.5),0 0 0 1px rgba(207,169,104,.22)}
 
@@ -584,29 +586,98 @@ h1,h2,h3,p{margin:0}
   #popup{top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(520px,calc(100% - 40px));max-width:none;max-height:calc(100% - 72px);border-radius:12px;box-shadow:0 24px 64px rgba(0,0,0,.78),inset 0 1px 0 rgba(232,203,146,.12)}
 }
 
-/* 手机响应式（<=650px）：暗漆底部抽屉（Bottom Sheet），支持半屏/展开切换 */
+/* 手机（<=650px）：顶栏两行 + 底栏一条。图例默认收起，展开后贴在底栏上方。 */
 @media(max-width:650px){
   #scrim{display:none!important}
-  .site-brand{left:12px;top:9px;gap:7px}
-  .brand-copy{gap:3px}
-  .brand-title{font-size:10px;letter-spacing:.02em}
-  .brand-slogan{font-size:9px;letter-spacing:.02em}
-  .brand-mark{width:40px;height:40px;border-radius:5px}
-  #legend{top:52px;right:10px;width:218px;padding:6px 8px}
-  #legend .lg-body{gap:4px}
-  #legend .lg-body>.lg-group:first-child{margin-top:4px;padding-top:4px}
-  #legend .lg-group{grid-template-columns:22px minmax(0,1fr);gap:5px}
-  #legend .lg-group+.lg-group{padding-top:4px}
-  #legend .lg-grid{gap:3px}
-  #legend .lg-grid .f-kind{min-height:19px;height:19px;font-size:10.5px}
-  #tools{right:10px;bottom:max(10px,env(safe-area-inset-bottom))}
-  #github-link{top:90px;left:10px;bottom:auto;z-index:22;min-height:32px;padding:0 9px}
+  #atlas::before{
+    content:'';position:absolute;z-index:9;left:0;right:0;top:0;height:108px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(8,10,12,.9) 0%,rgba(8,10,12,.55) 70%,transparent 100%);
+  }
+  .site-brand{left:10px;top:max(8px,env(safe-area-inset-top));gap:8px;height:44px}
+  .brand-copy{gap:0}
+  .brand-full,.brand-slogan{display:none}
+  .brand-short{display:inline}
+  .brand-title{font-size:15px;letter-spacing:.06em}
+  .brand-mark{width:32px;height:32px;border-radius:5px}
+  #map-dock{
+    display:flex;position:absolute;z-index:12;left:8px;right:8px;
+    bottom:max(8px,env(safe-area-inset-bottom));
+    height:48px;align-items:stretch;
+    background:rgba(16,20,23,.94);
+    border:1px solid var(--edge);border-radius:12px;
+    box-shadow:0 10px 28px rgba(0,0,0,.5);
+    touch-action:manipulation;
+  }
+  #atlas[data-mode="quest"] #map-dock:has(#legend.collapsed){padding-right:112px}
+  #atlas #map-dock #region-bar{
+    position:static;flex:1 1 auto;transform:none;order:1;
+    left:auto;right:auto;bottom:auto;width:auto;max-width:none;margin:0;
+    min-width:0;padding:4px;gap:2px;
+    background:none;border:0;box-shadow:none;backdrop-filter:none;
+  }
+  #region-bar button{min-height:40px;padding:0 10px;font-size:13px;border-radius:8px}
+  #atlas #map-dock #tools{
+    position:static;order:2;flex:none;
+    right:auto;bottom:auto;background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;
+    border-left:1px solid var(--edge-soft);
+  }
+  #tools button{min-width:40px;min-height:40px;padding:0 8px;font-size:15px}
+  .home-full{display:none}
+  .home-short{display:inline;font-size:13px}
+  #atlas #map-dock #legend{
+    position:absolute;left:0;right:0;bottom:48px;top:auto;z-index:2;
+    width:auto;max-width:none;margin:0;
+    background:rgba(16,20,23,.96);
+    border:1px solid var(--edge);border-bottom:0;border-radius:12px 12px 0 0;
+    box-shadow:0 -8px 24px rgba(0,0,0,.35);
+    backdrop-filter:none;-webkit-backdrop-filter:none;
+    padding:8px 8px 4px;
+    max-height:min(42vh,320px);overflow:auto;overscroll-behavior:contain;
+  }
+  #atlas #map-dock #legend.collapsed{
+    bottom:0;height:48px;max-height:none;overflow:hidden;
+    padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;
+    pointer-events:none;
+  }
+  #atlas #map-dock #legend.collapsed .lg-head{
+    pointer-events:auto;position:absolute;right:0;top:0;height:48px;width:112px;background:transparent;
+  }
+  #atlas #map-dock #legend.collapsed .lg-title,
+  #atlas #map-dock #legend.collapsed .lg-compass,
+  #atlas #map-dock #legend.collapsed .lg-badge{display:none}
+  #atlas #map-dock #legend.collapsed .lg-head-left,
+  #atlas #map-dock #legend.collapsed .lg-head-right{height:100%;gap:0}
+  #atlas #map-dock #legend.collapsed .lg-all,
+  #atlas #map-dock #legend.collapsed .lg-toggle{
+    min-height:40px;height:100%;padding:0 10px;border:0;border-radius:0;background:transparent;font-size:13px;
+  }
+  #atlas #map-dock #legend.collapsed .lg-all{border-left:1px solid var(--edge-soft)}
+  #atlas[data-mode="quest"] #map-dock:has(#legend.collapsed) #tools{
+    position:absolute;right:-1px;bottom:calc(100% + 8px);z-index:3;
+    flex-direction:column;width:44px;
+    border:1px solid var(--edge);border-radius:10px;
+    background:rgba(16,20,23,.94);
+    box-shadow:0 8px 20px rgba(0,0,0,.45);
+  }
+  #atlas[data-mode="quest"] #map-dock:has(#legend.collapsed) #tools button{min-width:0;width:100%;padding:0}
+  #atlas[data-mode="quest"] #map-dock:has(#legend.collapsed) #tools button+button{border-left:0;border-top:1px solid var(--edge-soft)}
+  #atlas[data-mode="quest"] #map-dock:has(#legend.collapsed) .home-short{font-size:12px}
+  #legend .lg-wrap{transition:none}
+  #legend .lg-body{gap:6px}
+  #legend .lg-body>.lg-group:first-child{margin-top:6px;padding-top:6px}
+  #legend .lg-group{grid-template-columns:28px minmax(0,1fr);gap:6px}
+  #legend .lg-glabel{font-size:12px}
+  #legend .lg-grid{gap:6px}
+  #legend .lg-grid .f-kind{min-height:40px;height:40px;font-size:13px;border-radius:8px}
+  #legend .lg-grid .f-kind .ico{width:14px;height:14px}
+  .gate-key-dots{font-size:12px}
+  #atlas[data-mode="speedrun"] #region-bar,
+  #atlas[data-mode="collect"] #region-bar{display:none}
+  #atlas[data-mode="speedrun"] #map-dock,
+  #atlas[data-mode="collect"] #map-dock{width:max-content;left:auto;right:8px}
+  #pinbar{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 56px);max-width:calc(100% - 20px)}
   #github-link .gh-link-label,.modal-gh-link span{display:none}
   .modal-gh-link{padding:0 7px}
-  #region-bar{left:10px;right:148px;bottom:max(10px,env(safe-area-inset-bottom));transform:none;max-width:none;padding:2px}
-  #region-bar button{min-height:28px;padding:0 8px;font-size:11.5px}
-  #atlas:not([data-mode="quest"]) #region-bar{display:none}
-  #pinbar{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 42px)}
   #search-modal{padding:14px 10px}
   #overview-modal{padding:10px 8px}
   .ov-box{max-height:90vh}
@@ -620,11 +691,11 @@ h1,h2,h3,p{margin:0}
   .ov-kpi-val{font-size:16px}
   .ov-region-grid{grid-template-columns:1fr}
   .srch-keys{display:none}
-  #atlas{--drawer-share:46%}
-  #popup{top:auto;bottom:0;left:0;right:0;width:100%;max-width:none;max-height:var(--drawer-share);border-radius:14px 14px 0 0;border-bottom:0;border-left:0;border-right:0;box-shadow:0 -12px 36px rgba(0,0,0,.72);padding-bottom:env(safe-area-inset-bottom);transition:max-height .2s ease}
+  #atlas{--drawer-share:46%;--dock-offset:calc(48px + max(8px,env(safe-area-inset-bottom)))}
+  #popup{top:auto;bottom:var(--dock-offset);left:0;right:0;width:100%;max-width:none;max-height:calc(var(--drawer-share) - var(--dock-offset));border-radius:14px 14px 0 0;border-bottom:0;border-left:0;border-right:0;box-shadow:0 -12px 36px rgba(0,0,0,.72);transition:max-height .2s ease}
   #popup[data-sheet="peek"]{max-height:112px}
-  #popup[data-sheet="half"]{max-height:46%}
-  #popup[data-sheet="full"],#popup.expanded{max-height:82%}
+  #popup[data-sheet="half"]{max-height:calc(46% - var(--dock-offset))}
+  #popup[data-sheet="full"],#popup.expanded{max-height:calc(82% - var(--dock-offset))}
   #popup.dragging{transition:none}
   .p-grab{display:flex;justify-content:center;align-items:center;width:100%;min-height:22px;padding:7px 0 3px;background:rgba(24,28,31,.96);cursor:pointer;touch-action:none;flex-shrink:0}
   .p-grab:hover{background:rgba(24,28,31,.96)}
