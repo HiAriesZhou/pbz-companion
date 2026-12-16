@@ -11,8 +11,12 @@ LAYER_TOTALS = [('全部', 62), ('异闻', 33), ('迷局', 11), ('收集', 9), (
 
 def choose_layer(page, kind):
     button = page.locator(f'#legend [data-lg-kind="{kind}"]')
-    if button.get_attribute('aria-pressed') != 'true':
-        button.click()
+    if button.get_attribute('aria-pressed') == 'true':
+        return
+    toggle = page.locator('#legend [data-lg-toggle]')
+    if toggle.get_attribute('aria-expanded') == 'false':
+        toggle.click()
+    button.click()
 
 
 def check_regions(page):
@@ -698,7 +702,7 @@ def check_collect_sites(page, output):
     for width,height in [(1280,860),(728,800),(390,800),(320,568)]:
         page.set_viewport_size({'width':width,'height':height})
         page.reload()
-        page.locator('#legend [data-lg-kind="收集"]').click()
+        choose_layer(page, '收集')
         page.locator('.area-label[data-r="254"] text').click()
         quest=page.locator('.qnode[data-pick="zhang-treasures"]')
         assert '本区地点' in quest.locator('text').text_content()
