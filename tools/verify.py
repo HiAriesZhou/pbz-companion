@@ -925,6 +925,33 @@ def run(output: Path) -> None:
                 assert len({(round(p['width']), p['height'], p['radius']) for p in group}) == 1, (width, group)
             if width <= 650:
                 assert page.locator('.nameplate').count() == 0
+                blocked = page.evaluate('''() => {
+                    const toast = $('toast');
+                    toast.hidden = false;
+                    toast.textContent = '关口灯已开启：红点必清 · 黄圈后续 · 灰斜线已过';
+                    const a = toast.getBoundingClientRect();
+                    const hit = (sel) => [...document.querySelectorAll(sel)].some(el => {
+                        const b = el.getBoundingClientRect();
+                        if (!b.width || !b.height || getComputedStyle(el).visibility === 'hidden') return false;
+                        return a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+                    });
+                    const overlap = ['#map-dock','#tools','#utility-bar','#modes','.site-brand','#legend','#mode-panel'].some(hit);
+                    const off = a.left < 0 || a.right > innerWidth + 1 || a.top < 0 || a.bottom > innerHeight + 1;
+                    toast.hidden = true;
+                    toast.textContent = '';
+                    return overlap || off;
+                }''')
+                assert not blocked, width
+                if width == 390:
+                    page.evaluate("pick(quests.find(q => q.kind === '主线').id)")
+                    assert page.locator('#popup').is_visible()
+                    page.locator('[data-lg-toggle]').click()
+                    assert page.locator('#legend [data-lg-spoiler]').evaluate('''el => {
+                        const r = el.getBoundingClientRect();
+                        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+                    }''')
+                    page.locator('[data-lg-toggle]').click()
+                    page.keyboard.press('Escape')
                 check_regions(page)
                 page.screenshot(path=output / f'quest-overview-{width}.png')
                 page.locator('.area-count[data-r="253"] text').click()
