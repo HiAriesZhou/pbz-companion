@@ -5,13 +5,16 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-import workerDefault, {
+import * as workerEntry from '../worker.js';
+import {
   STEAM_ID64_BASE,
   FORCE_COOLDOWN_MS,
   parseSteamInput,
   extractUnlockedMap,
   handleSteamAchievementsRequest,
-} from '../worker.js';
+} from '../worker-steam.js';
+
+const workerDefault = workerEntry.default;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -382,7 +385,11 @@ test('Worker 解析并缓存 Vanity URL，正确归类 403 无效密钥、隐私
   assert.equal(JSON.parse(timeoutText).error, 'upstream_timeout');
 });
 
-test('Worker 默认入口正确路由 /api/* 与 ASSETS 回退', async () => {
+test('Worker 默认入口仅保留 default 导出，且正确路由 /api/* 与 ASSETS 回退', async () => {
+  // Cloudflare workerd 要求入口模块不能具名导出原始值常量或非 Handler 成员
+  assert.deepEqual(Object.keys(workerEntry), ['default']);
+  assert.equal(typeof workerDefault.fetch, 'function');
+
   const notFound = await workerDefault.fetch(
     new Request('https://pbz.arieszhou.com/api/unknown'),
     {},
