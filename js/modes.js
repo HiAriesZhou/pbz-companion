@@ -1,12 +1,14 @@
 /* 玩法视图模块：管理速通模式与全收集模式的数据状态、面板与地图覆盖物绘制。 */
 'use strict';
 window.PBZModes = (() => {
-  const {done: srDone, toggle: toggleSpeedrunStep} = PBZProgress.createStore(
+  const srStore = PBZProgress.createStore(
     'speedrun', 'pbz_speedrun_done_v1', SPEEDRUN_ROUTES.flatMap(route => route.steps.map(step => step.id))
   );
-  const {done: clDone, toggle: toggleCollectible} = PBZProgress.createStore(
+  const clStore = PBZProgress.createStore(
     'collect', 'pbz_collectibles_v1', COLLECTIBLES.map(item => item.id)
   );
+  const { done: srDone, toggle: toggleSpeedrunStep } = srStore;
+  const { done: clDone, toggle: toggleCollectible } = clStore;
 
   const state = {
     mode: 'quest', // 'quest' | 'speedrun' | 'collect'
@@ -129,6 +131,7 @@ window.PBZModes = (() => {
           ${steps.map((s, idx) => {
             const active = idx === index;
             const isDone = srDone.has(s.id);
+            const isDerived = srStore.isDerived(s.id);
             const stepRegion = view.marks[s.pinId][0];
             const crossBadge = view.scope && stepRegion !== view.scope
               ? `<span class="sr-region-badge">${esc(shortRegion(stepRegion))}</span>`
@@ -140,7 +143,7 @@ window.PBZModes = (() => {
               <div class="sr-top">
                 <span class="sr-num">${String(idx + 1).padStart(2, '0')}</span>
                 <button class="sr-head-btn" data-sr-step="${idx}">${esc(s.title)}${crossBadge}${!s.required ? '<span class="sr-opt-badge">可选</span>' : ''}</button>
-                <button class="sr-chk ${isDone ? 'on' : ''}" data-sr-done="${s.id}" aria-pressed="${isDone}" aria-label="${isDone ? '取消完成' : '标记完成'} ${esc(s.title)}">${isDone ? '✓ 已过' : '标为已过'}</button>
+                <button class="sr-chk ${isDone ? 'on' : ''}${isDerived ? ' derived' : ''}" data-sr-done="${s.id}" aria-pressed="${isDone}"${isDerived ? ' title="已按 Steam 成就推算，点击可手动取消"' : ''} aria-label="${isDone ? '取消完成' : '标记完成'} ${esc(s.title)}">${isDone ? '✓ 已过' : '标为已过'}</button>
               </div>
               <p class="sr-note">${esc(s.note)}</p>
               ${prereqs ? `<div class="sr-links">${prereqs}</div>` : ''}
@@ -187,9 +190,10 @@ window.PBZModes = (() => {
           ${zhangNote ? `<div class="cl-group-note">${zhangNote}</div>` : ''}
           ${items.length ? items.map(c => {
             const isDone = clDone.has(c.id);
+            const isDerived = clStore.isDerived(c.id);
             const active = view.locatedCollect === c;
             return `<div class="cl-item ${active ? 'active' : ''} ${isDone ? 'done' : ''}" data-cl-row="${c.id}">
-              <button class="cl-check ${isDone ? 'on' : ''}" data-cl-toggle="${c.id}" aria-pressed="${isDone}" aria-label="勾选 ${esc(c.name)}">${isDone ? '✓' : ''}</button>
+              <button class="cl-check ${isDone ? 'on' : ''}${isDerived ? ' derived' : ''}" data-cl-toggle="${c.id}" aria-pressed="${isDone}"${isDerived ? ' title="已按 Steam 成就推算，点击可手动取消"' : ''} aria-label="勾选 ${esc(c.name)}">${isDone ? '✓' : ''}</button>
               <div class="cl-main">
                 <div class="cl-name-row">
                   <span class="cl-name">${esc(c.name)}</span>
@@ -345,6 +349,8 @@ window.PBZModes = (() => {
     state,
     srDone,
     clDone,
+    isCollectDerived: clStore.isDerived,
+    isCollectManual: clStore.isManual,
     view,
     toggleSpeedrunStep,
     toggleCollectible,

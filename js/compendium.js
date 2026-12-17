@@ -95,20 +95,26 @@
     lastSlotId = slotId;
   }
 
-  function questDoneCount(qids) {
+  function questDoneCount(qids, manualOnly = false) {
     if (!qids || !qids.length) return { done: 0, total: 0 };
     let n = 0;
-    for (const qid of qids) if (ctx.done.has(qid)) n++;
+    const hasQuest = manualOnly && typeof ctx.isQuestManual === 'function'
+      ? qid => ctx.isQuestManual(qid)
+      : qid => ctx.done.has(qid);
+    for (const qid of qids) if (hasQuest(qid)) n++;
     return { done: n, total: qids.length };
   }
 
-  function collectGroupsCount(groups) {
+  function collectGroupsCount(groups, manualOnly = false) {
     if (!groups || !groups.length) return { done: 0, total: 0 };
     let doneN = 0, totalN = 0;
+    const hasCollect = manualOnly && typeof ctx.isCollectManual === 'function'
+      ? id => ctx.isCollectManual(id)
+      : id => ctx.collectDone.has(id);
     for (const g of groups) {
       const ids = collectGroupIds.get(g) || [];
       totalN += ids.length;
-      for (const id of ids) if (ctx.collectDone.has(id)) doneN++;
+      for (const id of ids) if (hasCollect(id)) doneN++;
     }
     return { done: doneN, total: totalN };
   }
@@ -132,8 +138,9 @@
     const manual = ctx.achStore.set.has(item.id);
     const steamUnlockTime = getSteamUnlockTime(item);
     const steam = steamUnlockTime !== null;
-    const qStat = questDoneCount(item.questIds);
-    const cStat = collectGroupsCount(item.collectGroups);
+    // 正向 autoSync 仅依据玩家手动勾选的任务/收集品，避免 Steam 倒推进度反向制造未解锁成就
+    const qStat = questDoneCount(item.questIds, true);
+    const cStat = collectGroupsCount(item.collectGroups, true);
     const linkTotal = qStat.total + cStat.total;
     const linkDone = qStat.done + cStat.done;
     const canAuto = Boolean(item.autoSync) && !item.isMeta && linkTotal > 0;
@@ -299,6 +306,19 @@
     `;
   }
 
+  function formatDerivedSummary(steamApi) {
+    if (!steamApi || typeof steamApi.getDerivedSummary !== 'function') return '';
+    const slotId = getActiveSlotId();
+    if (!steamApi.isAppliedToSlot(slotId)) return '';
+    const sum = steamApi.getDerivedSummary(slotId);
+    if (!sum || !sum.total) return '';
+    const parts = [];
+    if (sum.quest) parts.push(`${sum.quest} 任务`);
+    if (sum.collect) parts.push(`${sum.collect} 收集`);
+    if (sum.speedrun) parts.push(`${sum.speedrun} 速通`);
+    return parts.join(' / ');
+  }
+
   function renderSteamSyncBar(statusMap) {
     const steamApi = getSteamApi();
     if (!steamApi) return '';
@@ -346,6 +366,7 @@
 
     const applied = steamApi.isAppliedToSlot(getActiveSlotId());
     const matchedCount = steamApi.countUnlockedForItems(ctx.achievements.items);
+    const derivedSummary = formatDerivedSummary(steamApi);
     const { doneCount } = summarizeAchStatus(statusMap || evalAllAchievements());
     const remainCount = Math.max(0, total - doneCount);
     const showRemainBtn = (doneCount > 0 && remainCount > 0) || achHideDone;
@@ -379,6 +400,7 @@
                 <span>Steam 已解锁 ${matchedCount}/${total}</span>
                 <span aria-hidden="true">·</span>
                 <span>${esc(syncTimeText)}</span>
+                ${derivedSummary ? `<span aria-hidden="true">·</span><span class="cp-steam-derived" data-steam-derived title="已根据 Steam 成就推算对应地图与手札进度，无法唯一匹配的项保留原状，点击条目可手动取消">已推算进度：${esc(derivedSummary)}</span>` : ''}
                 ${showRemainBtn ? `<span aria-hidden="true">·</span><button type="button" class="cp-steam-link-btn" data-ach-hide-done aria-pressed="${achHideDone}">${achHideDone ? '显示全部' : `只看剩余 ${remainCount} 项`}</button>` : ''}
                 ${!applied ? '<span class="cp-steam-ignored">本档已忽略 Steam 状态</span>' : ''}
               </div>
@@ -391,7 +413,7 @@
           </div>
         </div>
         ${msgHtml}
-        <p class="cp-steam-hint">同步完成后可随时将 Steam 改回私密，本机进度会一直保留；跨设备分享链接不包含 Steam 绑定，换设备重新输入标识即可恢复。</p>
+        <p class="cp-steam-hint">已同步的成就会自动推算对应地图任务、流程步骤、收集与速通进度，无法匹配的项保留原状，手动取消后不会反弹；同步完成后可随时将 Steam 改回私密，跨设备分享链接不包含 Steam 绑定。</p>
       </div>
     `;
   }
@@ -1503,7 +1525,9 @@
       steamInputDraft = '';
       const count = steamApi.countUnlockedForItems(ctx.achievements.items);
       const suffix = steamSpoilerMaskSuffix(steamApi);
-      ctx.showToast?.(`已绑定 Steam，已同步 ${count}/${ctx.achievements.items.length} 项成就${suffix}`);
+      const derived = formatDerivedSummary(steamApi);
+      const derivedSuffix = derived ? `，已推算地图进度（${derived}）` : '';
+      ctx.showToast?.(`已绑定 Steam，已同步 ${count}/${ctx.achievements.items.length} 项成就${derivedSuffix}${suffix}`);
     } else if (res && !res.ok && res.error !== 'cancelled' && openFlag && activeTab === 'achievements') {
       if (res.error === 'profile_private') {
         const retryBtn = $('compendium-body')?.querySelector('[data-steam-retry]');
@@ -1529,8 +1553,10 @@
       const total = ctx.achievements.items.length;
       const diff = nextCount - prevCount;
       const suffix = steamSpoilerMaskSuffix(steamApi);
+      const derived = formatDerivedSummary(steamApi);
+      const derivedSuffix = diff > 0 && derived ? `，已更新地图推算（${derived}）` : '';
       const text = diff > 0
-        ? `Steam 同步完成：新增 ${diff} 项（共 ${nextCount}/${total}）${suffix}`
+        ? `Steam 同步完成：新增 ${diff} 项（共 ${nextCount}/${total}）${derivedSuffix}${suffix}`
         : `Steam 成就已是最新（${nextCount}/${total}）${suffix}`;
       ctx.showToast?.(text);
     }
@@ -1578,10 +1604,27 @@
     syncTabBadges();
   }
 
-  function refresh() {
+  function refresh(opts) {
     if (!ctx) return;
-    if (openFlag) renderBody();
-    else syncTabBadges();
+    if (!openFlag) {
+      syncTabBadges();
+      return;
+    }
+    if (opts?.steamTriggered && activeTab === 'achievements') return;
+    const activeId = document.activeElement?.id || '';
+    if (activeTab === 'achievements' && (activeId === 'cp-ach-search' || activeId === 'cp-steam-input')) {
+      refreshSteamInPlace();
+      return;
+    }
+    if (activeTab === 'builds' && (activeId === 'cp-bd-search' || activeId === 'cp-ar-search')) {
+      syncTabBadges();
+      return;
+    }
+    if (activeTab === 'lore' && activeId === 'cp-wiki-search') {
+      syncTabBadges();
+      return;
+    }
+    renderBody();
   }
 
   window.PBZCompendium = {

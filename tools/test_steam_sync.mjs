@@ -750,3 +750,203 @@ test('build.py 生成的 dist/sw.js 跳过 /api/ 路径不拦截动态接口', (
   assert.match(sw, /url\.pathname\.startsWith\(['"]\/api\/['"]\)/);
   assert.match(sw, /\.\/js\/steam\.js\?v=[0-9a-f]{8}/);
 });
+
+function loadRealDataset() {
+  const achievements = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/achievements.json'), 'utf8'));
+  const questData = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/quests.json'), 'utf8'));
+  const collectibles = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/collectibles.json'), 'utf8'));
+  const routes = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/routes.json'), 'utf8'));
+  return {
+    achievements,
+    quests: questData.quests,
+    mainChapters: questData.mainChapters,
+    collectibles,
+    routes,
+  };
+}
+
+function loadProgressAndSteamSandbox({ initialStorage = {}, fetchImpl } = {}) {
+  const storageMap = new Map(Object.entries(initialStorage));
+  const listeners = new Map();
+  const localStorage = {
+    getItem: k => (storageMap.has(k) ? storageMap.get(k) : null),
+    setItem: (k, v) => { storageMap.set(k, String(v)); },
+    removeItem: k => { storageMap.delete(k); },
+    get length() { return storageMap.size; },
+    key: i => [...storageMap.keys()][i] ?? null,
+  };
+  const win = {
+    localStorage,
+    addEventListener: (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    dispatch: (type, event) => {
+      for (const fn of listeners.get(type) || []) fn(event);
+    },
+  };
+  const context = vm.createContext({
+    window: win,
+    localStorage,
+    location: { protocol: 'https:' },
+    navigator: { onLine: true },
+    URLSearchParams,
+    Date,
+    console,
+    fetch: fetchImpl || (async () => makeJsonResponse({ error: 'unexpected' }, 500)),
+  });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/progress.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/steam.js'), 'utf8'), context);
+  return {
+    PBZProgress: win.PBZProgress,
+    PBZSteam: win.PBZSteam,
+    storageMap,
+    localStorage,
+    win,
+  };
+}
+
+test('deriveProgressFromAchievements 严格倒推主线闭包、单步流程、收集与速通，并保留未匹配成就', () => {
+  const { PBZSteam } = loadSteamSandbox();
+  const dataset = loadRealDataset();
+
+  // 1. 仅解锁无法严格映射的战斗/探索成就（ACH_001 / ACH_048 / ACH_055）不推算任何地图项
+  const unmatched = PBZSteam.deriveProgressFromAchievements(
+    { ACH_001: 1765900001, ACH_048: 1765900002, ACH_055: 1765900003 },
+    dataset
+  );
+  assert.equal(unmatched.quest.size, 0);
+  assert.equal(unmatched.qstep.size, 0);
+  assert.equal(unmatched.collect.size, 0);
+  assert.equal(unmatched.speedrun.size, 0);
+
+  // 2. ACH_058 倒推 young-mistress + 主线闭包 m1..m3 + 单步 m4:0 + young-mistress 收集组 + 对应速通步骤
+  const d58 = PBZSteam.deriveProgressFromAchievements({ ACH_058: 1765901000 }, dataset);
+  for (const qid of ['m1', 'm2', 'm3', 'young-mistress']) {
+    assert.ok(d58.quest.has(qid), `应推导出任务 ${qid}`);
+  }
+  assert.ok(!d58.quest.has('m4'), '不应越界推导尚未完成的 m4');
+  assert.ok(!d58.quest.has('boat'), '到达 m3 时不应推导 boat');
+  assert.ok(!d58.quest.has('cry'), '未匹配支线 cry 应保持原状');
+  assert.ok(d58.qstep.has('m4:0'), '应精确推导单步 m4:0');
+  assert.ok(!d58.qstep.has('m4:1'), '不应误推导 m4:1');
+  assert.ok(d58.qstep.has('m1:0'), '已完成任务应自动补全其全部流程步骤');
+  assert.equal(d58.collect.size, 5, 'young-mistress 分组应包含 5 项收集品');
+  assert.ok(d58.collect.has('c-young-mistress-912604'));
+  const m1SpeedrunIds = dataset.routes.flatMap(r => r.steps).filter(s => s.questId === 'm1').map(s => s.id);
+  assert.ok(m1SpeedrunIds.length > 0);
+  for (const sid of m1SpeedrunIds) assert.ok(d58.speedrun.has(sid), `应同步推导速通节点 ${sid}`);
+
+  // 3. ACH_007 (m7) 触发主线闭包 m1..m7 并自动补齐跨区主线前置 boat
+  const d07 = PBZSteam.deriveProgressFromAchievements({ ACH_007: 1765902000 }, dataset);
+  for (const qid of ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'boat']) {
+    assert.ok(d07.quest.has(qid), `ACH_007 应推导出 ${qid}`);
+  }
+  assert.ok(!d07.quest.has('m8'), 'ACH_007 不应推导 m8');
+  assert.equal(d07.collect.size, 0, 'ACH_007 不含收集组映射');
+});
+
+test('PBZProgress 双层叠加、手动取消抑制、槽位复制、仅看本档、解绑恢复与清空本档', async () => {
+  const validId = (STEAM_ID64_BASE + 777n).toString();
+  const dataset = loadRealDataset();
+  const { PBZProgress, PBZSteam, storageMap } = loadProgressAndSteamSandbox({
+    fetchImpl: async () => makeJsonResponse({
+      steamId: validId,
+      personaName: '推导测试员',
+      fetchedAt: Date.now(),
+      unlocked: { ACH_001: 1765900001, ACH_058: 1765900002 },
+    }),
+  });
+
+  const questIds = dataset.quests.map(r => r[0]);
+  const stepIds = dataset.quests.flatMap(r => String(r[4]).split('|').map(s => s.trim()).filter(Boolean).map((_, i) => `${r[0]}:${i}`));
+  const collectIds = dataset.collectibles.map(c => c.id);
+  const speedrunIds = dataset.routes.flatMap(r => r.steps.map(s => s.id));
+
+  const questStore = PBZProgress.createStore('quest', null, questIds);
+  const stepStore = PBZProgress.createStore('qstep', null, stepIds);
+  const collectStore = PBZProgress.createStore('collect', null, collectIds);
+  const speedrunStore = PBZProgress.createStore('speedrun', null, speedrunIds);
+
+  PBZSteam.configureDerivation(dataset);
+  PBZProgress.setExternalOverlay((slotId, mode) => PBZSteam.getDerivedForSlot(slotId)?.[mode] || null);
+  PBZSteam.subscribe(() => { PBZProgress.refreshExternal(); });
+
+  // 1. 绑定前手动勾选未匹配任务 cry
+  questStore.toggle('cry');
+  assert.equal(questStore.done.has('cry'), true);
+  assert.equal(questStore.isManual('cry'), true);
+  assert.equal(questStore.isDerived('cry'), false);
+
+  // 2. 绑定 Steam 后，叠加推导项且不污染手动存储，未匹配项 cry 保持原状
+  const bindRes = await PBZSteam.bind('777');
+  assert.equal(bindRes.ok, true);
+  assert.equal(questStore.done.has('cry'), true);
+  assert.equal(questStore.isManual('cry'), true);
+  assert.equal(questStore.done.has('m1'), true);
+  assert.equal(questStore.isDerived('m1'), true);
+  assert.equal(questStore.isManual('m1'), false);
+  assert.equal(stepStore.done.has('m4:0'), true);
+  assert.equal(stepStore.isDerived('m4:0'), true);
+  assert.equal(collectStore.done.has('c-young-mistress-912604'), true);
+  assert.equal(collectStore.isDerived('c-young-mistress-912604'), true);
+  assert.ok(speedrunStore.done.size > 0);
+  // 确认推导项 m1 未写入手动 localStorage 键
+  assert.equal(storageMap.has('pbz_progress_v2:quest:m1'), false);
+
+  // 3. 手动取消推导项 m1：写入按槽位抑制键，刷新叠加后不反弹
+  questStore.toggle('m1');
+  assert.equal(questStore.done.has('m1'), false);
+  assert.equal(questStore.isDerived('m1'), false);
+  assert.equal(storageMap.get('pbz_progress_v2:sup:quest:m1'), '1');
+  PBZProgress.refreshExternal();
+  assert.equal(questStore.done.has('m1'), false, '再次刷新外部叠加后已取消项不得反弹');
+
+  // 4. 复制当前槽位到 slot-2：继承手动项 cry 和抑制项 m1，但不把推导项 m2 固化为 manual
+  const cloneRes = PBZProgress.createSlot({ name: '二周目', copyFrom: 'slot-1' });
+  assert.equal(cloneRes.ok, true);
+  const slot2 = cloneRes.slot.id;
+  assert.equal(questStore.done.has('cry'), true);
+  assert.equal(questStore.done.has('m1'), false, '抑制状态应随槽位复制');
+  assert.equal(questStore.done.has('m2'), true);
+  assert.equal(questStore.isDerived('m2'), true);
+  assert.equal(questStore.isManual('m2'), false, '复制槽位不应将推导项固化为手动记录');
+
+  // 5. 对 slot-2 启用「仅看本档进度」：仅保留手动项 cry，slot-1 不受影响
+  PBZSteam.setAppliedToSlot(slot2, false);
+  assert.equal(questStore.done.has('cry'), true);
+  assert.equal(questStore.done.has('m2'), false);
+  assert.equal(collectStore.done.size, 0);
+
+  // 切回 slot-1，slot-1 推导仍在且 m1 仍被抑制
+  PBZProgress.switchSlot('slot-1');
+  assert.equal(questStore.done.has('m2'), true);
+  assert.equal(questStore.done.has('m1'), false);
+
+  // 重新勾选 m1 后成为手动项并清除抑制键
+  questStore.toggle('m1');
+  assert.equal(questStore.done.has('m1'), true);
+  assert.equal(questStore.isManual('m1'), true);
+  assert.equal(questStore.isDerived('m1'), false);
+  assert.equal(storageMap.has('pbz_progress_v2:sup:quest:m1'), false);
+
+  // 6. 清空本档进度：彻底归零且自动关闭本档 Steam 叠加，刷新不反弹
+  PBZProgress.resetAll();
+  assert.equal(PBZSteam.isAppliedToSlot('slot-1'), false);
+  assert.equal(questStore.done.size, 0);
+  assert.equal(stepStore.done.size, 0);
+  assert.equal(collectStore.done.size, 0);
+  assert.equal(speedrunStore.done.size, 0);
+  PBZProgress.refreshExternal();
+  assert.equal(questStore.done.size, 0);
+
+  // 7. 恢复 slot-1 的 Steam 叠加后解除绑定：推导项全部撤回，手动项完整保留
+  PBZSteam.setAppliedToSlot('slot-1', true);
+  assert.equal(questStore.done.has('m2'), true);
+  questStore.toggle('cry');
+  PBZSteam.unlink();
+  assert.equal(questStore.done.has('m2'), false);
+  assert.equal(questStore.done.has('cry'), true);
+  assert.equal(collectStore.done.size, 0);
+});
+

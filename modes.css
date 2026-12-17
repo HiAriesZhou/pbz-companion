@@ -142,6 +142,7 @@
   border:1px solid var(--edge);color:#c5bfb1;background:rgba(255,250,236,.04);
 }
 .sr-chk.on{background:rgba(52,140,104,.26);border-color:rgba(86,194,148,.5);color:#8ce2be}
+.sr-chk.on.derived{background:rgba(68,142,201,.24);border-color:rgba(126,184,229,.52);color:#b7defc}
 .mp-disclaimer{padding-top:6px;border-top:1px dashed var(--edge-soft);font-size:11.5px;color:#8a9499}
 .mp-disclaimer span{color:#a89f8e}
 .sr-note{font-size:12px;color:#b8c0c4;line-height:1.52}
@@ -181,6 +182,7 @@
   display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;
 }
 .cl-check.on{background:rgba(52,140,104,.35);border-color:#56c294}
+.cl-check.on.derived{background:rgba(68,142,201,.32);border-color:#7eb8e5;color:#d7eeff}
 .cl-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .cl-name-row{display:flex;align-items:center;gap:6px}
 .cl-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12.5px;font-weight:600;color:#f1eadc}

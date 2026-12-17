@@ -218,6 +218,171 @@
     return count;
   }
 
+  const EMPTY_DERIVED = {
+    quest: new Set(),
+    qstep: new Set(),
+    collect: new Set(),
+    speedrun: new Set(),
+  };
+
+  let derivationDataset = null;
+  let cachedDerivedUnlocked = null;
+  let cachedDerivedDataset = null;
+  let cachedDerivedResult = null;
+
+  function deriveProgressFromAchievements(unlocked, dataset) {
+    const quest = new Set();
+    const qstep = new Set();
+    const collect = new Set();
+    const speedrun = new Set();
+    if (!unlocked || !dataset) return { quest, qstep, collect, speedrun };
+
+    const items = Array.isArray(dataset.achievements)
+      ? dataset.achievements
+      : (dataset.achievements && Array.isArray(dataset.achievements.items) ? dataset.achievements.items : []);
+    if (!items.length) return { quest, qstep, collect, speedrun };
+
+    const unlockedSet = unlocked instanceof Set
+      ? unlocked
+      : Array.isArray(unlocked)
+        ? new Set(unlocked)
+        : null;
+    const isUnlocked = apiName => {
+      if (!apiName || typeof apiName !== 'string') return false;
+      if (unlockedSet) return unlockedSet.has(apiName);
+      return Object.prototype.hasOwnProperty.call(unlocked, apiName);
+    };
+
+    const stepCountByQuest = new Map();
+    for (const row of (dataset.quests || [])) {
+      const qid = Array.isArray(row) ? row[0] : row && row.id;
+      const tasksRaw = Array.isArray(row) ? row[4] : row && row.tasks;
+      if (!qid || typeof qid !== 'string') continue;
+      const count = typeof tasksRaw === 'string'
+        ? tasksRaw.split('|').map(s => s.trim()).filter(Boolean).length
+        : Array.isArray(tasksRaw) ? tasksRaw.length : 0;
+      stepCountByQuest.set(qid, count);
+    }
+
+    const collectByGroup = new Map();
+    for (const c of (dataset.collectibles || [])) {
+      if (!c || !c.id || !c.group) continue;
+      if (!collectByGroup.has(c.group)) collectByGroup.set(c.group, []);
+      collectByGroup.get(c.group).push(c.id);
+    }
+
+    const speedrunByQuest = new Map();
+    const validSpeedrun = new Set();
+    for (const route of (dataset.routes || [])) {
+      for (const step of (route && route.steps ? route.steps : [])) {
+        if (!step || !step.id) continue;
+        validSpeedrun.add(step.id);
+        if (step.questId) {
+          if (!speedrunByQuest.has(step.questId)) speedrunByQuest.set(step.questId, []);
+          speedrunByQuest.get(step.questId).push(step.id);
+        }
+      }
+    }
+
+    const mainChapters = Array.isArray(dataset.mainChapters) ? dataset.mainChapters : [];
+    const mainIndex = new Map(mainChapters.map((qid, idx) => [qid, idx]));
+
+    for (const item of items) {
+      if (!item || !item.apiName || !item.implies || !isUnlocked(item.apiName)) continue;
+      const imp = item.implies;
+      if (Array.isArray(imp.questIds)) {
+        for (const qid of imp.questIds) {
+          if (stepCountByQuest.has(qid)) quest.add(qid);
+        }
+      }
+      if (Array.isArray(imp.questSteps)) {
+        for (const entry of imp.questSteps) {
+          if (typeof entry !== 'string') continue;
+          const sep = entry.indexOf(':');
+          if (sep <= 0) continue;
+          const qid = entry.slice(0, sep);
+          const idx = Number(entry.slice(sep + 1));
+          const maxSteps = stepCountByQuest.get(qid) || 0;
+          if (Number.isInteger(idx) && idx >= 0 && idx < maxSteps) {
+            qstep.add(`${qid}:${idx}`);
+          }
+        }
+      }
+      if (Array.isArray(imp.collectGroups)) {
+        for (const group of imp.collectGroups) {
+          for (const cid of (collectByGroup.get(group) || [])) collect.add(cid);
+        }
+      }
+      if (Array.isArray(imp.speedrunIds)) {
+        for (const sid of imp.speedrunIds) {
+          if (validSpeedrun.has(sid)) speedrun.add(sid);
+        }
+      }
+    }
+
+    // 主线线性闭包：推导出较晚主线章节时，前置必经主线章节自动补齐；到 m7 及以后自动补齐渡船。
+    let maxMainIdx = -1;
+    for (const qid of quest) {
+      if (mainIndex.has(qid)) {
+        const idx = mainIndex.get(qid);
+        if (idx > maxMainIdx) maxMainIdx = idx;
+      }
+    }
+    if (maxMainIdx > 0) {
+      for (let i = 0; i < maxMainIdx; i++) {
+        const prevId = mainChapters[i];
+        if (stepCountByQuest.has(prevId)) quest.add(prevId);
+      }
+    }
+    const m7Idx = mainIndex.has('m7') ? mainIndex.get('m7') : -1;
+    if (m7Idx >= 0 && maxMainIdx >= m7Idx && stepCountByQuest.has('boat')) {
+      quest.add('boat');
+    }
+
+    // 任务完成闭包：已推导完成的任务同步补齐其全部流程步骤与对应速通节点。
+    for (const qid of quest) {
+      const count = stepCountByQuest.get(qid) || 0;
+      for (let i = 0; i < count; i++) qstep.add(`${qid}:${i}`);
+      for (const sid of (speedrunByQuest.get(qid) || [])) speedrun.add(sid);
+    }
+
+    return { quest, qstep, collect, speedrun };
+  }
+
+  function configureDerivation(dataset) {
+    derivationDataset = dataset && typeof dataset === 'object' ? dataset : null;
+    cachedDerivedUnlocked = null;
+    cachedDerivedDataset = null;
+    cachedDerivedResult = null;
+  }
+
+  function getDerivedSets() {
+    if (!state.steamId || !derivationDataset) return EMPTY_DERIVED;
+    if (cachedDerivedUnlocked === state.unlocked && cachedDerivedDataset === derivationDataset && cachedDerivedResult) {
+      return cachedDerivedResult;
+    }
+    cachedDerivedResult = deriveProgressFromAchievements(state.unlocked, derivationDataset);
+    cachedDerivedUnlocked = state.unlocked;
+    cachedDerivedDataset = derivationDataset;
+    return cachedDerivedResult;
+  }
+
+  function getDerivedForSlot(slotId) {
+    if (!isAppliedToSlot(slotId)) return EMPTY_DERIVED;
+    return getDerivedSets();
+  }
+
+  function getDerivedSummary(slotId) {
+    const derived = getDerivedForSlot(slotId);
+    return {
+      quest: derived.quest.size,
+      qstep: derived.qstep.size,
+      collect: derived.collect.size,
+      speedrun: derived.speedrun.size,
+      total: derived.quest.size + derived.collect.size + derived.speedrun.size,
+    };
+  }
+
   function pad2(n) {
     return String(n).padStart(2, '0');
   }
@@ -506,6 +671,10 @@
     clearSlot,
     copySlot,
     countUnlockedForItems,
+    deriveProgressFromAchievements,
+    configureDerivation,
+    getDerivedForSlot,
+    getDerivedSummary,
     isRemoteAvailable,
     bind,
     syncNow,
