@@ -178,12 +178,41 @@
 .cp-steam-meta{
   display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:#aeb7bd;
 }
+.cp-steam-link-btn{
+  padding:0 2px;border:none;background:none;font-size:11.5px;font-weight:600;
+  color:#95c8f0;text-decoration:underline;text-underline-offset:2px;cursor:pointer;
+}
+.cp-steam-link-btn:hover{color:#c9e4fa}
+.cp-steam-link-btn[aria-pressed="true"]{color:var(--gold-hi)}
 .cp-steam-ignored{
   font-size:10.5px;padding:1px 6px;border-radius:99px;
   background:rgba(207,169,104,.16);color:#ebd2a0;border:1px solid rgba(207,169,104,.34);
 }
 .cp-steam-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cp-steam-hint{font-size:11px;color:#8e969c;line-height:1.5}
+.cp-steam-help{
+  font-size:11.5px;color:#a8b2b9;line-height:1.55;
+}
+.cp-steam-help summary{
+  cursor:pointer;color:#93c5ec;font-weight:500;list-style-position:inside;user-select:none;
+}
+.cp-steam-help summary:hover{color:#c4e2fa}
+.cp-steam-help-list{
+  margin:6px 0 0;padding:8px 10px 8px 26px;border-radius:7px;
+  background:rgba(10,14,17,.62);border:1px solid rgba(140,196,238,.2);
+  display:flex;flex-direction:column;gap:4px;color:#c9d2d8;
+}
+.cp-steam-guide{
+  padding:10px 12px;border-radius:8px;display:flex;flex-direction:column;gap:7px;
+  background:rgba(207,169,104,.1);border:1px solid rgba(207,169,104,.36);
+}
+.cp-steam-guide-title{font-size:12px;font-weight:700;color:#f4dfad;line-height:1.45}
+.cp-steam-guide-steps{
+  margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;
+  font-size:11.5px;color:#e4dcc8;line-height:1.55;
+}
+.cp-steam-guide-note{font-size:11px;color:#c8beaa;line-height:1.5}
+.cp-steam-guide-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}
 .cp-steam-msg{
   font-size:11.5px;line-height:1.5;padding:6px 9px;border-radius:7px;
 }

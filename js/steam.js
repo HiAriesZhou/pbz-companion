@@ -16,6 +16,7 @@
   let state = emptyState();
   let syncing = false;
   let errorMsg = '';
+  let errorCode = '';
   let noticeMsg = '';
   let lastManualAt = 0;
   let lastAutoAttemptAt = 0;
@@ -146,6 +147,7 @@
       ignoredSlots: state.ignoredSlots.slice(),
       syncing,
       error: errorMsg,
+      errorCode,
       notice: noticeMsg,
       remoteAvailable: isRemoteAvailable(),
       online: isOnline(),
@@ -248,12 +250,12 @@
   async function requestSync({ query, force, silent, isBind }) {
     if (!isRemoteAvailable()) {
       const msg = '当前为本地文件打开，无法连接在线同步服务；在线访问时可自动同步 Steam 成就。';
-      if (!silent) { errorMsg = msg; noticeMsg = ''; notify(); }
+      if (!silent) { errorMsg = msg; errorCode = 'unavailable'; noticeMsg = ''; notify(); }
       return { ok: false, error: 'unavailable', message: msg };
     }
     if (!isOnline()) {
       const msg = '当前处于离线状态，已保留本地进度与上次同步的 Steam 成就缓存。';
-      if (!silent) { errorMsg = ''; noticeMsg = msg; notify(); }
+      if (!silent) { errorMsg = ''; errorCode = ''; noticeMsg = msg; notify(); }
       return { ok: false, error: 'offline', message: msg };
     }
     if (syncing) {
@@ -264,6 +266,7 @@
     syncing = true;
     if (!silent) {
       errorMsg = '';
+      errorCode = '';
       noticeMsg = '';
     }
     notify();
@@ -293,6 +296,7 @@
       }
 
       if (!res.ok) {
+        const errCode = (data && typeof data.error === 'string' && data.error) || `http_${res.status}`;
         let msg = data && typeof data.message === 'string' && data.message.trim()
           ? data.message.trim()
           : '';
@@ -305,20 +309,31 @@
         }
         syncing = false;
         if (silent) {
-          noticeMsg = `自动刷新未完成：${msg}`;
+          if (errCode === 'profile_private') {
+            noticeMsg = 'Steam 资料当前为非公开，已保留上次同步缓存；需要更新时可临时公开后点击「立即同步」。';
+          } else if (errCode === 'upstream_timeout' || errCode === 'upstream_error' || res.status >= 500) {
+            noticeMsg = '后台刷新暂未连通 Steam 接口，已保留上次同步缓存；稍后可点击「立即同步」重试。';
+          } else {
+            noticeMsg = `自动刷新未完成：${msg}`;
+          }
         } else {
           errorMsg = msg;
+          errorCode = errCode;
           noticeMsg = '';
         }
         notify();
-        return { ok: false, error: data?.error || `http_${res.status}`, message: msg };
+        return { ok: false, error: errCode, message: msg };
       }
 
       if (!data || typeof data.steamId !== 'string' || !STEAM_ID_RE.test(data.steamId)) {
         const msg = 'Steam 同步接口返回格式异常，请稍后再试。';
         syncing = false;
-        if (silent) noticeMsg = msg;
-        else errorMsg = msg;
+        if (silent) {
+          noticeMsg = '后台刷新返回异常，已保留上次同步缓存。';
+        } else {
+          errorMsg = msg;
+          errorCode = 'invalid_response';
+        }
         notify();
         return { ok: false, error: 'invalid_response', message: msg };
       }
@@ -338,6 +353,7 @@
       saveToStorage(state);
       syncing = false;
       errorMsg = '';
+      errorCode = '';
       noticeMsg = '';
       lastAutoAttemptAt = 0;
       if (!silent && !isBind) lastManualAt = syncedNow;
@@ -351,29 +367,38 @@
         ? '无法连接 Steam 同步服务，请检查网络后重试；上次同步缓存已保留。'
         : '当前处于离线状态，已保留本地进度与上次同步缓存。';
       syncing = false;
-      if (silent) noticeMsg = `自动刷新未完成：${msg}`;
-      else errorMsg = msg;
+      if (silent) {
+        noticeMsg = isOnline()
+          ? '后台刷新暂未连通同步服务，已保留上次同步缓存。'
+          : '当前处于离线状态，已保留本地进度与上次同步缓存。';
+      } else {
+        errorMsg = msg;
+        errorCode = 'network_error';
+      }
       notify();
       return { ok: false, error: 'network_error', message: msg };
     }
   }
 
-  function bind(rawInput) {
+  function bind(rawInput, opts) {
     const cleaned = typeof rawInput === 'string' ? rawInput.trim() : '';
     if (!cleaned) {
       errorMsg = '请输入 17 位 SteamID64、好友代码、主页链接或自定义主页名。';
+      errorCode = 'empty_input';
       noticeMsg = '';
       notify();
       return Promise.resolve({ ok: false, error: 'empty_input', message: errorMsg });
     }
     if (cleaned.length > 200) {
       errorMsg = '输入内容过长，请粘贴 Steam 主页链接或 17 位 SteamID64。';
+      errorCode = 'invalid_input';
       noticeMsg = '';
       notify();
       return Promise.resolve({ ok: false, error: 'invalid_input', message: errorMsg });
     }
     lastAutoAttemptAt = 0;
-    return requestSync({ query: cleaned, force: false, silent: false, isBind: true });
+    const force = Boolean(opts && opts.force);
+    return requestSync({ query: cleaned, force, silent: false, isBind: true });
   }
 
   function syncNow() {
@@ -385,6 +410,7 @@
       const remain = Math.ceil((MANUAL_COOLDOWN_MS - elapsed) / 1000);
       noticeMsg = `操作过于频繁，请在 ${remain} 秒后重试手动同步。`;
       errorMsg = '';
+      errorCode = '';
       notify();
       return Promise.resolve({ ok: false, error: 'cooldown', message: noticeMsg });
     }
@@ -411,6 +437,7 @@
     syncSeq++;
     syncing = false;
     errorMsg = '';
+    errorCode = '';
     noticeMsg = '';
     lastManualAt = 0;
     lastAutoAttemptAt = 0;
@@ -434,6 +461,7 @@
       }
       state = next;
       errorMsg = '';
+      errorCode = '';
       noticeMsg = '';
       notify();
     }

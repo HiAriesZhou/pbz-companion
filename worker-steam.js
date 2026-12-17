@@ -11,6 +11,7 @@ export const STEAM_ID64_BASE = 76561197960265728n;
 export const STEAM_ID64_MAX = STEAM_ID64_BASE + 0xffffffffn;
 export const EDGE_CACHE_TTL_SECONDS = 60;
 export const FORCE_COOLDOWN_MS = 15 * 1000;
+export const ERROR_FORCE_COOLDOWN_MS = 3 * 1000;
 export const VANITY_CACHE_TTL_SECONDS = 600;
 export const VANITY_NEGATIVE_TTL_SECONDS = 60;
 export const ERROR_CACHE_TTL_SECONDS = 20;
@@ -25,6 +26,7 @@ const NEGATIVE_CACHEABLE_ERRORS = new Set([
 const VANITY_RE = /^[a-zA-Z0-9_-]{2,64}$/;
 const APINAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const STEAMID3_RE = /^\[?U:1:(\d{1,10})\]?$/i;
+const LABELED_ID_RE = /^(?:(?:我的|您的)?好友代码|friend\s*code|steam\s*id(?:64)?)\s*[:：#]?\s*(\d{1,17})$/i;
 
 const INVALID_INPUT_MSG =
   '无法识别该 Steam 标识。请输入 17 位 SteamID64、Steam 好友代码、Steam 个人主页链接或自定义主页名。';
@@ -48,6 +50,28 @@ function accountIdToSteamId64(digits) {
   } catch {
     return null;
   }
+}
+
+function parseNumericSteamId(digits) {
+  if (digits.length === 17) {
+    if (isValidSteamId64(digits)) {
+      return { ok: true, kind: 'steamid', steamId: digits };
+    }
+    return {
+      ok: false,
+      error: 'invalid_input',
+      message: '17 位 SteamID64 数值范围无效，请核对后重试。',
+    };
+  }
+  if (digits.length <= 10) {
+    const steamId = accountIdToSteamId64(digits);
+    if (steamId) return { ok: true, kind: 'friend_code', steamId };
+  }
+  return {
+    ok: false,
+    error: 'invalid_input',
+    message: '数字位数不符合 17 位 SteamID64 或好友代码，请核对后重试。',
+  };
 }
 
 /**
@@ -123,6 +147,12 @@ export function parseSteamInput(raw) {
     };
   }
 
+  // 2.5 带常见中文/英文标签的好友代码或 SteamID（例如「好友代码：123456」）
+  const labeledMatch = cleaned.match(LABELED_ID_RE);
+  if (labeledMatch) {
+    return parseNumericSteamId(labeledMatch[1]);
+  }
+
   // 包含 URL 分隔符或空白字符的非链接输入直接拒绝
   if (/[\s/:.?#\\]/.test(cleaned)) {
     return { ok: false, error: 'invalid_input', message: INVALID_INPUT_MSG };
@@ -130,25 +160,7 @@ export function parseSteamInput(raw) {
 
   // 3. 纯数字：17 位 SteamID64 或 1-10 位好友代码
   if (/^\d+$/.test(cleaned)) {
-    if (cleaned.length === 17) {
-      if (isValidSteamId64(cleaned)) {
-        return { ok: true, kind: 'steamid', steamId: cleaned };
-      }
-      return {
-        ok: false,
-        error: 'invalid_input',
-        message: '17 位 SteamID64 数值范围无效，请核对后重试。',
-      };
-    }
-    if (cleaned.length <= 10) {
-      const steamId = accountIdToSteamId64(cleaned);
-      if (steamId) return { ok: true, kind: 'friend_code', steamId };
-    }
-    return {
-      ok: false,
-      error: 'invalid_input',
-      message: '数字位数不符合 17 位 SteamID64 或好友代码，请核对后重试。',
-    };
+    return parseNumericSteamId(cleaned);
   }
 
   // 4. 自定义主页名（Vanity URL）
@@ -220,7 +232,7 @@ export function classifyAchievementsError(achRes, summaryPlayer, summaryChecked,
       status: 403,
       error: 'profile_private',
       message:
-        '该 Steam 账号的「游戏详情」未设为公开。请在 Steam 个人资料 → 编辑个人资料 → 隐私设置中将「游戏详情」改为公开，保存后重试。',
+        '该 Steam 账号的「我的个人资料」或「游戏详情」未设为公开。请在 Steam 个人资料 → 编辑个人资料 → 隐私设置中将两项均改为公开，保存后重试。',
     };
   }
 
@@ -464,7 +476,8 @@ export async function handleSteamAchievementsRequest(request, env, ctx, options 
 
   if (cachedEntry && typeof cachedEntry === 'object') {
     const cachedAt = Number(cachedEntry.fetchedAt) || 0;
-    const withinForceCooldown = cachedAt > 0 && now() - cachedAt < FORCE_COOLDOWN_MS;
+    const cooldownMs = cachedEntry.__pbzCacheError ? ERROR_FORCE_COOLDOWN_MS : FORCE_COOLDOWN_MS;
+    const withinForceCooldown = cachedAt > 0 && now() - cachedAt < cooldownMs;
     if (!force || withinForceCooldown) {
       if (cachedEntry.__pbzCacheError) {
         return jsonResponse(

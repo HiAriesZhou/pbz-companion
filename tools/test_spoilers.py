@@ -350,3 +350,80 @@ def test_steam_sync_meta_achievement_focus_and_slot_lifecycle(page: Page) -> Non
     }""")
 
 
+def test_steam_sync_ux_privacy_guide_retry_and_filter(page: Page) -> None:
+    import json
+
+    requests: list[str] = []
+    stage = {"mode": "private"}
+
+    def handle_route(route) -> None:
+        requests.append(route.request.url)
+        if stage["mode"] == "private":
+            route.fulfill(
+                status=403,
+                content_type="application/json; charset=utf-8",
+                body=json.dumps({"error": "profile_private", "message": "未公开"}),
+            )
+            return
+        unlocked = {"ACH_001": 1765900000, "ACH_032": 1765903600}
+        if stage["mode"] == "updated":
+            unlocked["ACH_002"] = 1765907200
+        route.fulfill(
+            status=200,
+            content_type="application/json; charset=utf-8",
+            body=json.dumps({
+                "steamId": "76561197960265770",
+                "personaName": "影境行者",
+                "fetchedAt": 1765944000000,
+                "unlocked": unlocked,
+            }),
+        )
+
+    page.route("**/api/steam/achievements*", handle_route)
+    enable(page)
+    page.locator("#compendium-btn").click()
+
+    # 1. 折叠指引可展开，且同步失败重绘后保持展开
+    help_details = page.locator(".cp-steam-help")
+    help_details.locator("summary").click()
+    assert help_details.evaluate("el => el.open") is True
+
+    page.locator("#cp-steam-input").fill("好友代码：42")
+    page.locator("[data-steam-bind]").click()
+
+    expect(page.locator("[data-steam-private-guide]")).to_be_visible()
+    expect(page.locator("[data-steam-retry]")).to_be_visible()
+    assert page.locator(".cp-steam-help").evaluate("el => el.open") is True
+    assert "force=1" not in requests[-1]
+
+    # 2. 点击「我已设为公开，立即重试」带 force=1，成功后 Toast 含防剧透遮罩提示
+    stage["mode"] = "public"
+    page.locator("[data-steam-retry]").click()
+    expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
+    assert "force=1" in requests[-1]
+    expect(page.locator("#toast")).to_contain_text("已同步 2/66 项成就")
+    expect(page.locator("#toast")).to_contain_text("未揭开成就仍保持遮罩")
+
+    # 3. 已绑定栏「只看剩余 N 项」与工具栏隐藏已完成按钮联动
+    remain_btn = page.locator(".cp-steam-link-btn[data-ach-hide-done]")
+    expect(remain_btn).to_have_text("只看剩余 64 项")
+    remain_btn.click()
+    expect(remain_btn).to_have_text("显示全部")
+    expect(page.locator('.cp-toolbar [data-ach-hide-done]')).to_have_attribute("aria-pressed", "true")
+    expect(page.locator('[data-ach-card="ach-001"]')).to_have_count(0)
+    remain_btn.click()
+    expect(page.locator('[data-ach-card="ach-001"]')).to_have_count(1)
+
+    # 4. 手动同步新增 1 项时 Toast 展示增量反馈
+    stage["mode"] = "updated"
+    page.locator("[data-steam-sync]").click()
+    expect(page.locator("#toast")).to_contain_text("新增 1 项（共 3/66）")
+
+    # 5. 总览跨设备同步说明明确提示不含 Steam 绑定
+    page.locator("#compendium-close").click()
+    page.locator("#overview-btn").click()
+    page.locator("[data-ov-open-slots]").click()
+    expect(page.locator(".ov-sync-sec")).to_contain_text("不包含 Steam 账号绑定")
+
+
+
