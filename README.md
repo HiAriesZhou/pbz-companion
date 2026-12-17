@@ -73,9 +73,9 @@
 - **任务视图（62 项任务，231 处点位）**：收录 9 项主线、11 项迷局、33 项异闻与 9 项收集，其中 30 项跨越多个区域。点击任意标牌可查看触发条件、流程步骤、相关人物、易错过提醒，以及只对精确地标开放的定位按钮。在任务卡点击「脉络」，即可在图上展开经过该任务的跨区关系链（共 8 组脉络、36 条任务关系，包含「龙柱与结局」「湖心与琵琶」「落雪后的杀气塔」等）。
 - **速通参考（7 条路线，29 个步骤）**：包含 28 个必经步骤与 1 个可选步骤，默认收起可选分支，可随时手动展开。支持逐步勾选与前后步快捷跳转；切换到其他视图后再回到速通，会自动恢复上次停留的步骤。正道大营与枷笼山属于绕行参考段，并非普通通关必经。
 - **全收集视图（74 项已核对点位）**：按单件唯一编号追踪进度，包含记忆之花 36 项、珍宝 16 项、试炼与龙柱 10 项、藏身处 5 项、红丝带 5 项、武器 1 项与铸魂材料 1 项。跨区收集任务（如《妙手空空》全图 16 件珍宝）在各区分别列出但不重复计数，支持分类筛选与「仅看未收集」。
-- **影境藏经阁（Steam 全成就、流派与典藏文献 Wiki）**：内置 Steam 官方 66 项全成就规划（联动地图进度）、战斗流派构筑与核心武装索引，以及 51 篇资料库词条。其中「典藏书卷」完整收录游戏内全 22 卷 217 篇案卷、书信、名录与图谱原文，「记忆之花」按八区完整收录 37 朵 128 瓣角色原声对白，支持卷内篇目跳转与全文检索（`⌘K` / `/`）。
+- **影境藏经阁（Steam 全成就、流派与典藏文献 Wiki）**：内置 Steam 官方 66 项全成就规划（支持地图进度联动与免登录 Steam 账号只读同步）、战斗流派构筑与核心武装索引，以及 51 篇资料库词条。其中「典藏书卷」完整收录游戏内全 22 卷 217 篇案卷、书信、名录与图谱原文，「记忆之花」按八区完整收录 37 朵 128 瓣角色原声对白，支持卷内篇目跳转与全文检索（`⌘K` / `/`）。
 
-同一区域内切换三种视图时会保持当前视角与缩放比例。任务、速通、全收集与藏经阁进度均逐项写入当前浏览器的 `localStorage`，支持多周目存档槽位、防剧透模式、同浏览器多标签同步，以及 JSON 备份与跨设备短链接/离线二维码同步。
+同一区域内切换三种视图时会保持当前视角与缩放比例。任务、速通、全收集与藏经阁进度均逐项写入当前浏览器的 `localStorage`，支持多周目存档槽位、防剧透模式、同浏览器多标签同步，以及 JSON 备份与跨设备短链接/离线二维码同步。绑定 Steam 账号标识（SteamID64、好友代码、主页链接或自定义名）后，可自动拉取公开的《影之刃零》Steam 成就解锁进度，也支持按存档槽位切换「仅看本档进度」。
 
 **防剧透模式**默认关闭。可在地图图例、手札或藏经阁开启，设置会在同一浏览器的标签页间同步。开启后，地图和搜索只显示已到阶段，手札保留防错过提醒。速通、全收集和藏经阁的详细攻略会先遮住，直达链接也不会自动揭开。手札按顺序勾选已通过的关口，即可解锁下一阶段。
 
@@ -155,7 +155,7 @@ python3 -I tools/build.py --site-url https://pbz.arieszhou.com
 | `data/*.json` | 任务正文、关系脉络、速通步骤、全收集条目、成就规划、流派武装与完整典藏文献/记忆之花原文（构建时校验并编译进 `dist/data/`） |
 | `assets/` | 站点图标、徽标与链接分享海报 |
 | `tools/` | 零依赖构建、本地预览、数据校验、浏览器回归与性能测量脚本 |
-| `wrangler.jsonc`、`_headers` | Cloudflare Workers 静态托管配置、分层缓存策略与安全响应头 |
+| `wrangler.jsonc`、`worker.js`、`_headers` | Cloudflare Workers 静态托管与 `/api/*` 无状态 Steam 成就只读代理配置、分层缓存策略与安全响应头 |
 | `REFERENCES.md` | 公开攻略出处、收录口径与地标编号索引 |
 
 ### 语法检查与回归测试
@@ -163,7 +163,11 @@ python3 -I tools/build.py --site-url https://pbz.arieszhou.com
 ```sh
 # JavaScript 语法检查
 node --check app.js
+node --check worker.js
 for f in js/*.js; do node --check "$f"; done
+
+# Steam 同步解析、Worker 代理与前端状态单元测试
+node --test tools/test_steam_sync.mjs
 
 # 任务数据与构建校验回归（无需额外依赖即可运行核心用例）
 python3 -I tools/verify_quest_data.py
@@ -201,7 +205,7 @@ python3 -I tools/geometry.py <空临时目录>
 
 ## 部署
 
-在 Cloudflare 的 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) 中选择 **Create application → GitHub**，导入本仓库。部署只上传 `dist/` 静态文件，不运行后端代码；构建过程会自动复制 `_headers` 写入安全响应头，并为 `*.workers.dev` 子域名附加 `X-Robots-Tag: noindex`。
+在 Cloudflare 的 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) 中选择 **Create application → GitHub**，导入本仓库。静态页面与资源由 `dist/` 直接分发，仅 `/api/*` 通过无状态 `worker.js` 代理转发 Steam 官方 Web API（不持久化任何用户数据）；构建过程会自动复制 `_headers` 写入安全响应头，并为 `*.workers.dev` 子域名附加 `X-Robots-Tag: noindex`。本地使用 `tools/serve.py` 纯静态预览或离线访问时，Steam 同步会自动降级并保留已缓存的本地进度。
 
 | 设置 | 值 |
 | --- | --- |
@@ -210,6 +214,16 @@ python3 -I tools/geometry.py <空临时目录>
 | 根目录 | 仓库根目录（默认） |
 | 构建命令 | `python3 -I tools/build.py --site-url https://pbz.arieszhou.com` |
 | 部署命令 | `npx --yes wrangler@4.171.1 deploy` |
+
+### Steam 同步密钥配置
+
+在 Cloudflare Dashboard 的 **Workers & Pages → pbz-companion → Settings → Variables and Secrets** 中新增名为 `STEAM_API_KEY` 的 Secret（可在 [Steam Web API Key 页面](https://steamcommunity.com/dev/apikey) 免费申请），或运行：
+
+```sh
+npx --yes wrangler@4.171.1 secret put STEAM_API_KEY
+```
+
+本地联调 `/api/steam/achievements` 时，在仓库根目录新建 `.dev.vars`（已被 `.gitignore` 忽略，切勿提交到 Git），写入 `STEAM_API_KEY=<你的密钥>` 后启动 `npx --yes wrangler@4.171.1 dev` 即可。未配置密钥时，`/api/steam/achievements` 会返回明确提示，不影响其余纯静态功能。
 
 **Save and Deploy** 会立即触发首次发布，请在点击前确认可以上线。部署成功后，在 **Settings → Domains & Routes → Add → Custom Domain** 添加 `pbz.arieszhou.com`（域名解析须由同一 Cloudflare 账号管理）。如果只需要正式站点，在 **Settings → Build → Branch control** 关闭 **Enable Preview Builds**。
 

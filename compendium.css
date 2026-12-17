@@ -121,6 +121,84 @@
 .cp-fact b{color:var(--gold-hi);margin-right:4px;font-weight:600}
 .cp-ach-note{font-size:11.5px;color:var(--mute);line-height:1.55}
 
+.cp-steam-bar{
+  padding-top:11px;border-top:1px solid rgba(255,250,236,.08);
+  display:flex;flex-direction:column;gap:7px;
+}
+.cp-steam-form{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.cp-steam-label{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:12.5px;font-weight:600;color:#d6e7f7;white-space:nowrap;
+}
+.cp-steam-label .ico,.cp-steam-id .ico{width:14px;height:14px;color:#8cc4ee;flex:none}
+.cp-steam-controls{
+  display:flex;align-items:center;gap:7px;flex:1;min-width:240px;max-width:520px;
+}
+.cp-steam-input{
+  flex:1;min-width:0;height:31px;padding:0 10px;border-radius:7px;
+  background:rgba(10,14,17,.88);border:1px solid rgba(140,196,238,.28);
+  color:#f0ece2;font-size:12px;outline:none;
+}
+.cp-steam-input::placeholder{color:#7c878f}
+.cp-steam-input:focus{border-color:rgba(140,196,238,.68);box-shadow:0 0 0 2px rgba(92,163,218,.18)}
+.cp-steam-input:disabled{opacity:.55;cursor:not-allowed}
+.cp-steam-btn{
+  height:31px;padding:0 11px;border-radius:7px;font-size:12px;font-weight:600;white-space:nowrap;
+  color:#d9ebfa;background:rgba(92,163,218,.16);border:1px solid rgba(126,184,229,.38);
+  transition:background .15s,border-color .15s,color .15s;
+}
+.cp-steam-btn:hover:not(:disabled){background:rgba(92,163,218,.26);border-color:rgba(140,196,238,.62)}
+.cp-steam-btn.primary{
+  color:#f6fbff;background:rgba(68,142,201,.34);border-color:rgba(126,184,229,.58);
+}
+.cp-steam-btn.primary:hover:not(:disabled){background:rgba(68,142,201,.48)}
+.cp-steam-btn.ghost{
+  color:#b5b0a4;background:rgba(255,250,236,.03);border-color:var(--edge-soft);
+}
+.cp-steam-btn.ghost:hover:not(:disabled){color:#f0d6cf;border-color:rgba(224,104,84,.45);background:rgba(201,74,53,.14)}
+.cp-steam-btn:disabled{opacity:.5;cursor:not-allowed}
+.cp-steam-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.cp-steam-id{display:flex;align-items:flex-start;gap:8px;min-width:0;flex:1}
+.cp-steam-id .ico{margin-top:3px}
+.cp-steam-id-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cp-steam-id-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cp-steam-tag{
+  font-size:10px;font-weight:700;padding:1.5px 6px;border-radius:99px;white-space:nowrap;
+  background:rgba(92,163,218,.2);color:#a7d3f5;border:1px solid rgba(126,184,229,.42);
+}
+.cp-steam-name{font-size:13px;font-weight:700;color:#f3eee2;overflow-wrap:anywhere}
+.cp-steam-uid{
+  font:500 10.5px/1.2 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  color:#8f9aa1;
+}
+.cp-steam-meta{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:#aeb7bd;
+}
+.cp-steam-ignored{
+  font-size:10.5px;padding:1px 6px;border-radius:99px;
+  background:rgba(207,169,104,.16);color:#ebd2a0;border:1px solid rgba(207,169,104,.34);
+}
+.cp-steam-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cp-steam-hint{font-size:11px;color:#8e969c;line-height:1.5}
+.cp-steam-msg{
+  font-size:11.5px;line-height:1.5;padding:6px 9px;border-radius:7px;
+}
+.cp-steam-msg.error{
+  color:#ffbeb2;background:rgba(201,74,53,.16);border:1px solid rgba(224,104,84,.36);
+}
+.cp-steam-msg.warn{
+  color:#edd7a6;background:rgba(207,169,104,.12);border:1px solid rgba(207,169,104,.3);
+}
+@keyframes cpSpin{to{transform:rotate(360deg)}}
+.cp-steam-bar .ico.spin{animation:cpSpin 1s linear infinite}
+@media(prefers-reduced-motion:reduce){
+  .cp-steam-bar .ico.spin{animation:none}
+}
+
 .cp-roadmap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .cp-rm-card{
   padding:11px 12px;border-radius:9px;text-align:left;
@@ -160,6 +238,7 @@
 }
 .cp-ach-chk.on{background:rgba(52,140,104,.34);border-color:#56c294}
 .cp-ach-chk.auto{border-color:#7fd9c6;background:rgba(70,179,157,.28);color:#c3f8ea}
+.cp-ach-chk.steam{border-color:#7eb8e5;background:rgba(68,142,201,.32);color:#d7eeff}
 .cp-ach-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .cp-ach-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cp-ach-name{font:700 14px/1.3 var(--serif);color:#f5eee0}
@@ -185,6 +264,10 @@
 .cp-badge-auto{
   font-size:10.5px;font-weight:600;padding:1.5px 7px;border-radius:99px;white-space:nowrap;
   background:rgba(70,179,157,.18);color:#9be8d7;border:1px solid rgba(98,204,183,.38);
+}
+.cp-badge-steam{
+  font-size:10.5px;font-weight:600;padding:1.5px 7px;border-radius:99px;white-space:nowrap;
+  background:rgba(68,142,201,.2);color:#acd8fb;border:1px solid rgba(126,184,229,.42);
 }
 .cp-badge-hid{
   font-size:10.5px;padding:1.5px 7px;border-radius:99px;white-space:nowrap;
@@ -568,4 +651,7 @@
   .cp-mem-line{grid-template-columns:1fr;gap:2px}
   .cp-mem-spk{text-align:left;font-size:.86em}
   .cp-search{min-width:140px;flex:1;max-width:none}
+  .cp-steam-form{flex-direction:column;align-items:stretch;gap:7px}
+  .cp-steam-controls{min-width:0;max-width:none;width:100%}
+  .cp-steam-acts{width:100%}
 }

@@ -241,3 +241,112 @@ def test_enabling_in_another_tab_masks_open_view(page: Page) -> None:
     expect(other.locator("#atlas")).to_have_attribute("data-spoiler-free", "true")
     expect(other.locator("[data-sr-card]")).to_have_count(0)
     expect(other.locator("[data-mode-reveal]")).to_have_text(re.compile("含剧透"))
+
+
+def test_steam_sync_preserves_spoiler_mask_and_slot_toggle(page: Page) -> None:
+    page.route(
+        "**/api/steam/achievements*",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json; charset=utf-8",
+            body='{"steamId":"76561197960265770","personaName":"影境行者","fetchedAt":1765944000000,"unlocked":{"ACH_001":1765900000,"ACH_032":1765903600}}',
+        ),
+    )
+    enable(page)
+    page.locator("#compendium-btn").click()
+    page.locator("#cp-steam-input").fill("42")
+    page.locator("[data-steam-bind]").click()
+
+    expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
+    expect(page.locator(".cp-steam-name")).to_have_text("影境行者")
+    expect(page.locator('[data-cp-badge="achievements"]')).to_have_text("2/66")
+
+    masked_card = page.locator('[data-ach-card="ach-032"]')
+    expect(masked_card).to_have_class(re.compile(r"\bdone\b"))
+    expect(masked_card.locator(".cp-ach-chk")).to_have_attribute("aria-pressed", "true")
+    expect(masked_card.locator(".cp-badge-steam")).to_be_visible()
+    expect(masked_card.locator(".cp-ach-name")).to_have_text("含剧透成就")
+    expect(masked_card.locator("[data-ach-reveal]")).to_be_visible()
+    expect(masked_card.locator(".cp-ach-guide")).to_have_count(0)
+
+    slot_toggle = page.locator("[data-steam-toggle-slot]")
+    slot_toggle.click()
+    expect(slot_toggle).to_have_attribute("aria-pressed", "true")
+    expect(page.locator('[data-cp-badge="achievements"]')).to_have_text("0/66")
+    expect(masked_card.locator(".cp-badge-steam")).to_have_count(0)
+
+    slot_toggle.click()
+    expect(page.locator('[data-cp-badge="achievements"]')).to_have_text("2/66")
+
+    page.locator("[data-steam-unlink]").click()
+    expect(page.locator('[data-steam-bar="unbound"]')).to_be_visible()
+    expect(page.locator('[data-cp-badge="achievements"]')).to_have_text("0/66")
+
+
+def test_steam_sync_meta_achievement_focus_and_slot_lifecycle(page: Page) -> None:
+    import json
+
+    all_65 = {f"ACH_{i:03d}": 1765900000 + i for i in range(1, 66)}
+    payload_65 = json.dumps({
+        "steamId": "76561197960265770",
+        "personaName": "影境行者",
+        "fetchedAt": 1765944000000,
+        "unlocked": all_65,
+    })
+
+    def handle_route(route) -> None:
+        if "id=bad" in route.request.url:
+            route.fulfill(
+                status=400,
+                content_type="application/json; charset=utf-8",
+                body=json.dumps({"error": "invalid_input", "message": "无效输入"}),
+            )
+            return
+        route.fulfill(
+            status=200,
+            content_type="application/json; charset=utf-8",
+            body=payload_65,
+        )
+
+    page.route("**/api/steam/achievements*", handle_route)
+    page.locator("#compendium-btn").click()
+
+    # 1. 绑定失败时焦点保持在 #cp-steam-input，不掉落至 body
+    steam_input = page.locator("#cp-steam-input")
+    steam_input.fill("bad!")
+    steam_input.press("Enter")
+    expect(page.locator(".cp-steam-msg.error")).to_be_visible()
+    assert page.evaluate("document.activeElement?.id") == "cp-steam-input"
+
+    # 2. Steam 返回 65/66（未解锁 ACH_066）时，ach-066 不得被 auto 误判为已完成
+    steam_input.fill("42")
+    steam_input.press("Enter")
+    expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
+    expect(page.locator('[data-cp-badge="achievements"]')).to_have_text("65/66")
+    meta_card = page.locator('[data-ach-card="ach-066"]')
+    expect(meta_card).not_to_have_class(re.compile(r"\bdone\b"))
+    expect(meta_card.locator(".cp-ach-chk")).to_have_attribute("aria-pressed", "false")
+    expect(meta_card.locator(".ov-row-tag")).to_have_text("其余成就 65/65")
+
+    # 3. 在成就搜索框输入时，后台 Steam 通知不得销毁搜索框或抢走焦点
+    search = page.locator("#cp-ach-search")
+    search.click()
+    search.fill("逆天")
+    assert page.evaluate("document.activeElement?.id") == "cp-ach-search"
+    page.evaluate("window.PBZSteam.syncNow()")
+    expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
+    assert page.evaluate("document.activeElement?.id") == "cp-ach-search"
+    expect(search).to_have_value("逆天")
+
+    # 4. 创建 slot-2 并设为忽略 Steam，删除后重新创建 slot-2 不应残留旧忽略状态
+    page.evaluate("""() => {
+      const r1 = window.PBZProgress.createSlot({ name: '二周目' });
+      window.PBZSteam.setAppliedToSlot(r1.slot.id, false);
+      if (window.PBZSteam.isAppliedToSlot(r1.slot.id) !== false) throw new Error('expected ignored');
+      window.PBZProgress.deleteSlot(r1.slot.id);
+      const r2 = window.PBZProgress.createSlot({ name: '新二周目' });
+      if (r2.slot.id !== r1.slot.id) throw new Error('expected slot reuse');
+      if (window.PBZSteam.isAppliedToSlot(r2.slot.id) !== true) throw new Error('ignoredSlots leaked across slot reuse');
+    }""")
+
+
