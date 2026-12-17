@@ -76,6 +76,25 @@ window.PBZProgress = (() => {
       : `pbz_progress_v2:s:${slotId}:${mode}:`;
   }
 
+  function suppressedPrefix(slotId, mode) {
+    return slotId === DEFAULT_SLOT_ID
+      ? `pbz_progress_v2:sup:${mode}:`
+      : `pbz_progress_v2:s:${slotId}:sup:${mode}:`;
+  }
+
+  let externalOverlayProvider = null;
+
+  function getOverlayFor(slotId, mode) {
+    if (typeof externalOverlayProvider !== 'function') return null;
+    try {
+      const result = externalOverlayProvider(slotId, mode);
+      if (!result) return null;
+      if (result instanceof Set) return result;
+      if (Array.isArray(result)) return new Set(result);
+    } catch {}
+    return null;
+  }
+
   function loadLegacy(key, ids) {
     if (!key || !storage) return new Set();
     const raw = storage.getItem(key);
@@ -93,9 +112,13 @@ window.PBZProgress = (() => {
   function createStore(mode, legacyKey, ids) {
     const knownIds = new Set(ids);
     const done = new Set();
+    const manualDone = new Set();
+    const suppressed = new Set();
+    const derivedDone = new Set();
     let legacyDone = new Set();
 
     const activePrefix = () => slotPrefix(slotState.active, mode);
+    const activeSupPrefix = () => suppressedPrefix(slotState.active, mode);
     const usesLegacy = () => slotState.active === DEFAULT_SLOT_ID && Boolean(legacyKey);
 
     function apply(id, checked) {
@@ -104,29 +127,53 @@ window.PBZProgress = (() => {
       return true;
     }
 
-    function readItem(id) {
+    function computeEffective(id, rawOverlay) {
+      const isMan = manualDone.has(id);
+      const isDer = Boolean(rawOverlay && rawOverlay.has(id)) && !suppressed.has(id);
+      if (isDer) derivedDone.add(id); else derivedDone.delete(id);
+      return apply(id, isMan || isDer);
+    }
+
+    function readItem(id, rawOverlay) {
       const prefix = activePrefix();
+      const supPrefix = activeSupPrefix();
       const value = storage.getItem(prefix + id);
-      if (usesLegacy()) {
+      const isMan = usesLegacy()
         // 取消也需要记录，否则刷新时会恢复旧版的已完成状态。
-        return apply(id, value === '1' || (value !== '0' && legacyDone.has(id)));
+        ? (value === '1' || (value !== '0' && legacyDone.has(id)))
+        : value === '1';
+      if (isMan) manualDone.add(id); else manualDone.delete(id);
+      const supVal = storage.getItem(supPrefix + id);
+      if (supVal === '1') suppressed.add(id); else suppressed.delete(id);
+      return computeEffective(id, rawOverlay);
+    }
+
+    function refreshExternal() {
+      const rawOverlay = getOverlayFor(slotState.active, mode);
+      let changed = false;
+      for (const id of knownIds) {
+        if (computeEffective(id, rawOverlay)) changed = true;
       }
-      return apply(id, value === '1');
+      return changed;
     }
 
     function sync(key) {
-      if (!storage) return false;
+      if (!storage) return key === null ? refreshExternal() : false;
       try {
         const prefix = activePrefix();
+        const supPrefix = activeSupPrefix();
+        const rawOverlay = getOverlayFor(slotState.active, mode);
         if (key === null || (usesLegacy() && key === legacyKey)) {
           legacyDone = usesLegacy() ? loadLegacy(legacyKey, knownIds) : new Set();
           let changed = false;
-          for (const id of knownIds) if (readItem(id)) changed = true;
+          for (const id of knownIds) if (readItem(id, rawOverlay)) changed = true;
           return changed;
         }
-        const id = key.startsWith(prefix) ? key.slice(prefix.length) : null;
+        let id = null;
+        if (key.startsWith(prefix)) id = key.slice(prefix.length);
+        else if (key.startsWith(supPrefix)) id = key.slice(supPrefix.length);
         // 读取当前值，避免较早排队的事件覆盖更新的勾选。
-        return knownIds.has(id) && readItem(id);
+        return Boolean(id && knownIds.has(id) && readItem(id, rawOverlay));
       } catch (error) {
         warnUnavailable(error);
         return false;
@@ -137,17 +184,42 @@ window.PBZProgress = (() => {
       if (!knownIds.has(id)) return false;
       const next = Boolean(checked);
       const prefix = activePrefix();
+      const supPrefix = activeSupPrefix();
+      const rawOverlay = getOverlayFor(slotState.active, mode);
+      const inOverlay = Boolean(rawOverlay && rawOverlay.has(id));
       try {
-        if (next) storage?.setItem(prefix + id, '1');
-        else if (usesLegacy()) storage?.setItem(prefix + id, '0');
-        else storage?.removeItem(prefix + id);
+        if (next) {
+          storage?.setItem(prefix + id, '1');
+          storage?.removeItem(supPrefix + id);
+        } else {
+          if (usesLegacy()) storage?.setItem(prefix + id, '0');
+          else storage?.removeItem(prefix + id);
+          if (inOverlay) storage?.setItem(supPrefix + id, '1');
+          else storage?.removeItem(supPrefix + id);
+        }
       } catch (error) { warnUnavailable(error); }
-      return apply(id, next);
+      if (next) {
+        manualDone.add(id);
+        suppressed.delete(id);
+      } else {
+        manualDone.delete(id);
+        if (inOverlay) suppressed.add(id);
+        else suppressed.delete(id);
+      }
+      return computeEffective(id, rawOverlay);
     }
 
     function toggle(id) {
       if (!knownIds.has(id)) return false;
       return set(id, !done.has(id));
+    }
+
+    function isDerived(id) {
+      return !manualDone.has(id) && derivedDone.has(id);
+    }
+
+    function isManual(id) {
+      return manualDone.has(id);
     }
 
     function exportList() {
@@ -156,50 +228,92 @@ window.PBZProgress = (() => {
       return list;
     }
 
-    function readSlotList(slotId) {
-      if (slotId === slotState.active) return exportList();
-      if (!storage) return [];
+    function readSlotRaw(slotId) {
+      if (slotId === slotState.active) {
+        const manual = [];
+        const sup = [];
+        for (const id of knownIds) {
+          if (manualDone.has(id)) manual.push(id);
+          if (suppressed.has(id)) sup.push(id);
+        }
+        return { manual, suppressed: sup };
+      }
+      if (!storage) return { manual: [], suppressed: [] };
       const prefix = slotPrefix(slotId, mode);
+      const supPrefix = suppressedPrefix(slotId, mode);
       const useLeg = slotId === DEFAULT_SLOT_ID && Boolean(legacyKey);
       let leg = null;
       try {
         if (useLeg) leg = loadLegacy(legacyKey, knownIds);
-        const list = [];
+        const manual = [];
+        const sup = [];
         for (const id of knownIds) {
           const v = storage.getItem(prefix + id);
-          if (useLeg ? (v === '1' || (v !== '0' && leg.has(id))) : v === '1') list.push(id);
+          if (useLeg ? (v === '1' || (v !== '0' && leg.has(id))) : v === '1') manual.push(id);
+          if (storage.getItem(supPrefix + id) === '1') sup.push(id);
         }
-        return list;
+        return { manual, suppressed: sup };
       } catch (error) {
         warnUnavailable(error);
-        return [];
+        return { manual: [], suppressed: [] };
       }
     }
 
-    function writeSlotList(slotId, list) {
-      if (!storage) return;
+    function readSlotList(slotId) {
+      if (slotId === slotState.active) return exportList();
+      const raw = readSlotRaw(slotId);
+      const manSet = new Set(raw.manual);
+      const supSet = new Set(raw.suppressed);
+      const rawOverlay = getOverlayFor(slotId, mode);
+      const list = [];
+      for (const id of knownIds) {
+        if (manSet.has(id) || (rawOverlay && rawOverlay.has(id) && !supSet.has(id))) {
+          list.push(id);
+        }
+      }
+      return list;
+    }
+
+    function writeSlotRaw(slotId, rawState) {
+      if (!storage || !rawState) return;
       const prefix = slotPrefix(slotId, mode);
-      const valid = new Set(list.filter(id => knownIds.has(id)));
+      const supPrefix = suppressedPrefix(slotId, mode);
+      const validManual = new Set((rawState.manual || []).filter(id => knownIds.has(id)));
+      const validSup = new Set((rawState.suppressed || []).filter(id => knownIds.has(id)));
       try {
-        for (const id of valid) storage.setItem(prefix + id, '1');
+        for (const id of validManual) storage.setItem(prefix + id, '1');
+        for (const id of validSup) storage.setItem(supPrefix + id, '1');
       } catch (error) { warnUnavailable(error); }
     }
 
     function wipeSlot(slotId) {
       if (!storage) return;
       const prefix = slotPrefix(slotId, mode);
+      const supPrefix = suppressedPrefix(slotId, mode);
       try {
-        for (const id of knownIds) storage.removeItem(prefix + id);
+        for (const id of knownIds) {
+          storage.removeItem(prefix + id);
+          storage.removeItem(supPrefix + id);
+        }
       } catch (error) { warnUnavailable(error); }
     }
 
-    function clear() {
+    function clear({ wipeSuppressed = false } = {}) {
       let removed = 0;
-      const targets = new Set([...done, ...(usesLegacy() ? legacyDone : [])]);
+      const targets = new Set([...done, ...manualDone, ...(usesLegacy() ? legacyDone : [])]);
       for (const id of targets) {
         const had = done.has(id);
         set(id, false);
         if (had) removed++;
+      }
+      if (wipeSuppressed) {
+        const supPrefix = activeSupPrefix();
+        const supTargets = [...suppressed];
+        for (const id of supTargets) {
+          try { storage?.removeItem(supPrefix + id); } catch (error) { warnUnavailable(error); }
+          suppressed.delete(id);
+        }
+        refreshExternal();
       }
       return removed;
     }
@@ -214,7 +328,7 @@ window.PBZProgress = (() => {
       }
       let added = 0, removed = 0;
       if (replace) {
-        const targets = new Set([...done, ...(usesLegacy() ? legacyDone : [])]);
+        const targets = new Set([...done, ...manualDone, ...(usesLegacy() ? legacyDone : [])]);
         for (const id of targets) {
           if (!valid.has(id)) {
             const had = done.has(id);
@@ -231,9 +345,36 @@ window.PBZProgress = (() => {
     }
 
     sync(null);
-    const api = { mode, ids: knownIds, done, toggle, set, exportList, importList, clear, sync, readSlotList, writeSlotList, wipeSlot };
+    const api = {
+      mode,
+      ids: knownIds,
+      done,
+      isDerived,
+      isManual,
+      toggle,
+      set,
+      exportList,
+      importList,
+      clear,
+      sync,
+      refreshExternal,
+      readSlotRaw,
+      readSlotList,
+      writeSlotRaw,
+      wipeSlot
+    };
     stores.set(mode, api);
-    return { done, toggle, set, exportList, importList, clear, ids: knownIds };
+    return {
+      done,
+      isDerived,
+      isManual,
+      toggle,
+      set,
+      exportList,
+      importList,
+      clear,
+      ids: knownIds
+    };
   }
 
   function getStore(mode) {
@@ -278,6 +419,19 @@ window.PBZProgress = (() => {
     return changed;
   }
 
+  function refreshExternal() {
+    const changed = [];
+    for (const [mode, store] of stores) {
+      if (store.refreshExternal()) changed.push(mode);
+    }
+    return changed;
+  }
+
+  function setExternalOverlay(provider) {
+    externalOverlayProvider = typeof provider === 'function' ? provider : null;
+    return refreshExternal();
+  }
+
   function createSlot({ name = '', tag = '标准周目', copyFrom = null } = {}) {
     if (!storage) {
       return { ok: false, error: '当前浏览器禁用本地存储，无法保存多周目存档。' };
@@ -290,22 +444,23 @@ window.PBZProgress = (() => {
     const id = nextSlotId();
     const now = Date.now();
     const sourceData = {};
-    if (copyFrom && slotState.slots.some(s => s.id === copyFrom)) {
-      for (const [mode, store] of stores) sourceData[mode] = store.readSlotList(copyFrom);
+    const hasSource = Boolean(copyFrom && slotState.slots.some(s => s.id === copyFrom));
+    if (hasSource) {
+      for (const [mode, store] of stores) sourceData[mode] = store.readSlotRaw(copyFrom);
     }
     const entry = { id, name: cleanName, tag: cleanTag, createdAt: now, updatedAt: now };
     slotState.slots.push(entry);
     for (const store of stores.values()) store.wipeSlot(id);
-    for (const [mode, list] of Object.entries(sourceData)) {
-      stores.get(mode)?.writeSlotList(id, list);
+    for (const [mode, rawState] of Object.entries(sourceData)) {
+      stores.get(mode)?.writeSlotRaw(id, rawState);
     }
-    slotState.active = id;
-    saveSlotState();
-    if (copyFrom && slotState.slots.some(s => s.id === copyFrom)) {
+    if (hasSource) {
       window.PBZSteam?.copySlot?.(copyFrom, id);
     } else {
       window.PBZSteam?.clearSlot?.(id);
     }
+    slotState.active = id;
+    saveSlotState();
     const changed = resyncAllStores();
     return { ok: true, slot: { ...entry, active: true }, changed };
   }
@@ -340,7 +495,6 @@ window.PBZProgress = (() => {
     if (idx < 0) return { ok: false, error: '目标存档槽位不存在。' };
     const [removed] = slotState.slots.splice(idx, 1);
     for (const store of stores.values()) store.wipeSlot(slotId);
-    window.PBZSteam?.clearSlot?.(slotId);
     let switchedTo = null;
     let changed = [];
     if (slotState.active === slotId) {
@@ -349,6 +503,7 @@ window.PBZProgress = (() => {
       changed = resyncAllStores();
     }
     saveSlotState();
+    window.PBZSteam?.clearSlot?.(slotId);
     return { ok: true, removed, switchedTo, changed };
   }
 
@@ -394,10 +549,14 @@ window.PBZProgress = (() => {
   }
 
   function resetAll() {
-    let removed = 0;
-    for (const store of stores.values()) removed += store.clear();
-    window.PBZSteam?.clearSlot?.(slotState.active);
-    return removed;
+    let beforeTotal = 0;
+    for (const store of stores.values()) beforeTotal += store.done.size;
+    if (window.PBZSteam?.getState?.().bound) {
+      window.PBZSteam.setAppliedToSlot?.(slotState.active, false);
+    }
+    refreshExternal();
+    for (const store of stores.values()) store.clear({ wipeSuppressed: true });
+    return beforeTotal;
   }
 
   const SHARE_MODES = ['quest', 'qstep', 'collect', 'speedrun'];
@@ -698,6 +857,8 @@ window.PBZProgress = (() => {
     decodeShareToken,
     extractShareToken,
     resetAll,
+    setExternalOverlay,
+    refreshExternal,
     sync
   };
 })();

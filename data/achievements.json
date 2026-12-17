@@ -80,6 +80,7 @@
       "region": 251,
       "questIds": ["m1"],
       "collectGroups": [],
+      "implies": {"questIds": ["m1"]},
       "condition": "借道驿站",
       "guide": "主线《逆流而上》流程必得。抵达悲泣溪谷驿站打听去路、击败斧老大劈开铁链借道后解锁。",
       "safeHint": "隐藏主线成就：推进悲泣溪谷主线阶段必得。"
@@ -97,6 +98,7 @@
       "region": 251,
       "questIds": ["m2"],
       "collectGroups": [],
+      "implies": {"questIds": ["m2"]},
       "condition": "步出瀑布后方的山洞",
       "guide": "主线《钢铁巨塔》流程必得。穿过杀气塔并在大瀑布击败追命后，沿瀑布北侧洞道步出进入血色森林解锁。",
       "safeHint": "隐藏主线成就：完成悲泣溪谷后段主线并离开溪谷时必得。"
@@ -114,6 +116,7 @@
       "region": 252,
       "questIds": ["m3"],
       "collectGroups": [],
+      "implies": {"questIds": ["m3"]},
       "condition": "勘破镜林幻境",
       "guide": "主线《林中血，镜中蛇》流程必得。深入血色森林镜林并突破幻境推进至陆家村即可解锁；注意击败镜林关底前先清完关口一易错过支线。",
       "safeHint": "隐藏主线成就：推进血色森林主线必得（注意提前清完关口一支线）。"
@@ -131,6 +134,7 @@
       "region": 253,
       "questIds": ["m4"],
       "collectGroups": [],
+      "implies": {"questIds": ["m4"]},
       "condition": "离开陆家村进入庞镇",
       "guide": "主线《失心村》流程必得。下井穿过人偶试验场，沿地下密道进入庞镇后解锁；离开前记得先向老根头与兰公子报信。",
       "safeHint": "隐藏主线成就：推进陆家村主线进入下一区域时必得。"
@@ -148,6 +152,7 @@
       "region": 254,
       "questIds": ["m5"],
       "collectGroups": [],
+      "implies": {"questIds": ["m5"]},
       "condition": "行经“组织”酒馆",
       "guide": "主线《死镇》流程必得。穿过庞镇主街进入组织地下酒馆，打开密道与幻鬼会面后解锁。",
       "safeHint": "隐藏主线成就：推进庞镇前期主线必得。"
@@ -165,6 +170,7 @@
       "region": 254,
       "questIds": ["m7"],
       "collectGroups": [],
+      "implies": {"questIds": ["m7"]},
       "condition": "破解青蛇屋中的蛇首机关",
       "guide": "主线《四大蛇屋》流程必得。集齐赤蛇屋红色蛇信、黑蛇屋黑色蛇牙与白蛇屋白色蛇眼，返回庞镇青蛇屋装入机关后解锁。",
       "safeHint": "隐藏主线成就：推进庞镇中段机关主线必得。"
@@ -182,6 +188,7 @@
       "region": 255,
       "questIds": ["kun", "seven-stars"],
       "collectGroups": [],
+      "implies": {"questIds": ["m4"]},
       "condition": "探查大校场",
       "guide": "在庞镇取得正道大营外门钥匙后前往正道大营，深入并探查大校场即可解锁；与《昆仑三杰》《白山秘闻》同路推进。",
       "safeHint": "隐藏探索剧情成就：前往中盘可选区域并探查核心场地解锁。"
@@ -216,6 +223,7 @@
       "region": 256,
       "questIds": ["boat", "m7", "lake"],
       "collectGroups": [],
+      "implies": {"questIds": ["boat", "m5"]},
       "condition": "斩破湖心",
       "guide": "推进庞镇《机关船》与梅谷湖航线，沿湖面深入斩破湖心通路时解锁（与完成整个《湖心秘密》支线的 ACH_032 分开判定）。",
       "safeHint": "隐藏剧情成就：中盘乘船推进湖面区域剧情时解锁。"
@@ -233,6 +241,7 @@
       "region": 254,
       "questIds": ["m8"],
       "collectGroups": [],
+      "implies": {"questIds": ["m8"]},
       "condition": "穿过戏梦山庄",
       "guide": "主线《破局》流程必得。从青蛇屋密道进入戏梦山庄，经演武场、戏园与灵堂穿过山庄即可解锁；走真结局别漏掉连廊西端的山庄龙柱。",
       "safeHint": "隐藏主线成就：推进中后期关键主线区域必得。"
@@ -250,6 +259,7 @@
       "region": 258,
       "questIds": ["m9"],
       "collectGroups": [],
+      "implies": {"questIds": ["m8"], "speedrunIds": ["duanhun-main-913992"]},
       "condition": "步入风雪，向崖顶行进",
       "guide": "终章主线《断魂》流程必得。进入断魂山步入风雪并向崖顶行进时解锁；在「最后的挽回之地」雾门前可选择「仍有未尽之事」回头补齐遗漏。",
       "safeHint": "隐藏主线成就：踏入终章区域并继续推进必得。"
@@ -267,6 +277,7 @@
       "region": 258,
       "questIds": ["lake", "blood", "m9"],
       "collectGroups": [],
+      "implies": {"questIds": ["m9", "lake", "blood", "red", "dream", "kun", "pipa"], "collectGroups": ["blood"]},
       "condition": "历历事皆明",
       "guide": "真结局成就。踏入断魂山山顶雾门开战前，须确保已完成《湖心秘密》（取得紫金之花）且《血脉觉醒》全部 5 处龙柱获胜（取得暗魔天堡面具），随后通关终战进入真结局解锁。",
       "safeHint": "隐藏结局成就（易错过 · 关口三）：终章雾门前确认核心迷局与五处试炼柱全胜后再进入终战。"
@@ -284,6 +295,7 @@
       "region": 251,
       "questIds": ["m1"],
       "collectGroups": [],
+      "implies": {"questIds": ["m1"]},
       "condition": "击败斧老大：彭猛",
       "guide": "悲泣溪谷主线《逆流而上》必战首领。在驿站附近击败斧老大彭猛并取得「巨凶斧」后解锁。",
       "safeHint": "隐藏首领成就：击败悲泣溪谷前期主线首领。"
@@ -318,6 +330,7 @@
       "region": 251,
       "questIds": ["m2"],
       "collectGroups": [],
+      "implies": {"questIds": ["m2"]},
       "condition": "击败猎杀者：追命",
       "guide": "悲泣溪谷主线《钢铁巨塔》关底必战首领。在大瀑布击败追命并获得「追命锁镰」后解锁。",
       "safeHint": "隐藏首领成就：击败悲泣溪谷关底主线首领。"
@@ -335,6 +348,7 @@
       "region": 252,
       "questIds": ["m3"],
       "collectGroups": [],
+      "implies": {"questIds": ["m2"]},
       "condition": "击败剑痴：花千笑",
       "guide": "推进血色森林流程，击败区域首领「剑痴：花千笑」即可解锁；战斗以快速连斩为主，善用格挡破衡反击。",
       "safeHint": "隐藏首领成就：在血色森林击败一名擅长剑法的首领。"
@@ -352,6 +366,7 @@
       "region": 252,
       "questIds": ["m3"],
       "collectGroups": [],
+      "implies": {"questIds": ["m3"]},
       "condition": "击败双蛇夫人：白赤练",
       "guide": "血色森林主线《林中血，镜中蛇》关底必战首领。开战前务必确认关口一的 8 条前期委托已清完。",
       "safeHint": "隐藏首领成就：击败血色森林关底首领（开战前先清完关口一支线）。"
@@ -369,6 +384,7 @@
       "region": 253,
       "questIds": ["m4", "young-mistress"],
       "collectGroups": [],
+      "implies": {"questIds": ["m3"], "questSteps": ["m4:0"]},
       "condition": "击败组织少主：沐小葵",
       "guide": "陆家村井下与组织少主沐小葵交战并取胜即可解锁。强烈建议在开战前先完成《少主》收集全部 5 条红丝带，以解锁第三阶段并在战后获得「妖锯」（关联成就 ACH_058）。",
       "safeHint": "隐藏首领成就：在陆家村击败关键首领（开战前建议先集齐 5 条红丝带）。"
@@ -386,6 +402,7 @@
       "region": 254,
       "questIds": ["m6", "lion-dance"],
       "collectGroups": [],
+      "implies": {"questIds": ["m4"]},
       "condition": "击败舞狮尊主：烈焰",
       "guide": "推进庞镇后街与舞狮馆一带流程，击败首领「舞狮尊主：烈焰」解锁；后续修复烈焰狮头也是烧开多处荆棘的关键能力。",
       "safeHint": "隐藏首领成就：在庞镇击败舞狮馆首领。"
@@ -403,6 +420,7 @@
       "region": 255,
       "questIds": ["seven-stars", "baishan-secret"],
       "collectGroups": [],
+      "implies": {"questIds": ["m4"]},
       "condition": "击败七星剑阵：大师兄",
       "guide": "进入正道大营后挑战并击败首领「七星剑阵：大师兄」解锁；同时也是《白山秘闻》与《七星剑阵》探索区域的重要节点。",
       "safeHint": "隐藏首领成就：在正道大营击败阵法首领。"
@@ -420,6 +438,7 @@
       "region": 257,
       "questIds": ["kun"],
       "collectGroups": [],
+      "implies": {"questIds": ["kun", "pipa", "boat", "m5"]},
       "condition": "击败昆仑叛教者：荒行子",
       "guide": "修好《幻术琵琶》驱散梅谷湖雾门进入枷笼山后，推进《昆仑三杰》并击败「荒行子」解锁，战后获得影之武装「血滴子」。",
       "safeHint": "隐藏首领成就：在枷笼山推进跨区迷局并击败关底首领。"
@@ -437,6 +456,7 @@
       "region": 251,
       "questIds": ["red"],
       "collectGroups": [],
+      "implies": {"questIds": ["red", "dream", "kun", "pipa", "boat", "m5"]},
       "condition": "击败活人偶清道夫",
       "guide": "完成《梦差幻境》取得人偶舌头后，返回悲泣溪谷杀气塔底开启《红房子》，在清道夫豢养处击败「活人偶清道夫」解锁。",
       "safeHint": "隐藏首领成就：开启悲泣溪谷塔底紧锁房门后击败其中首领。"
@@ -454,6 +474,7 @@
       "region": 254,
       "questIds": ["m8"],
       "collectGroups": [],
+      "implies": {"questIds": ["m4"]},
       "condition": "击败“虎炮”：雷当",
       "guide": "在庞镇及戏梦山庄中后期流程中迎战并击败首领「“虎炮”：雷当」即可解锁；注意规避其重火力远程轰击与范围爆炸。",
       "safeHint": "隐藏首领成就：击败中后期一名使用重型火炮的首领。"
@@ -471,6 +492,7 @@
       "region": 256,
       "questIds": ["lake"],
       "collectGroups": [],
+      "implies": {"questIds": ["red", "dream", "kun", "pipa", "boat", "m5"], "questSteps": ["lake:0", "lake:1"]},
       "condition": "击败风雪刀客",
       "guide": "集齐灭法之法四张面具（炎茹、雷婷、蛊鹤、寒岁）在梅谷湖西北「护法四像镜」开启湖底遗迹，击败遗迹深处的「风雪刀客」解锁。",
       "safeHint": "隐藏首领成就：开启梅谷湖湖底遗迹后击败其中的强敌。"
@@ -488,6 +510,7 @@
       "region": 258,
       "questIds": ["m9"],
       "collectGroups": [],
+      "implies": {"questIds": ["m8"], "questSteps": ["m9:0"], "speedrunIds": ["duanhun-main-913992", "duanhun-main-914075"]},
       "condition": "击败力者和锯者",
       "guide": "断魂山主线《断魂》必战双首领。穿过寒崖冰窟在战场击败力者和锯者即可解锁（若推进了《小翠》支线还可触发陆解元助战）。",
       "safeHint": "隐藏首领成就：在终章主线途中击败一对双人首领。"
@@ -505,6 +528,7 @@
       "region": 258,
       "questIds": ["m9"],
       "collectGroups": [],
+      "implies": {"questIds": ["m9"]},
       "condition": "诡谋尽成空",
       "guide": "断魂山终章主线《断魂》关底必战首领。登顶越过雾门击败最终首领即可解锁；若已达成真结局条件，终战后将一并推进真结局成就 ACH_013。",
       "safeHint": "隐藏首领成就：击败终章山顶主线最终首领。"
@@ -522,6 +546,7 @@
       "region": 256,
       "questIds": ["pipa", "music", "boat"],
       "collectGroups": [],
+      "implies": {"questIds": ["boat", "m5"]},
       "condition": "击败梅谷湖一带的水行帮主游龙、琴女烟千岁、独眼弓客",
       "guide": "探索梅谷湖全水域与诸岛，先后击败水行帮主游龙、梅谷乐坊琴女烟千岁（《幻术琵琶》琴弦所在）与独眼弓客三名强敌后解锁。",
       "safeHint": "隐藏首领成就：清完梅谷湖一带的三名区域强敌。"
@@ -539,6 +564,7 @@
       "region": 252,
       "questIds": ["pipa", "baishan-secret", "chaos"],
       "collectGroups": [],
+      "implies": {"questIds": ["m4"]},
       "condition": "击败四大人偶：玉瓒，玉璧，玉鼎，玉琮",
       "guide": "先后击败散落各区的四具「玉」字头首领人偶：玉瓒（陆家村水井下）、玉璧（正道大营校场深处）、玉鼎与玉琮（血色森林镜林，推进《三面混沌》落雪后再战装备炽刃可触发额外阶段）。",
       "safeHint": "隐藏首领成就：在不同区域击败全部四具同类精英人偶首领。"
@@ -556,6 +582,7 @@
       "region": 257,
       "questIds": ["broad-saber"],
       "collectGroups": [],
+      "implies": {"questIds": ["pipa", "boat", "m5"]},
       "condition": "击败火刀：祝原和横刀：毕峰",
       "guide": "分别击败两名刀客强敌：横刀毕峰位于枷笼山囚笼道下方（异闻《横刀》目标），火刀祝原需在流程中一并寻获击破。",
       "safeHint": "隐藏首领成就：分别击败两名擅长用刀的区域首领。"
@@ -573,6 +600,7 @@
       "region": 254,
       "questIds": ["lion-dance"],
       "collectGroups": [],
+      "implies": {"questIds": ["m4"]},
       "condition": "击败三大鬼差高手：斩骑，勾魂，断肠",
       "guide": "清扫庞镇及周边区域的三名精英鬼差高手：斩骑、勾魂与断肠，三人全部击败后解锁。",
       "safeHint": "隐藏首领成就：分别击败三名精英鬼差强敌。"
@@ -590,6 +618,7 @@
       "region": 256,
       "questIds": ["boat", "music"],
       "collectGroups": [],
+      "implies": {"questIds": ["boat", "m5"]},
       "condition": "两次击败水行帮主：游龙",
       "guide": "在梅谷湖及后续水域剧情中两次与「水行帮主：游龙」交锋并全部取胜即可解锁。",
       "safeHint": "隐藏首领成就：与梅谷湖一名水上强敌两度交手并全部获胜。"
@@ -607,6 +636,7 @@
       "region": 256,
       "questIds": ["lake"],
       "collectGroups": [],
+      "implies": {"questIds": ["lake", "red", "dream", "kun", "pipa", "boat", "m5"]},
       "condition": "完成【湖心秘密】",
       "guide": "进入戏梦山庄前优先完成。收齐六瓣萤火之花找荡秽，集齐炎茹、雷婷、蛊鹤、寒岁四面具在梅谷湖护法四像镜开遗迹，击败风雪刀客并装入阴阳双眼打断仪式，最后回镜花水月与虚空对话取「紫金之花」才算完成。",
       "safeHint": "易错过支线成就（关口二）：进戏梦山庄前完成《湖心秘密》并取得最终信物。"
@@ -624,6 +654,7 @@
       "region": 258,
       "questIds": ["blood"],
       "collectGroups": [],
+      "implies": {"questIds": ["blood", "m7", "red", "dream", "kun", "pipa"], "collectGroups": ["blood"]},
       "condition": "完成【血脉觉醒】",
       "guide": "断魂山终战雾门前完成全部 5 处龙柱挑战并获胜：悲泣溪谷、血色森林镜林、梅谷湖、幻术师遗迹（需四面具开启）以及戏梦山庄连廊西端下方（入庄后可达），全胜获「黑伤-暗魔天堡面具」。",
       "safeHint": "易错过支线成就（关口三）：终战前完成全部 5 处龙柱试炼。"
@@ -641,6 +672,7 @@
       "region": 252,
       "questIds": ["baishan-secret"],
       "collectGroups": [],
+      "implies": {"questIds": ["baishan-secret", "m4"]},
       "condition": "完成【白山秘闻】",
       "guide": "关口一易错过：击败白赤练前须先在血色森林桥上与白山派弟子接取任务并调查悬崖山舍密室；后续到正道大营后山击败乌冷霜、先调查掌门毕桃桃肉身，再战大师兄与剑偶玉璧完成全线。",
       "safeHint": "易错过支线成就（关口一）：击败白赤练前先接取并推进《白山秘闻》前期线索。"
@@ -658,6 +690,7 @@
       "region": 253,
       "questIds": ["journey-home"],
       "collectGroups": [],
+      "implies": {"questIds": ["journey-home", "m4"]},
       "condition": "完成【归途】",
       "guide": "陆家村找到序章车夫老根头接取。打通试验场通往庞镇的门后，务必先回藏身处向老根头报信拿黄铜钥匙；之后在庞镇用烈焰狮头清后山荆棘进老根头家取落灰木梳，回陆家村交付完成。",
       "safeHint": "易错过支线成就（关口二）：离开陆家村进庞镇前先回报老根头，再完成后续交付。"
@@ -675,6 +708,7 @@
       "region": 253,
       "questIds": ["young-lan"],
       "collectGroups": [],
+      "implies": {"questIds": ["young-lan", "m4"]},
       "condition": "完成【兰家大少】",
       "guide": "陆家村桥侧藏身处结识兰少狄。打开试验场通往庞镇的通路后，先回报兰公子；再到庞镇八卦阁旁红灯笼大宅取钥匙、休息清敌后与兰少狄开门看完剧情，获「碧血云天」并解锁成就。",
       "safeHint": "易错过支线成就（关口二）：离开陆家村前先通知兰公子，再到庞镇完成大宅剧情。"
@@ -692,6 +726,7 @@
       "region": 251,
       "questIds": ["mindseal"],
       "collectGroups": [],
+      "implies": {"questIds": ["mindseal", "m8"]},
       "condition": "完成【隔绝楔子】",
       "guide": "跨四地长线任务：建议离开悲泣溪谷前先交第一枚浑源石；随后于梅谷湖乘船至庞镇杀气塔底取交第二枚；进入戏梦山庄令血色森林落雪后取交第三枚；最后在断魂山末尾正道营地高地看完结局解锁。",
       "safeHint": "易错过支线成就（关口一）：离开溪谷前先推进第一阶段，再沿后续三地完成全线。"
@@ -709,6 +744,7 @@
       "region": 251,
       "questIds": ["flower", "apprentice-healer", "healer-mercy"],
       "collectGroups": [],
+      "implies": {"questIds": ["flower", "apprentice-healer", "healer-mercy", "m4"]},
       "condition": "完成【血肉花】，【见习医师】，【救死扶伤】",
       "guide": "玉儿全系列支线（关口一高危易错过）：进血色森林前向驿站玉儿交齐《见习医师》三味药材；击败白赤练前把《血肉花》交给驿站玉儿并在飞贼营地完成《救死扶伤》找齐 4 名伤者；到庞镇玉儿家完成《血肉花》尾声后解锁。",
       "safeHint": "易错过支线成就（关口一）：进森林及击败白赤练前务必按时完成玉儿系列委托。"
@@ -726,6 +762,7 @@
       "region": 254,
       "questIds": ["zhang-treasures"],
       "collectGroups": [],
+      "implies": {"questIds": ["zhang-treasures", "zhang-dens", "m7"], "collectGroups": ["zhang-treasures", "zhang-dens"]},
       "condition": "完成所有【妙手空空】",
       "guide": "先在血色森林《狡兔三窟》救出妙手小张，再按五地收齐全部 16 件珍宝（血色森林 3、陆家村 3、庞镇 4、梅谷湖 3、戏梦山庄 3）并逐地交付给当地小张，最后于戏梦山庄交付获「月雷华灯」并解锁成就。可切换至「全收集」视图逐件打钩。",
       "safeHint": "收集委托成就：完成五地全部 16 件小张寻宝并交付。"
@@ -743,6 +780,7 @@
       "region": 252,
       "questIds": ["banyan"],
       "collectGroups": [],
+      "implies": {"questIds": ["banyan", "pipa", "boat", "m5"], "collectGroups": ["banyan"]},
       "condition": "完成【榕树之心】",
       "guide": "完成血色森林、庞镇舞狮馆外、正道大营夕阳小径、梅谷湖湖中榕树岛与枷笼山宗祠外山门五处大榕树幻境重战，集齐五颗榕树之心后解锁。",
       "safeHint": "探索试炼成就：完成五处大榕树幻境重战。"
@@ -1049,6 +1087,7 @@
       "region": 253,
       "questIds": ["young-mistress"],
       "collectGroups": [],
+      "implies": {"questIds": ["young-mistress", "m3"], "questSteps": ["m4:0"], "collectGroups": ["young-mistress"]},
       "condition": "使用妖锯引爆【妖气侵蚀】",
       "guide": "易错过前提：击败陆家村沐小葵前须在《少主》中集齐全部 5 条红丝带解锁第三阶段，战后取得「妖锯」；装备妖锯对敌人附加【妖气侵蚀】后引爆即可解锁。",
       "safeHint": "武器招式成就（易错过 · 关口二）：先完成《少主》五条红丝带取得「妖锯」，再在实战中引爆妖气侵蚀。"

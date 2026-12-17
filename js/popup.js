@@ -155,7 +155,8 @@ window.PBZPopup = (() => {
     const rows = steps.map((text, i) => {
       const sid = `${q.id}:${i}`;
       const checked = stepDone.has(sid);
-      return `<li class="p-step-item ${checked ? 'done' : ''}"><button type="button" class="p-step-btn" data-step-toggle="${sid}" aria-pressed="${checked}"><span class="p-step-box ${checked ? 'on' : ''}" aria-hidden="true">${checked ? '✓' : String(i + 1).padStart(2, '0')}</span><span class="p-step-text">${esc(text)}</span></button></li>`;
+      const isDerived = Boolean(checked && ctx.isStepDerived?.(sid));
+      return `<li class="p-step-item ${checked ? 'done' : ''}${isDerived ? ' derived' : ''}"><button type="button" class="p-step-btn" data-step-toggle="${sid}" aria-pressed="${checked}"${isDerived ? ' title="已按 Steam 成就推算，点击可手动取消"' : ''}><span class="p-step-box ${checked ? 'on' : ''}${isDerived ? ' derived' : ''}" aria-hidden="true">${checked ? '✓' : String(i + 1).padStart(2, '0')}</span><span class="p-step-text">${esc(text)}</span></button></li>`;
     }).join('');
     const prompt = steps.length > 1 && allDone && !done.has(q.id) && !ctx.isFutureQuest(q)
       ? `<div class="p-step-done-tip"><span>全部流程步骤已勾选</span><button type="button" class="p-suggest-btn" data-done="${q.id}">标为已完成</button></div>`
@@ -171,9 +172,10 @@ window.PBZPopup = (() => {
     const allDone = got === items.length;
     const rows = items.map(c => {
       const checked = clDone.has(c.id);
+      const isDerived = Boolean(checked && ctx.isCollectDerived?.(c.id));
       const active = model.spot && model.spot.id === c.pinId && model.spot.label === c.name;
       const rName = regions[c.region] || '';
-      return `<div class="p-cl-row ${checked ? 'done' : ''}"><button type="button" class="p-cl-chk ${checked ? 'on' : ''}" data-quest-collect="${esc(c.id)}" aria-pressed="${checked}" aria-label="${checked ? '取消已收集' : '标为已收集'} ${esc(c.name)}">${checked ? '✓' : ''}</button><div class="p-cl-main"><div class="p-cl-top"><span class="p-cl-name">${esc(c.name)}</span><span class="p-cl-tag">${esc(rName)}</span></div><span class="p-cl-hint">${esc(c.hint)}</span></div><button type="button" class="p-loc-btn ${active ? 'active' : ''}" data-spot="${c.pinId}" data-slabel="${esc(c.name)}" data-owner="${q.id}" title="地图定位">${ico('pin')}定位</button></div>`;
+      return `<div class="p-cl-row ${checked ? 'done' : ''}${isDerived ? ' derived' : ''}"><button type="button" class="p-cl-chk ${checked ? 'on' : ''}${isDerived ? ' derived' : ''}" data-quest-collect="${esc(c.id)}" aria-pressed="${checked}"${isDerived ? ' title="已按 Steam 成就推算，点击可手动取消"' : ''} aria-label="${checked ? '取消已收集' : '标为已收集'} ${esc(c.name)}">${checked ? '✓' : ''}</button><div class="p-cl-main"><div class="p-cl-top"><span class="p-cl-name">${esc(c.name)}</span><span class="p-cl-tag">${esc(rName)}</span></div><span class="p-cl-hint">${esc(c.hint)}</span></div><button type="button" class="p-loc-btn ${active ? 'active' : ''}" data-spot="${c.pinId}" data-slabel="${esc(c.name)}" data-owner="${q.id}" title="地图定位">${ico('pin')}定位</button></div>`;
     }).join('');
     return `<div class="p-sec"><h3>关联收集清单<span class="p-sec-count ${allDone ? 'ok' : ''}">${got}/${items.length}</span></h3><div class="p-cl-list">${rows}</div></div>`;
   }
@@ -249,8 +251,12 @@ window.PBZPopup = (() => {
     const displayLoc = shielded
       ? futureLocked || ctx.isRegionLocked(activeRegion, gs) ? '后续区域 · 尚未到达' : regions[activeRegion]
       : `${regions[activeRegion]} · ${qAnchor[1]}`;
-    const doneButton = future && !isDone ? '' : `<button class="p-done ${isDone ? 'on' : ''}" data-done="${q.id}" aria-pressed="${isDone}">${doneCaption(isDone)}</button>`;
-    return `<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(kindIco[q.kind])}${q.kind}${q.kind === '主线' ? ' ' + q.num : ''}</span><h2 id="poptitle">${esc(displayTitle)}</h2></div><span class="p-loc">${esc(displayLoc)}</span></div><div class="p-head-acts">${doneButton}${threadBtn}<button type="button" class="p-icon-btn" data-copy-link aria-label="复制直达链接" title="复制直达链接">${ico('link')}</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
+    const isDerived = Boolean(isDone && ctx.isQuestDerived?.(q.id));
+    const steamTag = isDerived && !futureLocked
+      ? '<span class="p-steam-badge" title="根据已解锁 Steam 成就自动推算，点击右侧按钮可手动取消">Steam 推算</span>'
+      : '';
+    const doneButton = future && !isDone ? '' : `<button class="p-done ${isDone ? 'on' : ''}${isDerived ? ' derived' : ''}" data-done="${q.id}" aria-pressed="${isDone}"${isDerived ? ' title="已按 Steam 成就推算，点击可手动取消"' : ''}>${doneCaption(isDone)}</button>`;
+    return `<button class="p-grab" id="grab" aria-label="展开或收起抽屉"></button><div class="p-head"><div class="p-head-info"><div class="p-title-row"><span class="f-kind k-${q.kind}">${ico(kindIco[q.kind])}${q.kind}${q.kind === '主线' ? ' ' + q.num : ''}</span><h2 id="poptitle">${esc(displayTitle)}</h2></div><span class="p-loc">${esc(displayLoc)}${steamTag}</span></div><div class="p-head-acts">${doneButton}${threadBtn}<button type="button" class="p-icon-btn" data-copy-link aria-label="复制直达链接" title="复制直达链接">${ico('link')}</button><button class="p-close" id="clear" aria-label="收起">×</button></div></div>`
       + (isCollect && !isThread ? '<div class="p-site-status" hidden><span role="status"></span><button type="button" data-clear-collect-site>清除定位</button></div>' : '')
       + `<div class="p-body">${bodyHtml}</div>`;
   }

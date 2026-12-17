@@ -188,6 +188,10 @@
   font-size:10.5px;padding:1px 6px;border-radius:99px;
   background:rgba(207,169,104,.16);color:#ebd2a0;border:1px solid rgba(207,169,104,.34);
 }
+.cp-steam-derived{
+  font-size:10.5px;padding:1px 7px;border-radius:99px;
+  background:rgba(68,142,201,.16);color:#acd8fb;border:1px solid rgba(126,184,229,.34);
+}
 .cp-steam-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cp-steam-hint{font-size:11px;color:#8e969c;line-height:1.5}
 .cp-steam-help{

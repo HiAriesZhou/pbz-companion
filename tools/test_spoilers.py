@@ -426,4 +426,119 @@ def test_steam_sync_ux_privacy_guide_retry_and_filter(page: Page) -> None:
     expect(page.locator(".ov-sync-sec")).to_contain_text("不包含 Steam 账号绑定")
 
 
+def test_steam_derives_map_progress_and_preserves_unmatched(page: Page) -> None:
+    import json
+
+    def handle_route(route) -> None:
+        route.fulfill(
+            status=200,
+            content_type="application/json; charset=utf-8",
+            body=json.dumps({
+                "steamId": "76561197960265770",
+                "personaName": "影境行者",
+                "fetchedAt": 1765944000000,
+                # ACH_001 无地图映射；ACH_058 倒推 young-mistress + m1..m3 + m4:0 + 5 收集 + 速通
+                "unlocked": {
+                    "ACH_001": 1765900000,
+                    "ACH_058": 1765903600,
+                },
+            }),
+        )
+
+    page.route("**/api/steam/achievements*", handle_route)
+
+    # 1. 绑定前先手动勾选无法由本次 Steam 成就匹配的任务 cry，确认后续保留
+    page.goto(URL + "#quest=cry")
+    expect(page.locator('#popup [data-done="cry"]')).to_be_visible()
+    page.locator('#popup [data-done="cry"]').click()
+    expect(page.locator('#popup [data-done="cry"]')).to_have_attribute("aria-pressed", "true")
+    page.locator("#popup .p-close").click()
+
+    # 2. 绑定 Steam 并同步，检查成就计数严格为 2/66（不因倒推任务反向循环虚构未解锁成就）
+    page.locator("#compendium-btn").click()
+    page.locator("#cp-steam-input").fill("42")
+    page.locator("[data-steam-bind]").click()
+    expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
+    expect(page.locator('[data-cp-badge="achievements"]')).to_have_text("2/66")
+    derived_badge = page.locator("[data-steam-derived]")
+    expect(derived_badge).to_be_visible()
+    expect(derived_badge).to_contain_text("4 任务")
+    expect(derived_badge).to_contain_text("5 收集")
+    expect(page.locator("#toast")).to_contain_text("已推算地图进度")
+    page.locator("#compendium-close").click()
+
+    # 3. 切回地图检查倒推的任务、步骤与收集品标记
+    page.goto(URL + "#quest=m1")
+    done_m1 = page.locator('#popup .p-done[data-done="m1"]')
+    expect(done_m1).to_have_attribute("aria-pressed", "true")
+    expect(done_m1).to_have_class(re.compile(r"\bderived\b"))
+    expect(page.locator("#popup .p-steam-badge")).to_have_text("Steam 推算")
+    expect(page.locator("#popup .p-step-box").first).to_have_class(re.compile(r"\bderived\b"))
+
+    # 精确单步推导：m4 未完成，但第一步 m4:0 为 Steam 推算完成，第二步未完成
+    page.goto(URL + "#quest=m4")
+    expect(page.locator('#popup .p-done[data-done="m4"]')).to_have_attribute("aria-pressed", "false")
+    expect(page.locator('#popup [data-step-toggle="m4:0"]')).to_have_attribute("aria-pressed", "true")
+    expect(page.locator('#popup [data-step-toggle="m4:0"] .p-step-box')).to_have_class(re.compile(r"\bderived\b"))
+    expect(page.locator('#popup [data-step-toggle="m4:1"]')).to_have_attribute("aria-pressed", "false")
+
+    # 4. 手动取消 Steam 推导项 m1，立即清除推算样式与徽章，刷新页面后保持未完成不反弹，而 m2 与手动项 cry 仍在
+    page.goto(URL + "#quest=m1")
+    done_m1_btn = page.locator('#popup .p-done[data-done="m1"]')
+    done_m1_btn.click()
+    expect(done_m1_btn).to_have_attribute("aria-pressed", "false")
+    expect(done_m1_btn).not_to_have_class(re.compile(r"\bderived\b"))
+    expect(done_m1_btn).not_to_have_attribute("title", re.compile("Steam"))
+    expect(page.locator("#popup .p-steam-badge")).to_have_count(0)
+    page.reload()
+    page.goto(URL + "#quest=m1")
+    expect(page.locator('#popup .p-done[data-done="m1"]')).to_have_attribute("aria-pressed", "false")
+    expect(page.locator('#popup .p-done[data-done="m1"]')).not_to_have_class(re.compile(r"\bderived\b"))
+    expect(page.locator("#popup .p-steam-badge")).to_have_count(0)
+    page.goto(URL + "#quest=m2")
+    expect(page.locator('#popup .p-done[data-done="m2"]')).to_have_attribute("aria-pressed", "true")
+    expect(page.locator('#popup .p-done[data-done="m2"]')).to_have_class(re.compile(r"\bderived\b"))
+    page.goto(URL + "#quest=cry")
+    expect(page.locator('#popup .p-done[data-done="cry"]')).to_have_attribute("aria-pressed", "true")
+    expect(page.locator('#popup .p-done[data-done="cry"]')).not_to_have_class(re.compile(r"\bderived\b"))
+    page.locator("#popup .p-close").click()
+
+    # 5. 速通与全收集视图同步反映 Steam 推算状态
+    page.locator('#modes [data-mode="speedrun"]').click()
+    page.locator("#mode-panel select[data-sr-route]").select_option("valley-main")
+    expect(page.locator("#mode-panel .sr-chk.on.derived").first).to_be_visible()
+    page.locator('#modes [data-mode="collect"]').click()
+    expect(page.locator("#mode-panel .cl-check.on.derived").first).to_be_visible()
+    page.locator('#modes [data-mode="quest"]').click()
+
+    # 6. 开启「仅看本档进度」后，推导项全部撤回，仅保留手动项 cry；关闭后恢复
+    page.locator("#compendium-btn").click()
+    page.locator("[data-steam-toggle-slot]").click()
+    expect(page.locator("[data-steam-derived]")).to_have_count(0)
+    page.locator("#compendium-close").click()
+    page.goto(URL + "#quest=m2")
+    expect(page.locator('#popup .p-done[data-done="m2"]')).to_have_attribute("aria-pressed", "false")
+    page.goto(URL + "#quest=cry")
+    expect(page.locator('#popup .p-done[data-done="cry"]')).to_have_attribute("aria-pressed", "true")
+    page.locator("#popup .p-close").click()
+
+    # 恢复后验证清空本档进度彻底归零且刷新不反弹
+    page.locator("#compendium-btn").click()
+    page.locator("[data-steam-toggle-slot]").click()
+    expect(page.locator("[data-steam-derived]")).to_be_visible()
+    page.locator("#compendium-close").click()
+
+    page.locator("#overview-btn").click()
+    page.locator("[data-ov-open-slots]").click()
+    page.locator("[data-ov-reset]").click()
+    page.locator("[data-ov-reset]").click()
+    page.locator("#overview-close").click()
+    page.reload()
+    page.goto(URL + "#quest=m2")
+    expect(page.locator('#popup .p-done[data-done="m2"]')).to_have_attribute("aria-pressed", "false")
+    page.goto(URL + "#quest=cry")
+    expect(page.locator('#popup .p-done[data-done="cry"]')).to_have_attribute("aria-pressed", "false")
+
+
+
 

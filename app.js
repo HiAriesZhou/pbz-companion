@@ -19,12 +19,22 @@ const LINK_META={
   main:{name:'主线',ico:'',rx:0,directed:true,box:false}
 };
 const STORE_KEY='pb0-quest-done-v1';
-const {done,toggle:toggleQuestProgress}=PBZProgress.createStore('quest',STORE_KEY,byId.keys());
+const questStore=PBZProgress.createStore('quest',STORE_KEY,byId.keys());
+const {done,toggle:toggleQuestProgress}=questStore;
 const questSteps=q=>q.tasks.split('|').map(s=>s.trim()).filter(Boolean);
 const stepIds=quests.flatMap(q=>questSteps(q).map((_,i)=>`${q.id}:${i}`));
-const {done:stepDone,toggle:toggleStepProgress}=PBZProgress.createStore('qstep',null,stepIds);
+const stepStore=PBZProgress.createStore('qstep',null,stepIds);
+const {done:stepDone,toggle:toggleStepProgress}=stepStore;
 const {done:achDone,toggle:toggleAchProgress}=PBZProgress.createStore('achieve',null,(typeof ACHIEVEMENTS_DATA!=='undefined'?ACHIEVEMENTS_DATA.items:[]).map(a=>a.id));
 const {done:loreDone,toggle:toggleLoreProgress}=PBZProgress.createStore('lore',null,(typeof LORE_DATA!=='undefined'?LORE_DATA.entries:[]).map(e=>e.id));
+PBZSteam?.configureDerivation?.({
+ achievements:typeof ACHIEVEMENTS_DATA!=='undefined'?ACHIEVEMENTS_DATA:null,
+ quests:QUESTS,
+ mainChapters:MAIN_CHAPTERS,
+ collectibles:COLLECTIBLES,
+ routes:SPEEDRUN_ROUTES
+});
+PBZProgress.setExternalOverlay((slotId,mode)=>PBZSteam?.getDerivedForSlot?.(slotId)?.[mode]||null);
 const collectiblesByQuest=new Map();
 for(const c of COLLECTIBLES){
  if(!collectiblesByQuest.has(c.questId))collectiblesByQuest.set(c.questId,[]);
@@ -254,6 +264,9 @@ PBZPopup.init({
  byId,links:LINKS,linkMeta:LINK_META,questDetails:QUEST_DETAILS,
  neighbors,kindIco:KIND_ICO,regions,marks,pinPlace,
  done,stepDone,clDone:PBZModes.clDone,model,questSteps,collectiblesByQuest,
+ isQuestDerived:questStore.isDerived,
+ isStepDerived:stepStore.isDerived,
+ isCollectDerived:PBZModes.isCollectDerived,
  isSpoilerFree:()=>spoilerFree,
  getGateState,isRegionLocked,
  isQuestRevealed:id=>revealedQuestId===id,
@@ -557,7 +570,7 @@ function syncRegionBar(gs){
 function modeView(){
  return PBZModes.view(model.scope,regions,marks,model.spot?.collectId,{locked:!modeDetailsVisible(),canConceal:spoilerFree});
 }
-function update(beforeDraw){
+function update(beforeDraw,opts){
  const gs=getGateState();
  if(spoilerFree&&gs.index<lastProtectedStage)resetSpoilerReveals();
  lastProtectedStage=spoilerFree?gs.index:-1;
@@ -590,7 +603,7 @@ function update(beforeDraw){
  syncLegendBottom(controls.legend);
  beforeDraw?.(controls);renderPopup();draw(view,controls);
  PBZOverview?.refresh();
- PBZCompendium?.refresh();
+ PBZCompendium?.refresh(opts);
  PBZSearch.refresh();
 }
 const POPUP_SHARE={peek:'18%',half:'46%',full:'82%'};
@@ -791,13 +804,18 @@ function toggleDone(button){
   return;
  }
  const checked=done.has(id);
+ const derived=checked&&questStore.isDerived(id);
  const headBtn=$('popup').querySelector(`.p-done[data-done="${CSS.escape(id)}"]`);
  const fromSuggest=button.classList.contains('p-suggest-btn');
  if(headBtn){
   headBtn.classList.toggle('on',checked);
+  headBtn.classList.toggle('derived',derived);
   headBtn.setAttribute('aria-pressed',String(checked));
+  if(derived)headBtn.setAttribute('title','已按 Steam 成就推算，点击可手动取消');
+  else headBtn.removeAttribute('title');
   headBtn.innerHTML=doneCaption(checked);
  }
+ if(!derived)$('popup').querySelector('.p-steam-badge')?.remove();
  const stepSec=$('popup').querySelector('[data-steps-sec]');
  if(stepSec)stepSec.outerHTML=renderSteps(q);
  if(fromSuggest&&headBtn)headBtn.focus({preventScroll:true});
@@ -1142,6 +1160,11 @@ PBZOverview.init({
  onToggle:open=>{overviewModalOpen=open;applyInert()},
  showToast
 });
+PBZSteam?.subscribe?.(()=>{
+ const changed=PBZProgress.refreshExternal();
+ if(changed.length)update(undefined,{steamTriggered:true});
+ else PBZOverview?.refresh();
+});
 PBZCompendium?.init({
  esc,
  achievements:typeof ACHIEVEMENTS_DATA!=='undefined'?ACHIEVEMENTS_DATA:null,
@@ -1151,6 +1174,8 @@ PBZCompendium?.init({
  collectibles:COLLECTIBLES,
  byId,regions,marks,done,
  collectDone:PBZModes.clDone,
+ isQuestManual:questStore.isManual,
+ isCollectManual:PBZModes.isCollectManual,
  achStore:{set:achDone,toggle:id=>{toggleAchProgress(id);PBZOverview?.refresh()}},
  loreStore:{set:loreDone,toggle:id=>{toggleLoreProgress(id);PBZOverview?.refresh()}},
  getSpoilerFree:()=>spoilerFree,

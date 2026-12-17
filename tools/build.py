@@ -181,11 +181,14 @@ def require_non_empty_str(obj, field, label):
     require(isinstance(val, str) and val.strip(), f'{label} 缺少 {field}')
 
 
-def validate_achievements(data, quests, checkpoints, collect_groups, terrain) -> None:
+def validate_achievements(data, quests, checkpoints, collect_groups, terrain, quest_step_counts=None, speedrun_ids=None) -> None:
     require(isinstance(data, dict), 'data/achievements.json 必须是 JSON 对象')
     for key in ('summary', 'categories', 'items'):
         require(key in data, f'data/achievements.json 缺少 {key}')
     cp_ids = {cp['id'] for cp in checkpoints}
+    step_counts = quest_step_counts or {}
+    sr_ids = speedrun_ids or set()
+    allowed_implies_keys = {'questIds', 'questSteps', 'collectGroups', 'speedrunIds'}
 
     summary = data['summary']
     require(isinstance(summary, dict), '成就 summary 必须是对象')
@@ -253,6 +256,42 @@ def validate_achievements(data, quests, checkpoints, collect_groups, terrain) ->
                 f'{label} 引用的收集组无效：{cgroups!r}')
         if auto_sync and not is_meta:
             require(bool(qids or cgroups), f'{label} 开启自动联动但缺少关联任务或收集组')
+        if 'implies' in item and item['implies'] is not None:
+            imp = item['implies']
+            require(isinstance(imp, dict) and bool(imp), f'{label} implies 必须是非空对象')
+            unknown = set(imp) - allowed_implies_keys
+            require(not unknown, f'{label} implies 含未知字段：{sorted(unknown)!r}')
+            has_any = False
+            if 'questIds' in imp:
+                iq = imp['questIds']
+                require(isinstance(iq, list) and iq and len(iq) == len(set(iq))
+                        and all(isinstance(q, str) and q in quests for q in iq),
+                        f'{label} implies.questIds 无效或重复：{iq!r}')
+                has_any = True
+            if 'questSteps' in imp:
+                ist = imp['questSteps']
+                require(isinstance(ist, list) and ist and len(ist) == len(set(ist)),
+                        f'{label} implies.questSteps 必须是非空且无重复列表：{ist!r}')
+                for entry in ist:
+                    require(isinstance(entry, str) and ':' in entry, f'{label} implies.questSteps 格式无效：{entry!r}')
+                    qid, raw_idx = entry.split(':', 1)
+                    require(qid in step_counts and raw_idx.isdigit(), f'{label} implies.questSteps 引用无效：{entry!r}')
+                    idx = int(raw_idx)
+                    require(0 <= idx < step_counts[qid], f'{label} implies.questSteps 下标越界：{entry!r}')
+                has_any = True
+            if 'collectGroups' in imp:
+                icg = imp['collectGroups']
+                require(isinstance(icg, list) and icg and len(icg) == len(set(icg))
+                        and all(isinstance(g, str) and g in collect_groups for g in icg),
+                        f'{label} implies.collectGroups 无效或重复：{icg!r}')
+                has_any = True
+            if 'speedrunIds' in imp:
+                isr = imp['speedrunIds']
+                require(isinstance(isr, list) and isr and len(isr) == len(set(isr))
+                        and all(isinstance(s, str) and s in sr_ids for s in isr),
+                        f'{label} implies.speedrunIds 无效或重复：{isr!r}')
+                has_any = True
+            require(has_any, f'{label} implies 至少需要一项推导目标')
     require(meta_count == 1, f'成就列表必须且只能有 1 项全成就总目标（isMeta=true），当前为 {meta_count}')
 
 
@@ -493,7 +532,7 @@ def read_modes():
 
     ids(data['routes'])
     ids(data['collectibles'])
-    ids([step for route in data['routes'] for step in route['steps']])
+    speedrun_ids = ids([step for route in data['routes'] for step in route['steps']])
     for route in data['routes']:
         require(str(route['region']) in terrain and any(s['required'] for s in route['steps']), f"{route['id']} 缺少有效入口或必经步骤")
         start = route['steps'][0]
@@ -515,8 +554,20 @@ def read_modes():
     scripts = {name: f"const {key} = {json.dumps(data[name], ensure_ascii=False, separators=(',', ':'))};\n" for name, key in names.items()}
     scripts['quests'] = render_quests_script(quest_data)
 
+    quest_step_counts = {
+        row[0]: len([s for s in str(row[4]).split('|') if s.strip()])
+        for row in quest_data['quests']
+    }
     achievements_data = load_json_data(ROOT / 'data' / 'achievements.json', 'data/achievements.json')
-    validate_achievements(achievements_data, quests, quest_data['checkpoints'], set(groups), terrain)
+    validate_achievements(
+        achievements_data,
+        quests,
+        quest_data['checkpoints'],
+        set(groups),
+        terrain,
+        quest_step_counts=quest_step_counts,
+        speedrun_ids=speedrun_ids,
+    )
     scripts['achievements'] = f"const ACHIEVEMENTS_DATA = {json.dumps(achievements_data, ensure_ascii=False, separators=(',', ':'))};\n"
 
     builds_data = load_json_data(ROOT / 'data' / 'builds.json', 'data/builds.json')
