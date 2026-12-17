@@ -1,5 +1,6 @@
 """用本地预览验证防剧透入口；PBZ_TEST_URL 可指向另一份构建。"""
 
+import json
 import os
 import re
 from collections.abc import Iterator
@@ -56,9 +57,10 @@ def test_map_and_future_quest(page: Page) -> None:
 
 
 def test_sparse_progress_does_not_unlock_ending(page: Page) -> None:
-    page.goto(URL + "#quest=m9")
-    page.locator('#popup [data-done="m9"]').click()
-    page.locator("#clear").click()
+    # 模拟旧备份/外部导入产生的稀疏进度（仅 m9 已勾而前置关口未勾），防剧透不得提前解锁终章区域。
+    page.goto(URL)
+    page.evaluate("() => localStorage.setItem('pbz_progress_v2:quest:m9', '1')")
+    page.reload()
     enable(page)
     expect(page.locator('#areas [data-r="258"]')).to_have_count(0)
     page.goto(URL + "#quest=m3")
@@ -447,11 +449,11 @@ def test_steam_derives_map_progress_and_preserves_unmatched(page: Page) -> None:
 
     page.route("**/api/steam/achievements*", handle_route)
 
-    # 1. 绑定前先手动勾选无法由本次 Steam 成就匹配的任务 cry，确认后续保留
-    page.goto(URL + "#quest=cry")
-    expect(page.locator('#popup [data-done="cry"]')).to_be_visible()
-    page.locator('#popup [data-done="cry"]').click()
-    expect(page.locator('#popup [data-done="cry"]')).to_have_attribute("aria-pressed", "true")
+    # 1. 绑定前先手动勾选无前置且无法由本次 Steam 成就匹配的任务 purge-sect，确认后续保留
+    page.goto(URL + "#quest=purge-sect")
+    expect(page.locator('#popup [data-done="purge-sect"]')).to_be_visible()
+    page.locator('#popup [data-done="purge-sect"]').click()
+    expect(page.locator('#popup [data-done="purge-sect"]')).to_have_attribute("aria-pressed", "true")
     page.locator("#popup .p-close").click()
 
     # 2. 绑定 Steam 并同步，检查成就计数严格为 2/66（不因倒推任务反向循环虚构未解锁成就）
@@ -482,7 +484,7 @@ def test_steam_derives_map_progress_and_preserves_unmatched(page: Page) -> None:
     expect(page.locator('#popup [data-step-toggle="m4:0"] .p-step-box')).to_have_class(re.compile(r"\bderived\b"))
     expect(page.locator('#popup [data-step-toggle="m4:1"]')).to_have_attribute("aria-pressed", "false")
 
-    # 4. 手动取消 Steam 推导项 m1，立即清除推算样式与徽章，刷新页面后保持未完成不反弹，而 m2 与手动项 cry 仍在
+    # 4. 手动取消 Steam 推导项 m1，立即清除推算样式与徽章，刷新页面后保持未完成不反弹，而 m2 与手动项 purge-sect 仍在
     page.goto(URL + "#quest=m1")
     done_m1_btn = page.locator('#popup .p-done[data-done="m1"]')
     done_m1_btn.click()
@@ -498,9 +500,9 @@ def test_steam_derives_map_progress_and_preserves_unmatched(page: Page) -> None:
     page.goto(URL + "#quest=m2")
     expect(page.locator('#popup .p-done[data-done="m2"]')).to_have_attribute("aria-pressed", "true")
     expect(page.locator('#popup .p-done[data-done="m2"]')).to_have_class(re.compile(r"\bderived\b"))
-    page.goto(URL + "#quest=cry")
-    expect(page.locator('#popup .p-done[data-done="cry"]')).to_have_attribute("aria-pressed", "true")
-    expect(page.locator('#popup .p-done[data-done="cry"]')).not_to_have_class(re.compile(r"\bderived\b"))
+    page.goto(URL + "#quest=purge-sect")
+    expect(page.locator('#popup .p-done[data-done="purge-sect"]')).to_have_attribute("aria-pressed", "true")
+    expect(page.locator('#popup .p-done[data-done="purge-sect"]')).not_to_have_class(re.compile(r"\bderived\b"))
     page.locator("#popup .p-close").click()
 
     # 5. 速通与全收集视图同步反映 Steam 推算状态
@@ -518,8 +520,8 @@ def test_steam_derives_map_progress_and_preserves_unmatched(page: Page) -> None:
     page.locator("#compendium-close").click()
     page.goto(URL + "#quest=m2")
     expect(page.locator('#popup .p-done[data-done="m2"]')).to_have_attribute("aria-pressed", "false")
-    page.goto(URL + "#quest=cry")
-    expect(page.locator('#popup .p-done[data-done="cry"]')).to_have_attribute("aria-pressed", "true")
+    page.goto(URL + "#quest=purge-sect")
+    expect(page.locator('#popup .p-done[data-done="purge-sect"]')).to_have_attribute("aria-pressed", "true")
     page.locator("#popup .p-close").click()
 
     # 恢复后验证清空本档进度彻底归零且刷新不反弹
@@ -536,8 +538,96 @@ def test_steam_derives_map_progress_and_preserves_unmatched(page: Page) -> None:
     page.reload()
     page.goto(URL + "#quest=m2")
     expect(page.locator('#popup .p-done[data-done="m2"]')).to_have_attribute("aria-pressed", "false")
-    page.goto(URL + "#quest=cry")
-    expect(page.locator('#popup .p-done[data-done="cry"]')).to_have_attribute("aria-pressed", "false")
+    page.goto(URL + "#quest=purge-sect")
+    expect(page.locator('#popup .p-done[data-done="purge-sect"]')).to_have_attribute("aria-pressed", "false")
+
+
+def test_manual_prereq_cascade_and_undo(page: Page) -> None:
+    # 1. 手动勾选主线 m5，自动补齐必经前置 m1..m4 并提供「撤销」按钮
+    page.goto(URL + "#quest=m5")
+    page.locator('#popup .p-done[data-done="m5"]').click()
+    expect(page.locator('#popup .p-done[data-done="m5"]')).to_have_attribute("aria-pressed", "true")
+    for qid in ("m1", "m2", "m3", "m4", "m5"):
+        expect(page.locator(f'.qnode[data-pick="{qid}"]')).to_have_class(re.compile(r"\bdone\b"))
+    toast = page.locator("#toast")
+    expect(toast).to_contain_text("已同步完成 4 项前置任务")
+    undo_btn = page.locator("#toast [data-toast-action]")
+    expect(undo_btn).to_be_visible()
+    undo_btn.click()
+    for qid in ("m1", "m2", "m3", "m4", "m5"):
+        expect(page.locator(f'.qnode[data-pick="{qid}"]')).not_to_have_class(re.compile(r"\bdone\b"))
+
+    # 2. 重新勾选 m5 后取消勾选 m5：不反向回退已完成的 m1..m4
+    page.locator('#popup .p-done[data-done="m5"]').click()
+    expect(page.locator('.qnode[data-pick="m4"]')).to_have_class(re.compile(r"\bdone\b"))
+    page.locator('#popup .p-done[data-done="m5"]').click()
+    expect(page.locator('.qnode[data-pick="m5"]')).not_to_have_class(re.compile(r"\bdone\b"))
+    for qid in ("m1", "m2", "m3", "m4"):
+        expect(page.locator(f'.qnode[data-pick="{qid}"]')).to_have_class(re.compile(r"\bdone\b"))
+
+    # 3. 半程边边界：勾选 blood 自动补齐 m7/red 等必经前置，但绝不误补 lake 或 m8
+    page.goto(URL + "#quest=blood")
+    page.locator('#popup .p-done[data-done="blood"]').click()
+    state = page.evaluate("() => ({blood: done.has('blood'), m7: done.has('m7'), red: done.has('red'), lake: done.has('lake'), m8: done.has('m8')})")
+    assert state == {"blood": True, "m7": True, "red": True, "lake": False, "m8": False}, state
+
+    # 4. 清空后验证流程步骤级联（m4:1 -> m4:0 + m1..m3）与一键撤销
+    page.evaluate("() => { localStorage.clear(); }")
+    page.reload()
+    page.goto(URL + "#quest=m4")
+    page.locator('#popup [data-step-toggle="m4:1"]').click()
+    expect(page.locator('#popup [data-step-toggle="m4:0"]')).to_have_attribute("aria-pressed", "true")
+    expect(page.locator('#popup [data-step-toggle="m4:1"]')).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate("() => ['m1', 'm2', 'm3'].every(id => done.has(id)) && !done.has('m4')")
+    page.locator("#toast [data-toast-action]").click()
+    assert page.evaluate("() => ['m1', 'm2', 'm3'].every(id => !done.has(id)) && !stepDone.has('m4:0') && !stepDone.has('m4:1')")
+
+    # 5. 速通步骤级联（sr-pz-2 -> sr-pz-1 + m1..m4）与一键撤销
+    page.goto(URL)
+    page.locator('#modes [data-mode="speedrun"]').click()
+    page.locator('#mode-panel [data-sr-done="sr-pz-2"]').click()
+    assert page.evaluate("() => PBZModes.srDone.has('sr-pz-1') && PBZModes.srDone.has('sr-pz-2') && ['m1', 'm2', 'm3', 'm4'].every(id => done.has(id))")
+    page.locator("#toast [data-toast-action]").click()
+    assert page.evaluate("() => !PBZModes.srDone.has('sr-pz-1') && !PBZModes.srDone.has('sr-pz-2') && ['m1', 'm2', 'm3', 'm4'].every(id => !done.has(id))")
+
+    # 6. 防剧透开启时，标记当前阶段任务 m3 正常补齐 m1..m2，且不提前解锁后续未到区域
+    page.locator('#modes [data-mode="quest"]').click()
+    enable(page)
+    page.goto(URL + "#quest=m3")
+    page.locator('#popup .p-done[data-done="m3"]').click()
+    assert page.evaluate("() => ['m1', 'm2', 'm3'].every(id => done.has(id))")
+    expect(page.locator('#areas [data-r="258"]')).to_have_count(0)
+
+    # 7. 与 Steam 推算叠加共存：Steam 已推算 m1..m3 后手动勾选 m4，不覆盖 m1 的 Steam 推算徽章，撤销 m4 亦不误清 m1
+    page.evaluate("() => { localStorage.clear(); }")
+    page.reload()
+
+    def handle_steam(route):
+        route.fulfill(
+            status=200,
+            content_type="application/json; charset=utf-8",
+            body=json.dumps({
+                "steamId": "76561197960265770",
+                "personaName": "影境行者",
+                "fetchedAt": 1765944000000,
+                "unlocked": {"ACH_058": 1765903600},
+            }),
+        )
+
+    page.route("**/api/steam/achievements*", handle_steam)
+    page.locator("#compendium-btn").click()
+    page.locator("#cp-steam-input").fill("42")
+    page.locator("[data-steam-bind]").click()
+    expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
+    page.locator("#compendium-close").click()
+
+    page.goto(URL + "#quest=m5")
+    page.locator('#popup .p-done[data-done="m5"]').click()
+    # m1..m3 原本就由 Steam 推算完成，因此仅同步补齐 m4（1 项）且 m1 保持 Steam 推算标记
+    expect(page.locator("#toast")).to_contain_text("已同步完成 1 项前置任务")
+    assert page.evaluate("() => questStore.isDerived('m1') && !questStore.isManual('m1') && questStore.isManual('m4') && questStore.isManual('m5')")
+    page.locator("#toast [data-toast-action]").click()
+    assert page.evaluate("() => done.has('m1') && questStore.isDerived('m1') && !done.has('m4') && !done.has('m5')")
 
 
 

@@ -824,6 +824,242 @@ window.PBZProgress = (() => {
     };
   }
 
+  // 非完成态的半程前置边：不要求前置任务全清，禁止在手动勾选时反向补齐。
+  const EXCLUDED_PREREQ_LINKS = new Set(['lake:blood', 'm8:blood']);
+
+  // 与游戏硬性流程门禁和 Steam 推导规则一致的必经完成前置（有向无环）。
+  const EXTRA_STRICT_QUEST_PREREQS = [
+    ['m5', 'boat'],
+    ['boat', 'pipa'],
+    ['m5', 'pipa'],
+    ['pipa', 'kun'],
+    ['kun', 'dream'],
+    ['red', 'lake'],
+    ['dream', 'lake'],
+    ['boat', 'lake'],
+    ['m7', 'blood'],
+    ['red', 'blood'],
+    ['m7', 'zhang-dens'],
+    ['zhang-dens', 'zhang-treasures'],
+    ['m7', 'zhang-treasures'],
+    ['pipa', 'banyan'],
+    ['m8', 'cui'],
+    ['pipa', 'cui'],
+    ['boat', 'brother'],
+    ['boat', 'kin-against-kin'],
+    ['red', 'white-shadow'],
+    ['atonement', 'bai-xue'],
+    ['young-mistress', 'use-against-them']
+  ];
+
+  // 进入某区域才能接取或推进对应起点任务的硬性门槛。
+  const REGION_ENTRY_PREREQ = {
+    252: 'm2',
+    253: 'm3',
+    254: 'm4',
+    255: 'm3',
+    256: 'boat',
+    257: 'pipa',
+    258: 'm8'
+  };
+
+  function createPrereqResolver(dataset) {
+    const quests = Array.isArray(dataset?.quests) ? dataset.quests : [];
+    const links = Array.isArray(dataset?.links) ? dataset.links : [];
+    const mainChapters = Array.isArray(dataset?.mainChapters) ? dataset.mainChapters : [];
+    const marks = dataset?.marks && typeof dataset.marks === 'object' ? dataset.marks : {};
+    const routes = Array.isArray(dataset?.routes) ? dataset.routes : [];
+
+    const knownQuests = new Set();
+    const stepCountByQuest = new Map();
+    const firstRegionByQuest = new Map();
+    const questOrder = new Map();
+
+    quests.forEach((row, idx) => {
+      const qid = Array.isArray(row) ? row[0] : row?.id;
+      if (!qid || typeof qid !== 'string') return;
+      knownQuests.add(qid);
+      questOrder.set(qid, idx);
+      const tasksRaw = Array.isArray(row) ? row[4] : row?.tasks;
+      const count = typeof tasksRaw === 'string'
+        ? tasksRaw.split('|').map(s => s.trim()).filter(Boolean).length
+        : Array.isArray(tasksRaw) ? tasksRaw.length : 0;
+      stepCountByQuest.set(qid, count);
+      const pins = Array.isArray(row) ? row[6] : row?.pins;
+      const firstPin = Array.isArray(pins) && pins.length ? (Array.isArray(pins[0]) ? pins[0][0] : pins[0]) : null;
+      const reg = firstPin !== null && marks[firstPin] ? marks[firstPin][0] : null;
+      if (typeof reg === 'number') firstRegionByQuest.set(qid, reg);
+    });
+
+    const mainIndex = new Map(mainChapters.map((qid, idx) => [qid, idx]));
+    const directPrereqs = new Map();
+    const addEdge = (from, to) => {
+      if (!knownQuests.has(from) || !knownQuests.has(to) || from === to) return;
+      if (!directPrereqs.has(to)) directPrereqs.set(to, new Set());
+      directPrereqs.get(to).add(from);
+    };
+
+    for (let i = 1; i < mainChapters.length; i++) {
+      addEdge(mainChapters[i - 1], mainChapters[i]);
+    }
+    for (const edge of links) {
+      if (!Array.isArray(edge) || edge.length < 6 || edge[5] !== 'prereq') continue;
+      const [from, to] = edge;
+      if (!EXCLUDED_PREREQ_LINKS.has(`${from}:${to}`)) addEdge(from, to);
+    }
+    for (const [from, to] of EXTRA_STRICT_QUEST_PREREQS) {
+      addEdge(from, to);
+    }
+    for (const [qid, reg] of firstRegionByQuest) {
+      const gate = REGION_ENTRY_PREREQ[reg];
+      if (gate && gate !== qid) addEdge(gate, qid);
+    }
+
+    const speedrunByQuest = new Map();
+    const speedrunLoc = new Map();
+    for (const route of routes) {
+      const steps = Array.isArray(route?.steps) ? route.steps : [];
+      steps.forEach((step, index) => {
+        if (!step || !step.id) return;
+        speedrunLoc.set(step.id, { route, index, step });
+        if (step.questId) {
+          if (!speedrunByQuest.has(step.questId)) speedrunByQuest.set(step.questId, []);
+          speedrunByQuest.get(step.questId).push(step.id);
+        }
+      });
+    }
+
+    const closureCache = new Map();
+    function questPrereqs(qid) {
+      if (!knownQuests.has(qid)) return [];
+      if (closureCache.has(qid)) return closureCache.get(qid).slice();
+      const seen = new Set();
+      const stack = [...(directPrereqs.get(qid) || [])];
+      while (stack.length) {
+        const cur = stack.pop();
+        if (seen.has(cur) || cur === qid) continue;
+        seen.add(cur);
+        for (const p of (directPrereqs.get(cur) || [])) {
+          if (!seen.has(p) && p !== qid) stack.push(p);
+        }
+      }
+      const list = [...seen].sort((a, b) => (questOrder.get(a) ?? 9999) - (questOrder.get(b) ?? 9999));
+      closureCache.set(qid, list);
+      return list.slice();
+    }
+
+    function appendQuestArtifacts(questList, qstepSet, speedrunSet) {
+      for (const qid of questList) {
+        const count = stepCountByQuest.get(qid) || 0;
+        for (let i = 0; i < count; i++) qstepSet.add(`${qid}:${i}`);
+        for (const sid of (speedrunByQuest.get(qid) || [])) speedrunSet.add(sid);
+      }
+    }
+
+    function filterQuests(ids, canIncludeQuest) {
+      const list = [...ids].filter(id => knownQuests.has(id) && (!canIncludeQuest || canIncludeQuest(id)));
+      list.sort((a, b) => (questOrder.get(a) ?? 9999) - (questOrder.get(b) ?? 9999));
+      return list;
+    }
+
+    function completeQuestPlan(qid, { canIncludeQuest } = {}) {
+      if (!knownQuests.has(qid)) return { questIds: [], qstepIds: [], speedrunIds: [] };
+      const questIds = filterQuests(questPrereqs(qid), canIncludeQuest);
+      const qstepSet = new Set();
+      const speedrunSet = new Set();
+      appendQuestArtifacts([qid, ...questIds], qstepSet, speedrunSet);
+      return { questIds, qstepIds: [...qstepSet], speedrunIds: [...speedrunSet] };
+    }
+
+    function completeStepPlan(sid, { canIncludeQuest } = {}) {
+      if (typeof sid !== 'string') return { questIds: [], qstepIds: [], speedrunIds: [] };
+      const sep = sid.indexOf(':');
+      if (sep <= 0) return { questIds: [], qstepIds: [], speedrunIds: [] };
+      const qid = sid.slice(0, sep);
+      const idx = Number(sid.slice(sep + 1));
+      const count = stepCountByQuest.get(qid) || 0;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= count) {
+        return { questIds: [], qstepIds: [], speedrunIds: [] };
+      }
+      const qstepSet = new Set();
+      for (let i = 0; i < idx; i++) qstepSet.add(`${qid}:${i}`);
+
+      // 主线章节一旦开始任意步骤，上一章主线及其必经前置必然已完成；支线/迷局步骤可能早于外部前置，仅补齐本任务前置步骤。
+      const questSet = new Set();
+      if (mainIndex.has(qid)) {
+        const mIdx = mainIndex.get(qid);
+        if (mIdx > 0) {
+          const prevMain = mainChapters[mIdx - 1];
+          questSet.add(prevMain);
+          for (const p of questPrereqs(prevMain)) questSet.add(p);
+        }
+      }
+      const questIds = filterQuests(questSet, canIncludeQuest);
+      const speedrunSet = new Set();
+      appendQuestArtifacts(questIds, qstepSet, speedrunSet);
+      qstepSet.delete(sid);
+      return { questIds, qstepIds: [...qstepSet], speedrunIds: [...speedrunSet] };
+    }
+
+    function completeSpeedrunPlan(stepId, { canIncludeQuest } = {}) {
+      const loc = speedrunLoc.get(stepId);
+      if (!loc) return { questIds: [], qstepIds: [], speedrunIds: [] };
+      const { route, index, step } = loc;
+      const steps = Array.isArray(route.steps) ? route.steps : [];
+      const speedrunSet = new Set();
+      const considered = [];
+      for (let i = 0; i < index; i++) {
+        if (steps[i] && steps[i].required !== false) {
+          speedrunSet.add(steps[i].id);
+          considered.push(steps[i]);
+        }
+      }
+      considered.push(step);
+
+      const questSeeds = new Set();
+      const regionGate = REGION_ENTRY_PREREQ[route.region];
+      if (regionGate && regionGate !== step.questId) questSeeds.add(regionGate);
+      for (const s of considered) {
+        for (const p of (Array.isArray(s.prereqs) ? s.prereqs : [])) {
+          if (
+            p?.questId &&
+            p.questId !== step.questId &&
+            knownQuests.has(p.questId) &&
+            !EXCLUDED_PREREQ_LINKS.has(`${p.questId}:${s.questId || ''}`)
+          ) {
+            questSeeds.add(p.questId);
+          }
+        }
+        if (s.questId && mainIndex.has(s.questId)) {
+          const mIdx = mainIndex.get(s.questId);
+          if (mIdx > 0) questSeeds.add(mainChapters[mIdx - 1]);
+        }
+      }
+
+      const expandedQuests = new Set();
+      for (const seed of questSeeds) {
+        if (seed === step.questId) continue;
+        expandedQuests.add(seed);
+        for (const p of questPrereqs(seed)) {
+          if (p !== step.questId) expandedQuests.add(p);
+        }
+      }
+
+      const questIds = filterQuests(expandedQuests, canIncludeQuest);
+      const qstepSet = new Set();
+      appendQuestArtifacts(questIds, qstepSet, speedrunSet);
+      speedrunSet.delete(stepId);
+      return { questIds, qstepIds: [...qstepSet], speedrunIds: [...speedrunSet] };
+    }
+
+    return {
+      questPrereqs,
+      completeQuestPlan,
+      completeStepPlan,
+      completeSpeedrunPlan
+    };
+  }
+
   function sync(event) {
     if (event && event.storageArea !== storage) return [];
     const key = event ? event.key : null;
@@ -844,6 +1080,7 @@ window.PBZProgress = (() => {
     MAX_SLOTS,
     SLOT_TAGS,
     createStore,
+    createPrereqResolver,
     getStore,
     getActiveSlot,
     listSlots,

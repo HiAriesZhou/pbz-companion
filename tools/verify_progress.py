@@ -11,10 +11,12 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 MODES = {
-    'quest': ('data-done', ('m1', 'm2')),
-    'speedrun': ('data-sr-done', ('sr-pz-1', 'sr-pz-2')),
+    # index 0 放下游节点、index 1 放上游节点，确保 check_mode 独立测试两个标签页的并行写入而不被前置级联干扰。
+    'quest': ('data-done', ('m2', 'm1')),
+    'speedrun': ('data-sr-done', ('sr-pz-2', 'sr-pz-1')),
     'collect': ('data-cl-toggle', ('c-pz-ink', 'c-pz-inkstone')),
 }
+SPEEDRUN_INDEX = {'sr-pz-1': 0, 'sr-pz-2': 1}
 DONE_CLASS = re.compile(r'\bdone\b')
 
 
@@ -66,14 +68,15 @@ def open_mode(page, mode, index):
 
 def toggle_button(page, mode, index):
     attr, items = MODES[mode]
-    return page.locator(f'button[{attr}="{items[index]}"]')
+    prefix = 'button.p-done' if mode == 'quest' else 'button'
+    return page.locator(f'{prefix}[{attr}="{items[index]}"]')
 
 
 def expect_marker(page, mode, index, checked):
     item = MODES[mode][1][index]
     selector = {
         'quest': f'.qnode[data-pick="{item}"]',
-        'speedrun': f'.sr-node[data-sr-step="{index}"]',
+        'speedrun': f'.sr-node[data-sr-step="{SPEEDRUN_INDEX.get(item, index)}"]',
         'collect': f'.cl-node[data-cl-focus="{item}"]',
     }[mode]
     marker = page.locator(f'#map {selector}')
@@ -121,7 +124,7 @@ def check_mode(tabs, url, mode):
     expect_marker(first, mode, 1, False)
     assert first.evaluate(state) == before
     if mode == 'quest':
-        first.locator('#popup [data-done="m1"]').press('Escape')
+        first.locator(f'#popup .p-done[data-done="{MODES["quest"][1][0]}"]').press('Escape')
         open_mode(first, mode, 1)
     before = second.evaluate(state)
     toggle_button(first, mode, 1).click()
@@ -149,6 +152,39 @@ def check_invalid_legacy(page, url):
         expect_marker(page, mode, 0, True)
 
 
+def check_prereq_cascade(tabs, url):
+    first, second = tabs
+    first.goto(url)
+    second.goto(url)
+
+    # 1. 任务前置级联跨标签实时同步，取消下游不回退上游
+    open_mode(first, 'quest', 0)  # m2
+    open_mode(second, 'quest', 1)  # m1
+    expect_marker(second, 'quest', 1, False)
+    toggle_button(first, 'quest', 0).click()
+    expect_marker(first, 'quest', 0, True)
+    expect_marker(first, 'quest', 1, True)
+    expect_marker(second, 'quest', 0, True)
+    expect_marker(second, 'quest', 1, True)
+    expect(toggle_button(second, 'quest', 1)).to_have_attribute('aria-pressed', 'true')
+    toggle_button(first, 'quest', 0).click()
+    expect_marker(second, 'quest', 0, False)
+    expect_marker(second, 'quest', 1, True)
+
+    # 2. 速通步骤前置级联跨标签实时同步，取消下游不回退上游
+    open_mode(first, 'speedrun', 0)  # sr-pz-2
+    open_mode(second, 'speedrun', 1)  # sr-pz-1
+    expect_marker(second, 'speedrun', 1, False)
+    toggle_button(first, 'speedrun', 0).click()
+    expect_marker(first, 'speedrun', 0, True)
+    expect_marker(first, 'speedrun', 1, True)
+    expect_marker(second, 'speedrun', 0, True)
+    expect_marker(second, 'speedrun', 1, True)
+    toggle_button(first, 'speedrun', 0).click()
+    expect_marker(second, 'speedrun', 0, False)
+    expect_marker(second, 'speedrun', 1, True)
+
+
 def run(url):
     errors = []
     with sync_playwright() as engine:
@@ -165,12 +201,17 @@ def run(url):
                     tab.on('pageerror', lambda error: errors.append(str(error)))
                 check_mode(tabs, url, mode)
         with browser.new_context(viewport={'width': 1280, 'height': 860}) as context:
+            tabs = [context.new_page(), context.new_page()]
+            for tab in tabs:
+                tab.on('pageerror', lambda error: errors.append(str(error)))
+            check_prereq_cascade(tabs, url)
+        with browser.new_context(viewport={'width': 1280, 'height': 860}) as context:
             page = context.new_page()
             page.on('pageerror', lambda error: errors.append(str(error)))
             check_invalid_legacy(page, url)
         browser.close()
     assert not errors, errors
-    print('通过：任务、速通、全收集的多标签独立保存与同步、取消后重载、旧数据兼容。')
+    print('通过：任务、速通、全收集的多标签独立保存与同步、前置级联同步、取消后重载、旧数据兼容。')
 
 
 if __name__ == '__main__':

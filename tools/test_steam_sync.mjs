@@ -950,3 +950,91 @@ test('PBZProgress 双层叠加、手动取消抑制、槽位复制、仅看本�
   assert.equal(collectStore.done.size, 0);
 });
 
+test('PBZProgress.createPrereqResolver 严格无环、排除半程边，并正确规划任务/步骤/速通必经前置', () => {
+  const { PBZProgress } = loadProgressAndSteamSandbox();
+  const questData = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/quests.json'), 'utf8'));
+  const routes = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/routes.json'), 'utf8'));
+  const geoCtx = vm.createContext({});
+  const geo = vm.runInContext(`${fs.readFileSync(path.join(ROOT, 'geography.js'), 'utf8')}\n;GEO;`, geoCtx);
+  const marks = geo[1];
+
+  const resolver = PBZProgress.createPrereqResolver({
+    quests: questData.quests,
+    links: questData.links,
+    mainChapters: questData.mainChapters,
+    marks,
+    routes,
+  });
+
+  // 1. 全图 62 个任务严格无环（不存在互相依赖 A∈prereqs(B) 且 B∈prereqs(A)）
+  const qids = questData.quests.map(r => r[0]);
+  for (const a of qids) {
+    const pa = new Set(resolver.questPrereqs(a));
+    assert.equal(pa.has(a), false, `${a} 不得依赖自身`);
+    for (const b of pa) {
+      assert.equal(resolver.questPrereqs(b).includes(a), false, `发现循环依赖: ${a} <-> ${b}`);
+    }
+  }
+
+  // 2. 边界精度：无前置与跨区次要锚点不误补
+  assert.deepEqual([...resolver.questPrereqs('purge-sect')], []);
+  assert.deepEqual([...resolver.questPrereqs('flower')], []);
+  assert.deepEqual([...resolver.questPrereqs('m1')], []);
+  assert.deepEqual([...resolver.questPrereqs('m3')], ['m1', 'm2']);
+
+  // 3. 半程边排除：blood 严格不倒推 lake 或 m8，仅倒推 m7/red 及上游必经前置
+  const bloodPrereqs = [...resolver.questPrereqs('blood')];
+  assert.equal(bloodPrereqs.includes('m7'), true);
+  assert.equal(bloodPrereqs.includes('red'), true);
+  assert.equal(bloodPrereqs.includes('m1'), true);
+  assert.equal(bloodPrereqs.includes('lake'), false, 'blood 不得误补真结局仪式 lake');
+  assert.equal(bloodPrereqs.includes('m8'), false, 'blood 不得误补 m8');
+
+  const lakePrereqs = [...resolver.questPrereqs('lake')];
+  assert.equal(lakePrereqs.includes('dream'), true);
+  assert.equal(lakePrereqs.includes('kun'), true);
+  assert.equal(lakePrereqs.includes('pipa'), true);
+  assert.equal(lakePrereqs.includes('boat'), true);
+  assert.equal(lakePrereqs.includes('red'), true);
+  assert.equal(lakePrereqs.includes('blood'), false);
+
+  // 4. 任务完成计划与防剧透守卫过滤
+  const m5Full = resolver.completeQuestPlan('m5');
+  assert.deepEqual([...m5Full.questIds], ['m1', 'm2', 'm3', 'm4']);
+  assert.equal(m5Full.qstepIds.includes('m5:0'), true);
+  assert.equal(m5Full.qstepIds.includes('m1:0'), true);
+
+  const m5Guarded = resolver.completeQuestPlan('m5', { canIncludeQuest: id => id !== 'm4' });
+  assert.deepEqual([...m5Guarded.questIds], ['m1', 'm2', 'm3']);
+  assert.equal(m5Guarded.qstepIds.some(s => s.startsWith('m4:')), false);
+
+  // 5. 任务流程步骤：主线步骤补齐前序步骤与上一章主线，支线步骤仅补齐本任务前序步骤
+  const m4Step1 = resolver.completeStepPlan('m4:1');
+  assert.deepEqual([...m4Step1.questIds], ['m1', 'm2', 'm3']);
+  assert.equal(m4Step1.qstepIds.includes('m4:0'), true);
+  assert.equal(m4Step1.qstepIds.includes('m4:1'), false);
+
+  const redStep1 = resolver.completeStepPlan('red:1');
+  assert.deepEqual([...redStep1.questIds], []);
+  assert.deepEqual([...redStep1.qstepIds], ['red:0']);
+
+  // 6. 速通路线步骤：补齐前序必经步骤与区域/前置任务，不提前误补未达步骤任务
+  const srPz4 = resolver.completeSpeedrunPlan('sr-pz-4');
+  assert.equal(srPz4.speedrunIds.includes('sr-pz-1'), true);
+  assert.equal(srPz4.speedrunIds.includes('sr-pz-2'), true);
+  assert.equal(srPz4.speedrunIds.includes('sr-pz-3'), true);
+  assert.equal(srPz4.questIds.includes('m6'), true);
+  assert.equal(srPz4.questIds.includes('m7'), false);
+  assert.equal(srPz4.questIds.includes('boat'), false, 'sr-pz-4 早于机关船步骤，不得提前误补 boat');
+
+  const srPzWhite = resolver.completeSpeedrunPlan('sr-pz-white');
+  assert.equal(srPzWhite.questIds.includes('boat'), true);
+  assert.equal(srPzWhite.questIds.includes('m6'), true);
+
+  const srPz6 = resolver.completeSpeedrunPlan('sr-pz-6');
+  assert.equal(srPz6.questIds.includes('m7'), true);
+  assert.equal(srPz6.questIds.includes('m8'), false, 'sr-pz-6 仅需进入山庄（半程边 m8:blood），不得误补 m8 已完成');
+  assert.equal(srPz6.questIds.includes('blood'), false);
+  assert.equal(srPz6.questIds.includes('lake'), false);
+});
+
