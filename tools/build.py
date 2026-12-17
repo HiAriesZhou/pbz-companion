@@ -618,6 +618,7 @@ def render_service_worker(dist: Path, precache_paths: list[str]) -> str:
         '  if (url.origin !== self.location.origin) return;\n'
         "  if (url.pathname.endsWith('/sw.js')) return;\n"
         '  const rootUrl = new URL(\'./\', self.registration.scope);\n'
+        "  if (url.pathname.startsWith('/api/') || url.pathname.startsWith(rootUrl.pathname + 'api/')) return;\n"
         "  if (req.mode === 'navigate') {\n"
         "    const isAppDoc = url.pathname === rootUrl.pathname || url.pathname === rootUrl.pathname + 'index.html';\n"
         '    if (!isAppDoc) return;\n'
@@ -687,7 +688,7 @@ def build(site_url: str = '') -> None:
         checked_output(DIST / 'data' / f'{name}.js').write_text(script, encoding='utf-8')
 
     # 模块化脚本
-    for name in ('progress.js', 'qrcodegen.js', 'layout.js', 'thread.js', 'popup.js', 'modes.js', 'search.js', 'overview.js', 'compendium.js'):
+    for name in ('progress.js', 'qrcodegen.js', 'steam.js', 'layout.js', 'thread.js', 'popup.js', 'modes.js', 'search.js', 'overview.js', 'compendium.js'):
         copy_file(ROOT / 'js' / name, DIST / 'js' / name)
     copy_file(ROOT / 'app.js', DIST / 'js' / 'app.js')
 
@@ -717,6 +718,7 @@ def build(site_url: str = '') -> None:
         'data/lore.js',
         'js/progress.js',
         'js/qrcodegen.js',
+        'js/steam.js',
         'js/layout.js',
         'js/thread.js',
         'js/popup.js',

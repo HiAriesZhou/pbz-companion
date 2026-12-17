@@ -25,6 +25,10 @@
   let achHideDone = false;
   let achOnlyHidden = false;
   let achQuery = '';
+  let steamInputDraft = '';
+  let steamUnsub = null;
+  let visBound = false;
+  let lastAchSteamSig = '';
   const revealedAch = new Set();
 
   // 流派板块状态
@@ -85,7 +89,7 @@
 
   function syncSpoilerRevealScope() {
     const safe = isSpoilerFree();
-    const slotId = window.PBZProgress?.getActiveSlot?.()?.id;
+    const slotId = getActiveSlotId();
     if (safe !== lastSpoilerFree || slotId !== lastSlotId) resetSpoilerReveals();
     lastSpoilerFree = safe;
     lastSlotId = slotId;
@@ -109,19 +113,38 @@
     return { done: doneN, total: totalN };
   }
 
+  function getSteamApi() {
+    return (ctx && ctx.steam) || window.PBZSteam || null;
+  }
+
+  function getActiveSlotId() {
+    return (ctx && ctx.getActiveSlotId ? ctx.getActiveSlotId() : window.PBZProgress?.getActiveSlot?.()?.id) || 'slot-1';
+  }
+
+  function getSteamUnlockTime(item) {
+    const api = getSteamApi();
+    if (!api || !item || !item.apiName) return null;
+    if (!api.isAppliedToSlot(getActiveSlotId())) return null;
+    return api.getUnlockTime(item.apiName);
+  }
+
   function evalSingleAchievement(item) {
     const manual = ctx.achStore.set.has(item.id);
+    const steamUnlockTime = getSteamUnlockTime(item);
+    const steam = steamUnlockTime !== null;
     const qStat = questDoneCount(item.questIds);
     const cStat = collectGroupsCount(item.collectGroups);
     const linkTotal = qStat.total + cStat.total;
     const linkDone = qStat.done + cStat.done;
     const canAuto = Boolean(item.autoSync) && !item.isMeta && linkTotal > 0;
     const auto = canAuto && linkDone === linkTotal;
-    return { manual, auto, done: manual || auto, linkDone, linkTotal, canAuto };
+    return { manual, auto, steam, steamUnlockTime, done: steam || manual || auto, linkDone, linkTotal, canAuto };
   }
 
   function evalAllAchievements() {
     const items = ctx.achievements.items;
+    const steamApi = getSteamApi();
+    const steamApplied = Boolean(steamApi && steamApi.isAppliedToSlot(getActiveSlotId()));
     const map = new Map();
     let otherTotal = 0, otherDone = 0;
     for (const item of items) {
@@ -134,11 +157,33 @@
     const meta = items.find(i => i.isMeta);
     if (meta) {
       const manual = ctx.achStore.set.has(meta.id);
+      const steamUnlockTime = getSteamUnlockTime(meta);
+      const steam = steamUnlockTime !== null;
       const canAuto = Boolean(meta.autoSync);
-      const auto = canAuto && otherTotal > 0 && otherDone === otherTotal;
-      map.set(meta.id, { manual, auto, done: manual || auto, linkDone: otherDone, linkTotal: otherTotal, canAuto });
+      // 启用 Steam 同步时，全成就元成就（ACH_066）以 Steam 实际解锁或玩家手动勾选为准，不跨存档自动推算
+      const auto = canAuto && !steamApplied && otherTotal > 0 && otherDone === otherTotal;
+      map.set(meta.id, {
+        manual,
+        auto,
+        steam,
+        steamUnlockTime,
+        done: steam || manual || auto,
+        linkDone: otherDone,
+        linkTotal: otherTotal,
+        canAuto,
+      });
     }
     return map;
+  }
+
+  function buildAchStatusSig(statusMap) {
+    let out = '';
+    for (const item of ctx.achievements.items) {
+      const st = statusMap.get(item.id);
+      if (!st) continue;
+      out += `${item.id}:${st.done ? 1 : 0}${st.steam ? 1 : 0}${st.auto ? 1 : 0}${st.manual ? 1 : 0}:${st.steamUnlockTime ?? ''};`;
+    }
+    return out;
   }
 
   function computeStats() {
@@ -234,14 +279,92 @@
     return `<section class="cp-roadmap" aria-label="单周目三阶段路线">${roadmapHtml}</section>`;
   }
 
-  function renderAchievementsTab() {
+  function renderSteamSyncBar() {
+    const steamApi = getSteamApi();
+    if (!steamApi) return '';
     const esc = ctx.esc;
-    const ach = ctx.achievements;
-    const safe = isSpoilerFree();
-    const statusMap = evalAllAchievements();
-    const total = ach.items.length;
+    const st = steamApi.getState();
+    const total = ctx.achievements.items.length;
+
+    if (!st.bound) {
+      let msgHtml = '';
+      if (!st.remoteAvailable) {
+        msgHtml = '<p class="cp-steam-msg warn" role="status">当前以本地文件打开，暂无法连接在线同步接口；在线访问时可自动同步 Steam 成就。</p>';
+      } else if (st.error) {
+        msgHtml = `<p class="cp-steam-msg error" role="alert">${esc(st.error)}</p>`;
+      } else if (st.notice) {
+        msgHtml = `<p class="cp-steam-msg warn" role="status">${esc(st.notice)}</p>`;
+      } else if (!st.online) {
+        msgHtml = '<p class="cp-steam-msg warn" role="status">当前处于离线状态，联网后可绑定并同步 Steam 成就。</p>';
+      }
+      return `
+        <div class="cp-steam-bar" data-steam-bar="unbound">
+          <form class="cp-steam-form" data-steam-form>
+            <label class="cp-steam-label" for="cp-steam-input">
+              <svg class="ico${st.syncing ? ' spin' : ''}" aria-hidden="true"><use href="#ico-sync"/></svg>
+              <span>Steam 成就同步</span>
+            </label>
+            <div class="cp-steam-controls">
+              <input type="text" id="cp-steam-input" class="cp-steam-input" value="${esc(steamInputDraft)}" placeholder="SteamID64 / 好友代码 / 主页链接 / 自定义名" autocomplete="off" spellcheck="false" ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>
+              <button type="submit" class="cp-steam-btn primary" data-steam-bind ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>${st.syncing ? '同步中…' : '绑定并同步'}</button>
+            </div>
+          </form>
+          ${msgHtml}
+          <p class="cp-steam-hint">无需登录；账号仅保存在本机浏览器。同步前请先在 Steam 隐私设置中将「游戏详情」设为公开。</p>
+        </div>
+      `;
+    }
+
+    const applied = steamApi.isAppliedToSlot(getActiveSlotId());
+    const matchedCount = steamApi.countUnlockedForItems(ctx.achievements.items);
+    const displayName = st.personaName || st.steamId;
+    const syncTimeText = st.syncing ? '同步中…' : steamApi.formatRelativeSync(st.lastSyncedAt);
+    let msgHtml = '';
+    if (!st.remoteAvailable) {
+      msgHtml = '<p class="cp-steam-msg warn" role="status">当前以本地文件打开，已保留上次同步的缓存；在线访问时可继续刷新。</p>';
+    } else if (!st.online) {
+      msgHtml = '<p class="cp-steam-msg warn" role="status">当前处于离线状态，已保留上次同步的 Steam 成就缓存。</p>';
+    } else if (st.error) {
+      msgHtml = `<p class="cp-steam-msg error" role="alert">${esc(st.error)}</p>`;
+    } else if (st.notice) {
+      msgHtml = `<p class="cp-steam-msg warn" role="status">${esc(st.notice)}</p>`;
+    }
+
+    return `
+      <div class="cp-steam-bar bound" data-steam-bar="bound">
+        <div class="cp-steam-row">
+          <div class="cp-steam-id">
+            <svg class="ico${st.syncing ? ' spin' : ''}" aria-hidden="true"><use href="#ico-sync"/></svg>
+            <div class="cp-steam-id-text">
+              <div class="cp-steam-id-line">
+                <span class="cp-steam-tag">已绑定 Steam</span>
+                <strong class="cp-steam-name" title="${esc(st.steamId)}">${esc(displayName)}</strong>
+                ${st.personaName ? `<span class="cp-steam-uid">${esc(st.steamId)}</span>` : ''}
+              </div>
+              <div class="cp-steam-meta">
+                <span>Steam 已解锁 ${matchedCount}/${total}</span>
+                <span aria-hidden="true">·</span>
+                <span>${esc(syncTimeText)}</span>
+                ${!applied ? '<span class="cp-steam-ignored">本档已忽略 Steam 状态</span>' : ''}
+              </div>
+            </div>
+          </div>
+          <div class="cp-steam-acts">
+            <button type="button" class="cp-pill" data-steam-toggle-slot aria-pressed="${!applied}" title="开启后忽略 Steam 全局解锁状态，仅显示本档进度">仅看本档进度</button>
+            <button type="button" class="cp-steam-btn" data-steam-sync ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>${st.syncing ? '同步中…' : '立即同步'}</button>
+            <button type="button" class="cp-steam-btn ghost" data-steam-unlink>解除绑定</button>
+          </div>
+        </div>
+        ${msgHtml}
+      </div>
+    `;
+  }
+
+  function summarizeAchStatus(statusMap) {
+    const items = ctx.achievements.items;
+    const total = items.length;
     let doneCount = 0, missTotal = 0, missDone = 0, hiddenTotal = 0, hiddenDone = 0;
-    for (const item of ach.items) {
+    for (const item of items) {
       const st = statusMap.get(item.id);
       if (st.done) doneCount++;
       if (item.missable) {
@@ -254,6 +377,16 @@
       }
     }
     const pct = total ? Math.round((doneCount / total) * 100) : 0;
+    return { total, doneCount, missTotal, missDone, hiddenTotal, hiddenDone, pct };
+  }
+
+  function renderAchievementsTab() {
+    const esc = ctx.esc;
+    const ach = ctx.achievements;
+    const safe = isSpoilerFree();
+    const statusMap = evalAllAchievements();
+    lastAchSteamSig = buildAchStatusSig(statusMap);
+    const { total, doneCount, missTotal, missDone, hiddenTotal, hiddenDone, pct } = summarizeAchStatus(statusMap);
 
     const catCounts = new Map();
     for (const c of ach.categories) catCounts.set(c.id, 0);
@@ -285,8 +418,9 @@
           </div>`}
         </div>
         <p class="cp-ach-note">${safe
-          ? '可手动勾选记录进度，也可单独揭开成就查看详情。'
-          : `${esc(ach.summary.platformNote)} 仅当任务完成能严格保证解锁时自动联动达成；其余首领讨伐、养成与武器招式成就可点击左侧勾选框手动记录。`}</p>
+          ? '可绑定 Steam 自动同步，也可手动勾选进度或单独揭开成就查看详情（防剧透模式下同步不会自动揭开遮罩内容）。'
+          : `${esc(ach.summary.platformNote)} 仅当任务完成能严格保证解锁时自动联动达成；其余首领讨伐、养成与武器招式成就可绑定 Steam 自动同步，或点击左侧勾选框手动记录。`}</p>
+        ${renderSteamSyncBar()}
       </section>
       ${safe ? '<section class="cp-empty" data-ach-roadmap-masked>成就路线含剧透，已隐藏。</section>' : renderRoadmap(ach.summary)}
       <div class="cp-toolbar">
@@ -347,12 +481,17 @@
       const code = masked ? maskedAchievementCode(item) : item.apiName;
       const guide = masked ? '' : item.guide;
 
+      const steamApi = getSteamApi();
+      const steamDate = st.steam && steamApi ? steamApi.formatUnlockDate(st.steamUnlockTime) : '';
+      const steamTitle = st.steam && steamApi ? steamApi.formatUnlockTitle(st.steamUnlockTime) : '已通过 Steam 同步解锁';
+
       const badges = [
         item.isMeta ? '<span class="cp-badge-meta">全成就总目标</span>' : '',
         !item.isMeta && !masked ? `<span class="cp-ach-cat">${esc(catLabel)}</span>` : '',
         code ? `<span class="cp-ach-api">${esc(code)}</span>` : '',
         item.missable ? `<span class="cp-badge-miss">易错过${cp ? ` · ${esc(cp.short)}` : ''}</span>` : '',
         item.hidden ? '<span class="cp-badge-hid">隐藏</span>' : '',
+        st.steam ? `<span class="cp-badge-steam" title="${esc(steamTitle)}">Steam 已解锁${steamDate ? ` · ${esc(steamDate)}` : ''}</span>` : '',
         st.auto ? '<span class="cp-badge-auto">进度联动已达成</span>' : '',
         !st.done && st.canAuto && st.linkTotal > 0
           ? `<span class="ov-row-tag">${item.isMeta ? `其余成就 ${st.linkDone}/${st.linkTotal}` : `联动进度 ${st.linkDone}/${st.linkTotal}`}</span>`
@@ -367,12 +506,21 @@
         if (!item.questIds.length && item.region != null) links.push(renderRegionChip(item.region));
       }
 
-      const chkTitle = st.auto && !st.manual
-        ? '已由地图任务/收集自动达成（点击可附加手动勾选）'
-        : st.manual ? '取消手动勾选' : '标记为已达成';
+      const chkTitle = st.steam && !st.manual
+        ? (st.auto
+          ? '已通过 Steam 同步与地图进度达成（点击可附加手动勾选）'
+          : '已通过 Steam 同步解锁（点击可附加手动勾选）')
+        : st.auto && !st.manual
+          ? '已由地图任务/收集自动达成（点击可附加手动勾选）'
+          : st.manual
+            ? (st.steam ? '取消手动勾选（Steam 同步解锁状态仍会保留）' : '取消手动勾选')
+            : '标记为已达成';
+      const chkStateClass = st.done
+        ? (st.steam && !st.manual ? ' on steam' : st.auto && !st.manual ? ' on auto' : ' on')
+        : '';
 
       return `<article class="cp-ach-card${item.isMeta ? ' meta' : ''}${st.done ? ' done' : ''}${item.missable ? ' missable' : ''}" data-ach-card="${esc(item.id)}">
-        <button type="button" class="cp-ach-chk${st.done ? ' on' : ''}${st.auto && !st.manual ? ' auto' : ''}" data-ach-toggle="${esc(item.id)}" aria-pressed="${st.done}" aria-label="${esc(title)}：${chkTitle}" title="${esc(chkTitle)}">${st.done ? '✓' : ''}</button>
+        <button type="button" class="cp-ach-chk${chkStateClass}" data-ach-toggle="${esc(item.id)}" aria-pressed="${st.done}" aria-label="${esc(title)}：${chkTitle}" title="${esc(chkTitle)}">${st.done ? '✓' : ''}</button>
         <div class="cp-ach-main">
           <div class="cp-ach-top"><span class="cp-ach-name">${esc(title)}</span>${!masked && item.enName ? `<span class="cp-ach-en">${esc(item.enName)}</span>` : ''}${badges}</div>
           ${masked ? '' : `<div class="cp-ach-cond">${esc(item.condition)}</div>`}
@@ -947,6 +1095,7 @@
       ctx.onOpenChange?.(true);
     }
     renderBody();
+    if (activeTab === 'achievements') getSteamApi()?.maybeAutoSync?.();
     if (targetId && activeTab === 'achievements') scrollToSelector(`[data-ach-card="${CSS.escape(targetId)}"]`);
     else if (targetId && activeTab === 'builds' && isBuildPageMasked()) scrollToSelector(`[data-bd-masked="${buildSub}"]`);
     const activeTabBtn = modal.querySelector(`[data-cp-tab="${activeTab}"]`);
@@ -989,6 +1138,7 @@
       if (el.dataset.cpTab) {
         setActiveTab(el.dataset.cpTab);
         renderBody();
+        if (activeTab === 'achievements') getSteamApi()?.maybeAutoSync?.();
         return;
       }
 
@@ -1051,6 +1201,27 @@
       if (el.hasAttribute('data-ach-hide-done')) {
         achHideDone = !achHideDone;
         renderBody();
+        return;
+      }
+      if (el.hasAttribute('data-steam-sync')) {
+        handleSteamSync();
+        return;
+      }
+      if (el.hasAttribute('data-steam-unlink')) {
+        const steamApi = getSteamApi();
+        if (steamApi) {
+          steamInputDraft = '';
+          steamApi.unlink();
+          ctx.showToast?.('已解除 Steam 成就绑定');
+        }
+        return;
+      }
+      if (el.hasAttribute('data-steam-toggle-slot')) {
+        const steamApi = getSteamApi();
+        if (steamApi) {
+          const sid = getActiveSlotId();
+          steamApi.setAppliedToSlot(sid, !steamApi.isAppliedToSlot(sid));
+        }
         return;
       }
 
@@ -1160,12 +1331,23 @@
       }
     });
 
+    modal.addEventListener('submit', e => {
+      if (!openFlag) return;
+      const form = e.target;
+      if (form instanceof HTMLFormElement && form.hasAttribute('data-steam-form')) {
+        e.preventDefault();
+        handleSteamBind();
+      }
+    });
+
     // 输入框局部刷新（避免重绘销毁 input 导致输入法失焦）
     modal.addEventListener('input', e => {
       if (!openFlag) return;
       const target = e.target;
       if (!(target instanceof HTMLInputElement)) return;
-      if (target.id === 'cp-ach-search') {
+      if (target.id === 'cp-steam-input') {
+        steamInputDraft = target.value;
+      } else if (target.id === 'cp-ach-search') {
         achQuery = target.value;
         const list = $('cp-ach-list');
         if (list) list.innerHTML = renderAchievementRows(evalAllAchievements());
@@ -1203,6 +1385,85 @@
     });
   }
 
+  function refreshSteamInPlace() {
+    const body = $('compendium-body');
+    if (!body || !ctx) return;
+    const barEl = body.querySelector('.cp-steam-bar');
+    const heroEl = body.querySelector('.cp-ach-hero');
+    const listEl = $('cp-ach-list');
+    if (!barEl || !heroEl || !listEl) {
+      renderBody();
+      return;
+    }
+
+    const activeEl = document.activeElement;
+    const hadSteamFocus = activeEl?.id === 'cp-steam-input';
+    const selStart = hadSteamFocus ? activeEl.selectionStart : null;
+    const selEnd = hadSteamFocus ? activeEl.selectionEnd : null;
+
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderSteamSyncBar().trim();
+    const nextBar = tmp.firstElementChild;
+    if (nextBar) barEl.replaceWith(nextBar);
+
+    const statusMap = evalAllAchievements();
+    const nextSig = buildAchStatusSig(statusMap);
+    if (nextSig !== lastAchSteamSig) {
+      lastAchSteamSig = nextSig;
+      const { total, doneCount, missTotal, missDone, hiddenTotal, hiddenDone, pct } = summarizeAchStatus(statusMap);
+      const headStrong = heroEl.querySelector('.cp-ach-meter-head strong');
+      const headSpan = heroEl.querySelector('.cp-ach-meter-head span');
+      const bar = heroEl.querySelector('.cp-bar');
+      const barFill = bar?.querySelector('i');
+      if (headStrong) headStrong.textContent = `Steam 全成就进度 ${doneCount} / ${total}`;
+      if (headSpan) headSpan.textContent = `${pct}% · 隐藏 ${hiddenDone}/${hiddenTotal} · 易错过 ${missDone}/${missTotal}`;
+      if (bar) bar.setAttribute('aria-valuenow', String(doneCount));
+      if (barFill) barFill.style.width = `${pct}%`;
+      listEl.innerHTML = renderAchievementRows(statusMap);
+    }
+
+    syncTabBadges();
+
+    if (hadSteamFocus) {
+      const nextInput = $('cp-steam-input');
+      if (nextInput && !nextInput.disabled) {
+        nextInput.focus({ preventScroll: true });
+        if (selStart != null && selEnd != null) {
+          try { nextInput.setSelectionRange(selStart, selEnd); } catch {}
+        }
+      }
+    }
+  }
+
+  async function handleSteamBind() {
+    const steamApi = getSteamApi();
+    if (!steamApi) return;
+    const inputEl = $('cp-steam-input');
+    const raw = inputEl ? inputEl.value : steamInputDraft;
+    steamInputDraft = raw;
+    const res = await steamApi.bind(raw);
+    if (res && res.ok) {
+      steamInputDraft = '';
+      const count = steamApi.countUnlockedForItems(ctx.achievements.items);
+      ctx.showToast?.(`已绑定 Steam，已同步 ${count}/${ctx.achievements.items.length} 项成就`);
+    } else if (res && !res.ok && res.error !== 'cancelled' && openFlag && activeTab === 'achievements') {
+      const nextInput = $('cp-steam-input');
+      if (nextInput && !nextInput.disabled) {
+        nextInput.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  async function handleSteamSync() {
+    const steamApi = getSteamApi();
+    if (!steamApi) return;
+    const res = await steamApi.syncNow();
+    if (res && res.ok) {
+      const count = steamApi.countUnlockedForItems(ctx.achievements.items);
+      ctx.showToast?.(`Steam 成就已同步（${count}/${ctx.achievements.items.length}）`);
+    }
+  }
+
   function init(options) {
     ctx = options;
     loadFontPref();
@@ -1220,6 +1481,28 @@
 
     ensureLoreSelection();
     bindEvents();
+
+    const steamApi = getSteamApi();
+    if (steamApi && !steamUnsub) {
+      steamUnsub = steamApi.subscribe(() => {
+        if (!ctx) return;
+        if (openFlag && activeTab === 'achievements') {
+          refreshSteamInPlace();
+        } else {
+          syncTabBadges();
+        }
+      });
+    }
+
+    if (!visBound && typeof document !== 'undefined') {
+      visBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && openFlag && activeTab === 'achievements') {
+          getSteamApi()?.maybeAutoSync?.();
+        }
+      });
+    }
+
     syncTabBadges();
   }
 

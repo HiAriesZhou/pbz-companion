@@ -301,6 +301,11 @@ window.PBZProgress = (() => {
     }
     slotState.active = id;
     saveSlotState();
+    if (copyFrom && slotState.slots.some(s => s.id === copyFrom)) {
+      window.PBZSteam?.copySlot?.(copyFrom, id);
+    } else {
+      window.PBZSteam?.clearSlot?.(id);
+    }
     const changed = resyncAllStores();
     return { ok: true, slot: { ...entry, active: true }, changed };
   }
@@ -335,6 +340,7 @@ window.PBZProgress = (() => {
     if (idx < 0) return { ok: false, error: '目标存档槽位不存在。' };
     const [removed] = slotState.slots.splice(idx, 1);
     for (const store of stores.values()) store.wipeSlot(slotId);
+    window.PBZSteam?.clearSlot?.(slotId);
     let switchedTo = null;
     let changed = [];
     if (slotState.active === slotId) {
@@ -390,6 +396,7 @@ window.PBZProgress = (() => {
   function resetAll() {
     let removed = 0;
     for (const store of stores.values()) removed += store.clear();
+    window.PBZSteam?.clearSlot?.(slotState.active);
     return removed;
   }
 

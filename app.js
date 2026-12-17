@@ -1162,7 +1162,10 @@ PBZCompendium?.init({
   if(questId&&byId.has(questId))handleSearchSelect({type:'npc',questId,pinId,title:label||pinNames.get(pinId)||''});
   else handleSearchSelect({type:'pin',pinId,title:label||pinNames.get(pinId)||''});
  },
- onJumpRegion:rId=>{if(rId)seekRegion(rId);else home()}
+ onJumpRegion:rId=>{if(rId)seekRegion(rId);else home()},
+ steam:window.PBZSteam,
+ getActiveSlotId:()=>PBZProgress.getActiveSlot().id,
+ showToast
 });
 let toastTimer=0;
 function showToast(msg){
