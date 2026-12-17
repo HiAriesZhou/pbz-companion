@@ -353,6 +353,7 @@ window.PBZModes = (() => {
     isCollectManual: clStore.isManual,
     view,
     toggleSpeedrunStep,
+    setSpeedrunStep: srStore.set,
     toggleCollectible,
     renderModePanel: refreshPanel,
     drawOverlay

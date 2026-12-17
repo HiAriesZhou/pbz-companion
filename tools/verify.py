@@ -795,10 +795,12 @@ def run(output: Path) -> None:
         assert page.locator('.guest[data-pick="boat"]').count() == 1
         assert page.evaluate(snap_fn) == main_before
         assert page.evaluate(area_fn) == areas_before
-        # 普通任务只更新勾选状态，不替换任务卡或相邻地图节点。
-        ordinary = page.locator('#popup [data-done="m5"]')
+        # 普通任务只更新勾选状态，不替换任务卡或相邻地图节点（选用无前置且不牵动关口灯态的 m1）。
+        page.locator('#clear').click()
+        page.locator('.qnode[data-pick="m1"] text').click()
+        ordinary = page.locator('#popup .p-done[data-done="m1"]')
         ordinary_body = page.locator('#popup .p-body').element_handle()
-        neighbor = page.locator('.qnode[data-pick="m4"]').element_handle()
+        neighbor = page.locator('.qnode[data-pick="m2"]').element_handle()
         ordinary.focus()
         for pressed in ('true', 'false'):
             page.keyboard.press('Space')
@@ -823,7 +825,7 @@ def run(output: Path) -> None:
         page.screenshot(path=output / 'v7-m8-desktop.png')
 
         # 更新关口会重绘地图和任务卡，但不能改变地图视角或卡片阅读位置，也要恢复键盘焦点。
-        button = page.locator('#popup [data-done="m8"]')
+        button = page.locator('#popup .p-done[data-done="m8"]')
         marker = page.locator('.qnode[data-pick="m8"]')
         body = page.locator('#popup .p-body')
         camera_before = page.evaluate('[cam.cx,cam.cy,cam.k]')
@@ -1067,8 +1069,8 @@ def run(output: Path) -> None:
         # 3) 图例点击「已完成」隐藏已勾选任务
         before_nodes = page.locator('.qnode').count()
         page.locator('.qnode[data-pick="m1"] text').click()
-        if page.locator('[data-done="m1"]').get_attribute('aria-pressed') != 'true':
-            page.locator('[data-done="m1"]').click()
+        if page.locator('#popup .p-done[data-done="m1"]').get_attribute('aria-pressed') != 'true':
+            page.locator('#popup .p-done[data-done="m1"]').click()
         page.locator('#clear').click()
         page.locator('#legend [data-lg-done]').click()
         assert page.locator('#legend [data-lg-done]').get_attribute('aria-pressed') == 'true'
