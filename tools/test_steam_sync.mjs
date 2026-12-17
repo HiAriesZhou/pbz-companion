@@ -9,6 +9,7 @@ import * as workerEntry from '../worker.js';
 import {
   STEAM_ID64_BASE,
   FORCE_COOLDOWN_MS,
+  ERROR_FORCE_COOLDOWN_MS,
   parseSteamInput,
   extractUnlockedMap,
   handleSteamAchievementsRequest,
@@ -76,6 +77,28 @@ test('parseSteamInput 支持 SteamID64、好友代码、SteamID3、主页链接�
     kind: 'vanity',
     vanity: 'Soul_Player-01',
   });
+
+  // 兼容从 Steam 好友页或聊天复制出的带标签好友代码/SteamID
+  assert.deepEqual(parseSteamInput('好友代码：123456789'), {
+    ok: true,
+    kind: 'friend_code',
+    steamId: validId,
+  });
+  assert.deepEqual(parseSteamInput('您的好友代码: 123456789'), {
+    ok: true,
+    kind: 'friend_code',
+    steamId: validId,
+  });
+  assert.deepEqual(parseSteamInput('Friend Code: 123456789'), {
+    ok: true,
+    kind: 'friend_code',
+    steamId: validId,
+  });
+  assert.deepEqual(parseSteamInput(`SteamID: ${validId}`), {
+    ok: true,
+    kind: 'steamid',
+    steamId: validId,
+  });
 });
 
 test('parseSteamInput 拒绝无效链接、错位数字和非法字符', () => {
@@ -86,6 +109,7 @@ test('parseSteamInput 拒绝无效链接、错位数字和非法字符', () => {
     'https://steamcommunity.com/groups/test',
     'https://steamcommunity.com/profiles/12345',
     '123456789012', // 12 位错位数字
+    '好友代码：123456789012', // 带标签但位数非法
     '99999999999999999', // 超出 SteamID64 个人账号范围
     '0',
     'bad name with spaces',
@@ -285,6 +309,44 @@ test('Worker 解析并缓存 Vanity URL，正确归类 403 无效密钥、隐私
   assert.equal(privateRes2.headers.get('x-pbz-cache'), 'HIT');
   assert.equal(vanityCalls, 1);
   assert.equal(achCalls, 1);
+
+  // 错误负缓存的 force=1 在 3 秒内仍受短冷却保护，超过 3 秒后立即回源（无需等满 15 秒）
+  const privateForceTooSoon = await handleSteamAchievementsRequest(
+    new Request('https://pbz-companion.example.workers.dev/api/steam/achievements?id=soul_vanity&force=1'),
+    { STEAM_API_KEY: 'top-secret-token' },
+    null,
+    { cache: cache1, fetchImpl: privateFetch, now: () => t0 + ERROR_FORCE_COOLDOWN_MS - 500 }
+  );
+  assert.equal(privateForceTooSoon.status, 403);
+  assert.equal(privateForceTooSoon.headers.get('x-pbz-cache'), 'HIT');
+  assert.equal(achCalls, 1);
+
+  let nowPublic = false;
+  const privateToPublicFetch = async url => {
+    if (url.includes('GetPlayerAchievements')) {
+      achCalls++;
+      if (!nowPublic) {
+        return makeJsonResponse({ playerstats: { error: 'Profile is not public', success: false } }, 403);
+      }
+      return makeJsonResponse({
+        playerstats: { steamID: validId, success: true, achievements: [{ apiname: 'ACH_001', achieved: 1, unlocktime: 100 }] },
+      });
+    }
+    return makeJsonResponse({
+      response: { players: [{ steamid: validId, personaname: 'NowPublic', communityvisibilitystate: 3 }] },
+    });
+  };
+  nowPublic = true;
+  const retrySuccess = await handleSteamAchievementsRequest(
+    new Request('https://pbz-companion.example.workers.dev/api/steam/achievements?id=soul_vanity&force=1'),
+    { STEAM_API_KEY: 'top-secret-token' },
+    null,
+    { cache: cache1, fetchImpl: privateToPublicFetch, now: () => t0 + ERROR_FORCE_COOLDOWN_MS + 100 }
+  );
+  assert.equal(retrySuccess.status, 200);
+  assert.equal(retrySuccess.headers.get('x-pbz-cache'), 'BYPASS');
+  assert.equal((await retrySuccess.json()).personaName, 'NowPublic');
+  assert.equal(achCalls, 2);
 
   // 2. 无效/吊销的 STEAM_API_KEY 返回 403 HTML，必须归类为 502 upstream_auth_error 而非 profile_private
   const cacheKeyErr = createMockCache();
@@ -618,6 +680,53 @@ test('js/steam.js 绑定、分槽位生命周期、退避、防跨标签过期�
   const lateJson = await pendingBind;
   assert.equal(lateJson.error, 'cancelled');
   assert.equal(steam2.getState().bound, false);
+});
+
+test('js/steam.js 暴露 errorCode、支持强制重试绑定，且后台静默遇非公开仅写温和提示', async () => {
+  const validId = (STEAM_ID64_BASE + 99n).toString();
+  const calls = [];
+  let mode = 'private';
+
+  const { PBZSteam, advance } = loadSteamSandbox({
+    fetchImpl: async url => {
+      calls.push(url);
+      if (mode === 'private') {
+        return makeJsonResponse({ error: 'profile_private', message: '未公开' }, 403);
+      }
+      return makeJsonResponse({
+        steamId: validId,
+        personaName: '破局剑客',
+        fetchedAt: Date.now(),
+        unlocked: { ACH_001: 1765900000 },
+      });
+    },
+  });
+
+  // 1. 首次绑定遇到 profile_private 时记录 errorCode
+  const failBind = await PBZSteam.bind('99');
+  assert.equal(failBind.ok, false);
+  assert.equal(failBind.error, 'profile_private');
+  assert.equal(PBZSteam.getState().errorCode, 'profile_private');
+  assert.ok(!calls.at(-1).includes('force=1'));
+
+  // 2. 点击「我已设为公开，立即重试」传入 { force: true } 后带 force=1 且成功后清空 errorCode
+  mode = 'ok';
+  const retryBind = await PBZSteam.bind('99', { force: true });
+  assert.equal(retryBind.ok, true);
+  assert.ok(calls.at(-1).includes('force=1'));
+  assert.equal(PBZSteam.getState().errorCode, '');
+  assert.equal(PBZSteam.getState().error, '');
+
+  // 3. 玩家改回私密后触发后台静默自动刷新：仅温和提示并保留缓存，不设置 error/errorCode
+  advance(6 * 60 * 1000);
+  mode = 'private';
+  const silentRes = await PBZSteam.maybeAutoSync();
+  assert.equal(silentRes.ok, false);
+  assert.equal(silentRes.error, 'profile_private');
+  assert.equal(PBZSteam.getState().error, '');
+  assert.equal(PBZSteam.getState().errorCode, '');
+  assert.match(PBZSteam.getState().notice, /已保留上次同步缓存/);
+  assert.equal(PBZSteam.getUnlockTime('ACH_001'), 1765900000);
 });
 
 test('js/steam.js 在 file:// 与损坏 localStorage 下安全降级', async () => {

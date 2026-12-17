@@ -279,7 +279,27 @@
     return `<section class="cp-roadmap" aria-label="单周目三阶段路线">${roadmapHtml}</section>`;
   }
 
-  function renderSteamSyncBar() {
+  function renderSteamPrivateGuide(st, isBound) {
+    const btnText = st.syncing ? '重试中…' : '我已设为公开，立即重试';
+    const disabled = st.syncing || !st.remoteAvailable ? 'disabled' : '';
+    return `
+      <div class="cp-steam-guide" data-steam-private-guide role="alert">
+        <div class="cp-steam-guide-title">Steam 成就记录目前未公开，暂时无法读取</div>
+        <ol class="cp-steam-guide-steps">
+          <li>打开 Steam 个人资料 →「编辑个人资料」→「隐私设置」。</li>
+          <li>将「我的个人资料」与「游戏详情」两项均设为「公开」，等待约 10–30 秒生效。</li>
+        </ol>
+        <p class="cp-steam-guide-note">${isBound
+          ? '提示：本机已保留上次同步缓存；成功刷新一次后，可随时改回「仅限好友」或「私密」。'
+          : '提示：成功同步一次后，即可随时改回「仅限好友」或「私密」，已同步到本机的成就进度会一直保留。'}</p>
+        <div class="cp-steam-guide-acts">
+          <button type="button" class="cp-steam-btn primary" data-steam-retry ${disabled}>${btnText}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSteamSyncBar(statusMap) {
     const steamApi = getSteamApi();
     if (!steamApi) return '';
     const esc = ctx.esc;
@@ -290,6 +310,8 @@
       let msgHtml = '';
       if (!st.remoteAvailable) {
         msgHtml = '<p class="cp-steam-msg warn" role="status">当前以本地文件打开，暂无法连接在线同步接口；在线访问时可自动同步 Steam 成就。</p>';
+      } else if (st.errorCode === 'profile_private') {
+        msgHtml = renderSteamPrivateGuide(st, false);
       } else if (st.error) {
         msgHtml = `<p class="cp-steam-msg error" role="alert">${esc(st.error)}</p>`;
       } else if (st.notice) {
@@ -305,18 +327,28 @@
               <span>Steam 成就同步</span>
             </label>
             <div class="cp-steam-controls">
-              <input type="text" id="cp-steam-input" class="cp-steam-input" value="${esc(steamInputDraft)}" placeholder="SteamID64 / 好友代码 / 主页链接 / 自定义名" autocomplete="off" spellcheck="false" ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>
+              <input type="text" id="cp-steam-input" class="cp-steam-input" value="${esc(steamInputDraft)}" placeholder="粘贴 Steam 个人主页链接，或输入好友代码 / SteamID" autocomplete="off" spellcheck="false" ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>
               <button type="submit" class="cp-steam-btn primary" data-steam-bind ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>${st.syncing ? '同步中…' : '绑定并同步'}</button>
             </div>
           </form>
+          <details class="cp-steam-help">
+            <summary>不知道怎么找好友代码或主页链接？</summary>
+            <ol class="cp-steam-help-list">
+              <li>方法一（最快）：打开 Steam 客户端 → 顶部「好友」→「添加好友」，直接复制「您的好友代码」数字粘贴到上方即可。</li>
+              <li>方法二：打开 Steam 个人资料页，在页面空白处右键 →「复制网页 URL」后直接粘贴。</li>
+            </ol>
+          </details>
           ${msgHtml}
-          <p class="cp-steam-hint">无需登录；账号仅保存在本机浏览器。同步前请先在 Steam 隐私设置中将「游戏详情」设为公开。</p>
+          <p class="cp-steam-hint">无需登录，账号仅保存在本机浏览器。同步前请先在 Steam 隐私设置中将「我的个人资料」与「游戏详情」设为公开；同步一次后可随时改回私密，本机进度会一直保留。</p>
         </div>
       `;
     }
 
     const applied = steamApi.isAppliedToSlot(getActiveSlotId());
     const matchedCount = steamApi.countUnlockedForItems(ctx.achievements.items);
+    const { doneCount } = summarizeAchStatus(statusMap || evalAllAchievements());
+    const remainCount = Math.max(0, total - doneCount);
+    const showRemainBtn = (doneCount > 0 && remainCount > 0) || achHideDone;
     const displayName = st.personaName || st.steamId;
     const syncTimeText = st.syncing ? '同步中…' : steamApi.formatRelativeSync(st.lastSyncedAt);
     let msgHtml = '';
@@ -324,6 +356,8 @@
       msgHtml = '<p class="cp-steam-msg warn" role="status">当前以本地文件打开，已保留上次同步的缓存；在线访问时可继续刷新。</p>';
     } else if (!st.online) {
       msgHtml = '<p class="cp-steam-msg warn" role="status">当前处于离线状态，已保留上次同步的 Steam 成就缓存。</p>';
+    } else if (st.errorCode === 'profile_private') {
+      msgHtml = renderSteamPrivateGuide(st, true);
     } else if (st.error) {
       msgHtml = `<p class="cp-steam-msg error" role="alert">${esc(st.error)}</p>`;
     } else if (st.notice) {
@@ -345,6 +379,7 @@
                 <span>Steam 已解锁 ${matchedCount}/${total}</span>
                 <span aria-hidden="true">·</span>
                 <span>${esc(syncTimeText)}</span>
+                ${showRemainBtn ? `<span aria-hidden="true">·</span><button type="button" class="cp-steam-link-btn" data-ach-hide-done aria-pressed="${achHideDone}">${achHideDone ? '显示全部' : `只看剩余 ${remainCount} 项`}</button>` : ''}
                 ${!applied ? '<span class="cp-steam-ignored">本档已忽略 Steam 状态</span>' : ''}
               </div>
             </div>
@@ -356,6 +391,7 @@
           </div>
         </div>
         ${msgHtml}
+        <p class="cp-steam-hint">同步完成后可随时将 Steam 改回私密，本机进度会一直保留；跨设备分享链接不包含 Steam 绑定，换设备重新输入标识即可恢复。</p>
       </div>
     `;
   }
@@ -420,7 +456,7 @@
         <p class="cp-ach-note">${safe
           ? '可绑定 Steam 自动同步，也可手动勾选进度或单独揭开成就查看详情（防剧透模式下同步不会自动揭开遮罩内容）。'
           : `${esc(ach.summary.platformNote)} 仅当任务完成能严格保证解锁时自动联动达成；其余首领讨伐、养成与武器招式成就可绑定 Steam 自动同步，或点击左侧勾选框手动记录。`}</p>
-        ${renderSteamSyncBar()}
+        ${renderSteamSyncBar(statusMap)}
       </section>
       ${safe ? '<section class="cp-empty" data-ach-roadmap-masked>成就路线含剧透，已隐藏。</section>' : renderRoadmap(ach.summary)}
       <div class="cp-toolbar">
@@ -1207,6 +1243,12 @@
         handleSteamSync();
         return;
       }
+      if (el.hasAttribute('data-steam-retry')) {
+        const steamApi = getSteamApi();
+        if (steamApi?.getState().bound) handleSteamSync();
+        else handleSteamBind({ force: true });
+        return;
+      }
       if (el.hasAttribute('data-steam-unlink')) {
         const steamApi = getSteamApi();
         if (steamApi) {
@@ -1376,7 +1418,7 @@
         return;
       }
       if (e.key !== 'Tab') return;
-      const focusables = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),[tabindex]:not([tabindex="-1"])')]
+      const focusables = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),summary,[tabindex]:not([tabindex="-1"])')]
         .filter(el => el.getClientRects().length);
       if (!focusables.length) return;
       const first = focusables[0], last = focusables[focusables.length - 1];
@@ -1400,13 +1442,20 @@
     const hadSteamFocus = activeEl?.id === 'cp-steam-input';
     const selStart = hadSteamFocus ? activeEl.selectionStart : null;
     const selEnd = hadSteamFocus ? activeEl.selectionEnd : null;
-
-    const tmp = document.createElement('div');
-    tmp.innerHTML = renderSteamSyncBar().trim();
-    const nextBar = tmp.firstElementChild;
-    if (nextBar) barEl.replaceWith(nextBar);
+    const wasHelpOpen = Boolean(barEl.querySelector('.cp-steam-help')?.open);
 
     const statusMap = evalAllAchievements();
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderSteamSyncBar(statusMap).trim();
+    const nextBar = tmp.firstElementChild;
+    if (nextBar) {
+      if (wasHelpOpen) {
+        const nextHelp = nextBar.querySelector('.cp-steam-help');
+        if (nextHelp) nextHelp.open = true;
+      }
+      barEl.replaceWith(nextBar);
+    }
+
     const nextSig = buildAchStatusSig(statusMap);
     if (nextSig !== lastAchSteamSig) {
       lastAchSteamSig = nextSig;
@@ -1435,18 +1484,34 @@
     }
   }
 
-  async function handleSteamBind() {
+  function steamSpoilerMaskSuffix(steamApi) {
+    if (!isSpoilerFree() || !steamApi) return '';
+    const hasMaskedUnlocked = ctx.achievements.items.some(
+      item => isAchievementMasked(item) && steamApi.getUnlockTime(item.apiName) !== null
+    );
+    return hasMaskedUnlocked ? '（未揭开成就仍保持遮罩）' : '';
+  }
+
+  async function handleSteamBind(opts) {
     const steamApi = getSteamApi();
     if (!steamApi) return;
     const inputEl = $('cp-steam-input');
     const raw = inputEl ? inputEl.value : steamInputDraft;
     steamInputDraft = raw;
-    const res = await steamApi.bind(raw);
+    const res = await steamApi.bind(raw, opts);
     if (res && res.ok) {
       steamInputDraft = '';
       const count = steamApi.countUnlockedForItems(ctx.achievements.items);
-      ctx.showToast?.(`已绑定 Steam，已同步 ${count}/${ctx.achievements.items.length} 项成就`);
+      const suffix = steamSpoilerMaskSuffix(steamApi);
+      ctx.showToast?.(`已绑定 Steam，已同步 ${count}/${ctx.achievements.items.length} 项成就${suffix}`);
     } else if (res && !res.ok && res.error !== 'cancelled' && openFlag && activeTab === 'achievements') {
+      if (res.error === 'profile_private') {
+        const retryBtn = $('compendium-body')?.querySelector('[data-steam-retry]');
+        if (retryBtn && !retryBtn.disabled) {
+          retryBtn.focus({ preventScroll: true });
+          return;
+        }
+      }
       const nextInput = $('cp-steam-input');
       if (nextInput && !nextInput.disabled) {
         nextInput.focus({ preventScroll: true });
@@ -1457,10 +1522,17 @@
   async function handleSteamSync() {
     const steamApi = getSteamApi();
     if (!steamApi) return;
+    const prevCount = steamApi.countUnlockedForItems(ctx.achievements.items);
     const res = await steamApi.syncNow();
     if (res && res.ok) {
-      const count = steamApi.countUnlockedForItems(ctx.achievements.items);
-      ctx.showToast?.(`Steam 成就已同步（${count}/${ctx.achievements.items.length}）`);
+      const nextCount = steamApi.countUnlockedForItems(ctx.achievements.items);
+      const total = ctx.achievements.items.length;
+      const diff = nextCount - prevCount;
+      const suffix = steamSpoilerMaskSuffix(steamApi);
+      const text = diff > 0
+        ? `Steam 同步完成：新增 ${diff} 项（共 ${nextCount}/${total}）${suffix}`
+        : `Steam 成就已是最新（${nextCount}/${total}）${suffix}`;
+      ctx.showToast?.(text);
     }
   }
 

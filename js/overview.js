@@ -655,7 +655,7 @@ window.PBZOverview = (() => {
         <div class="ov-sec-head">
           <div>
             <h3>跨设备同步 · ${esc(active.name)}</h3>
-            <p class="ov-sec-desc">将当前存档压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。</p>
+            <p class="ov-sec-desc">将当前存档压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。分享链接不包含 Steam 账号绑定，换设备在影境藏经阁重新输入标识即可恢复。</p>
           </div>
         </div>
         <p class="ov-hint-line">「${esc(active.name)}」暂无勾选进度；勾选任意任务、流程步骤、收集品、速通步骤、成就或资料库已阅后，会自动生成同步短链接与离线二维码。</p>
