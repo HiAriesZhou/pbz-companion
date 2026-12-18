@@ -155,7 +155,7 @@ python3 -I tools/build.py --site-url https://pbz.arieszhou.com
 | `data/*.json` | 任务正文、关系脉络、速通步骤、全收集条目、成就规划、流派武装与完整典藏文献/记忆之花原文（构建时校验并编译进 `dist/data/`） |
 | `assets/` | 站点图标、徽标与链接分享海报 |
 | `tools/` | 零依赖构建、本地预览、数据校验、浏览器回归与性能测量脚本 |
-| `wrangler.jsonc`、`worker.js`、`_headers` | Cloudflare Workers 静态托管与 `/api/*` 无状态 Steam 成就只读代理配置、分层缓存策略与安全响应头 |
+| `wrangler.jsonc`、`worker.js`、`worker-steam.js`、`_headers` | Cloudflare Workers 静态托管与 `/api/*` 无状态 Steam 成就只读代理配置、单实例限流、分层缓存策略与安全响应头 |
 | `REFERENCES.md` | 公开攻略出处、收录口径与地标编号索引 |
 
 ### 语法检查与回归测试
@@ -164,6 +164,7 @@ python3 -I tools/build.py --site-url https://pbz.arieszhou.com
 # JavaScript 语法检查
 node --check app.js
 node --check worker.js
+node --check worker-steam.js
 for f in js/*.js; do node --check "$f"; done
 
 # Steam 同步解析、Worker 代理与前端状态单元测试
@@ -224,6 +225,8 @@ npx --yes wrangler@4.171.1 secret put STEAM_API_KEY
 ```
 
 本地联调 `/api/steam/achievements` 时，在仓库根目录新建 `.dev.vars`（已被 `.gitignore` 忽略，切勿提交到 Git），写入 `STEAM_API_KEY=<你的密钥>` 后启动 `npx --yes wrangler@4.171.1 dev` 即可。未配置密钥时，`/api/steam/achievements` 会返回明确提示，不影响其余纯静态功能。
+
+**安全与限流建议**：`worker-steam.js` 内置同源校验（`Sec-Fetch-Site` / `Origin`）、单实例内存限流（每客户端每分钟 30 次）与降级短 TTL 缓存（15 秒）。注意 Cloudflare Workers 的 `caches.default` 仅在绑定自定义域名后生效（`*.workers.dev` 子域名下缓存会被跳过），且内存限流仅作用于单个 Worker 实例；正式上线自定义域名后，建议在 Cloudflare Dashboard 的 **Security → WAF → Rate limiting rules** 为 `/api/steam/achievements` 额外配置全节点速率限制规则。
 
 **Save and Deploy** 会立即触发首次发布，请在点击前确认可以上线。部署成功后，在 **Settings → Domains & Routes → Add → Custom Domain** 添加 `pbz.arieszhou.com`（域名解析须由同一 Cloudflare 账号管理）。如果只需要正式站点，在 **Settings → Build → Branch control** 关闭 **Enable Preview Builds**。
 

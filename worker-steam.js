@@ -10,12 +10,49 @@ export const STEAM_API_BASE = 'https://api.steampowered.com';
 export const STEAM_ID64_BASE = 76561197960265728n;
 export const STEAM_ID64_MAX = STEAM_ID64_BASE + 0xffffffffn;
 export const EDGE_CACHE_TTL_SECONDS = 60;
+export const DEGRADED_CACHE_TTL_SECONDS = 15;
 export const FORCE_COOLDOWN_MS = 15 * 1000;
 export const ERROR_FORCE_COOLDOWN_MS = 3 * 1000;
 export const VANITY_CACHE_TTL_SECONDS = 600;
 export const VANITY_NEGATIVE_TTL_SECONDS = 60;
 export const ERROR_CACHE_TTL_SECONDS = 20;
 export const UPSTREAM_TIMEOUT_MS = 8000;
+export const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+export const RATE_LIMIT_MAX_REQUESTS = 30;
+const MAX_RATE_LIMIT_ENTRIES = 1024;
+const RATE_LIMIT_BUCKETS = new Map();
+
+function getClientRateKey(request) {
+  const cfIp = (request.headers.get('CF-Connecting-IP') || '').trim();
+  if (cfIp) return cfIp.slice(0, 128);
+  const xff = (request.headers.get('X-Forwarded-For') || '').split(',')[0].trim();
+  if (xff) return xff.slice(0, 128);
+  return 'anonymous';
+}
+
+function consumeRateLimit(key, nowMs, maxRequests) {
+  const limit = Number.isInteger(maxRequests) && maxRequests > 0 ? maxRequests : RATE_LIMIT_MAX_REQUESTS;
+  if (RATE_LIMIT_BUCKETS.size >= MAX_RATE_LIMIT_ENTRIES) {
+    for (const [k, entry] of RATE_LIMIT_BUCKETS.entries()) {
+      if (nowMs >= entry.resetAt) RATE_LIMIT_BUCKETS.delete(k);
+    }
+    if (RATE_LIMIT_BUCKETS.size >= MAX_RATE_LIMIT_ENTRIES) {
+      const oldestKey = RATE_LIMIT_BUCKETS.keys().next().value;
+      if (oldestKey !== undefined) RATE_LIMIT_BUCKETS.delete(oldestKey);
+    }
+  }
+  const existing = RATE_LIMIT_BUCKETS.get(key);
+  if (!existing || nowMs >= existing.resetAt || nowMs < existing.resetAt - RATE_LIMIT_WINDOW_MS) {
+    RATE_LIMIT_BUCKETS.set(key, { count: 1, resetAt: nowMs + RATE_LIMIT_WINDOW_MS });
+    return { allowed: true, retryAfter: 0 };
+  }
+  if (existing.count >= limit) {
+    const retryAfter = Math.max(1, Math.ceil((existing.resetAt - nowMs) / 1000));
+    return { allowed: false, retryAfter };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfter: 0 };
+}
 
 const NEGATIVE_CACHEABLE_ERRORS = new Set([
   'profile_not_found',
@@ -318,7 +355,9 @@ async function putEdgeCache(cache, cacheKey, payload, ttlSeconds, ctx) {
   }
 }
 
-async function resolveVanity(vanity, apiKey, fetchImpl, timeoutMs, cache, ctx) {
+async function resolveVanity(vanity, apiKey, fetchImpl, timeoutMs, cache, ctx, opts = {}) {
+  const force = Boolean(opts.force);
+  const now = typeof opts.now === 'function' ? opts.now : () => Date.now();
   const vanityKey = cache
     ? new Request(`https://pbz-steam-cache.internal/v1/vanity/${encodeURIComponent(vanity.toLowerCase())}`, {
         method: 'GET',
@@ -334,15 +373,19 @@ async function resolveVanity(vanity, apiKey, fetchImpl, timeoutMs, cache, ctx) {
           return { ok: true, steamId: String(cachedData.steamId) };
         }
         if (cachedData && cachedData.ok === false && cachedData.error === 'profile_not_found') {
-          return {
-            ok: false,
-            status: 404,
-            error: 'profile_not_found',
-            message:
-              typeof cachedData.message === 'string' && cachedData.message
-                ? cachedData.message
-                : '未找到该 Steam 自定义主页名，请核对拼写，或改用 17 位 SteamID64 / 好友代码。',
-          };
+          const cachedAt = Number(cachedData.fetchedAt) || 0;
+          const withinCooldown = cachedAt > 0 && now() - cachedAt < ERROR_FORCE_COOLDOWN_MS;
+          if (!force || withinCooldown) {
+            return {
+              ok: false,
+              status: 404,
+              error: 'profile_not_found',
+              message:
+                typeof cachedData.message === 'string' && cachedData.message
+                  ? cachedData.message
+                  : '未找到该 Steam 自定义主页名，请核对拼写，或改用 17 位 SteamID64 / 好友代码。',
+            };
+          }
         }
       }
     } catch {
@@ -385,7 +428,7 @@ async function resolveVanity(vanity, apiKey, fetchImpl, timeoutMs, cache, ctx) {
     await putEdgeCache(
       cache,
       vanityKey,
-      { ok: false, error: 'profile_not_found', message },
+      { ok: false, error: 'profile_not_found', message, fetchedAt: now() },
       VANITY_NEGATIVE_TTL_SECONDS,
       ctx
     );
@@ -424,6 +467,19 @@ export async function handleSteamAchievementsRequest(request, env, ctx, options 
     );
   }
 
+  const originHeader = (request.headers.get('Origin') || '').trim();
+  if (originHeader) {
+    let originParsed = null;
+    try { originParsed = new URL(originHeader); } catch { originParsed = null; }
+    if (!originParsed || originParsed.origin !== reqUrl.origin) {
+      return jsonResponse(
+        { error: 'forbidden', message: '不允许跨站调用 Steam 同步接口。' },
+        403,
+        reqUrl
+      );
+    }
+  }
+
   const apiKey = env && typeof env.STEAM_API_KEY === 'string' ? env.STEAM_API_KEY.trim() : '';
   if (!apiKey) {
     return jsonResponse(
@@ -436,6 +492,19 @@ export async function handleSteamAchievementsRequest(request, env, ctx, options 
     );
   }
 
+  const now = options.now || (() => Date.now());
+  if (options.rateLimit !== false) {
+    const rl = consumeRateLimit(getClientRateKey(request), now(), options.rateLimitMax);
+    if (!rl.allowed) {
+      return jsonResponse(
+        { error: 'rate_limited', message: '请求过于频繁，请稍后再试。' },
+        429,
+        reqUrl,
+        { 'Retry-After': String(rl.retryAfter) }
+      );
+    }
+  }
+
   const parsed = parseSteamInput(reqUrl.searchParams.get('id') || '');
   if (!parsed.ok) {
     return jsonResponse({ error: parsed.error, message: parsed.message }, 400, reqUrl);
@@ -446,18 +515,17 @@ export async function handleSteamAchievementsRequest(request, env, ctx, options 
   const cache = options.cache !== undefined
     ? options.cache
     : (typeof caches !== 'undefined' && caches.default ? caches.default : null);
-  const now = options.now || (() => Date.now());
+  const force = reqUrl.searchParams.get('force') === '1';
 
   let steamId = parsed.steamId || '';
   if (!steamId && parsed.vanity) {
-    const resolved = await resolveVanity(parsed.vanity, apiKey, fetchImpl, timeoutMs, cache, ctx);
+    const resolved = await resolveVanity(parsed.vanity, apiKey, fetchImpl, timeoutMs, cache, ctx, { force, now });
     if (!resolved.ok) {
       return jsonResponse({ error: resolved.error, message: resolved.message }, resolved.status, reqUrl);
     }
     steamId = resolved.steamId;
   }
 
-  const force = reqUrl.searchParams.get('force') === '1';
   const cacheKey = new Request(`https://pbz-steam-cache.internal/v1/achievements/${steamId}`, {
     method: 'GET',
   });
@@ -564,8 +632,11 @@ export async function handleSteamAchievementsRequest(request, env, ctx, options 
     unlocked: extractUnlockedMap(achRes.data.playerstats),
   };
 
-  if (cache && (summaryChecked || Boolean(personaName))) {
-    await putEdgeCache(cache, cacheKey, payload, EDGE_CACHE_TTL_SECONDS, ctx);
+  if (cache) {
+    const ttl = summaryChecked || Boolean(personaName)
+      ? EDGE_CACHE_TTL_SECONDS
+      : DEGRADED_CACHE_TTL_SECONDS;
+    await putEdgeCache(cache, cacheKey, payload, ttl, ctx);
   }
 
   return jsonResponse(payload, 200, reqUrl, {

@@ -27,13 +27,14 @@ const stepStore=PBZProgress.createStore('qstep',null,stepIds);
 const {done:stepDone,toggle:toggleStepProgress}=stepStore;
 const {done:achDone,toggle:toggleAchProgress}=PBZProgress.createStore('achieve',null,(typeof ACHIEVEMENTS_DATA!=='undefined'?ACHIEVEMENTS_DATA.items:[]).map(a=>a.id));
 const {done:loreDone,toggle:toggleLoreProgress}=PBZProgress.createStore('lore',null,(typeof LORE_DATA!=='undefined'?LORE_DATA.entries:[]).map(e=>e.id));
-const prereqs=PBZProgress.createPrereqResolver({quests,links:LINKS,mainChapters:MAIN_CHAPTERS,marks,routes:SPEEDRUN_ROUTES});
+const prereqs=PBZProgress.createPrereqResolver({quests,links:LINKS,mainChapters:MAIN_CHAPTERS,marks,routes:SPEEDRUN_ROUTES,prereqRules:typeof PREREQ_RULES!=='undefined'?PREREQ_RULES:null});
 PBZSteam?.configureDerivation?.({
  achievements:typeof ACHIEVEMENTS_DATA!=='undefined'?ACHIEVEMENTS_DATA:null,
  quests:QUESTS,
  mainChapters:MAIN_CHAPTERS,
  collectibles:COLLECTIBLES,
- routes:SPEEDRUN_ROUTES
+ routes:SPEEDRUN_ROUTES,
+ prereqs
 });
 PBZProgress.setExternalOverlay((slotId,mode)=>PBZSteam?.getDerivedForSlot?.(slotId)?.[mode]||null);
 const collectiblesByQuest=new Map();
@@ -330,12 +331,35 @@ function syncPopupModal(modal,pop){
   });
  }
 }
+function activeModalContainer(){
+ if(compendiumModalOpen)return $('compendium-modal');
+ if(overviewModalOpen)return $('overview-modal');
+ if(searchModalOpen)return $('search-modal');
+ if(modalOwner)return $('popup');
+ return null;
+}
+function visibleToastAction(){
+ const btn=document.querySelector('#toast.show:not([hidden]) [data-toast-action]:not(:disabled)');
+ return btn&&btn.getClientRects().length?btn:null;
+}
 $('popup').addEventListener('keydown',e=>{
  if(!modalOwner||e.key!=='Tab')return;
  const buttons=[...$('popup').querySelectorAll('button:not(:disabled)')].filter(b=>b.getClientRects().length);
+ if(!buttons.length)return;
+ const toastBtn=visibleToastAction();
  const first=buttons[0],last=buttons.at(-1);
- if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
- else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+ if(e.shiftKey&&document.activeElement===first){e.preventDefault();(toastBtn||last).focus()}
+ else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();(toastBtn||first).focus()}
+});
+$('toast')?.addEventListener('keydown',e=>{
+ if(e.key!=='Tab')return;
+ const container=activeModalContainer();
+ if(!container)return;
+ const focusables=[...container.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea,input:not([hidden]):not(:disabled),summary,[tabindex]:not([tabindex="-1"])')]
+  .filter(el=>el.getClientRects().length);
+ if(!focusables.length)return;
+ e.preventDefault();
+ (e.shiftKey?focusables.at(-1):focusables[0]).focus();
 });
 function renderPopup(){
  const q=byId.get(model.picked),pop=$('popup'),show=Boolean(q&&model.open);
@@ -571,7 +595,7 @@ function syncRegionBar(gs){
 function modeView(){
  return PBZModes.view(model.scope,regions,marks,model.spot?.collectId,{locked:!modeDetailsVisible(),canConceal:spoilerFree});
 }
-function update(beforeDraw,opts){
+function update(beforeDraw){
  const gs=getGateState();
  if(spoilerFree&&gs.index<lastProtectedStage)resetSpoilerReveals();
  lastProtectedStage=spoilerFree?gs.index:-1;
@@ -604,7 +628,7 @@ function update(beforeDraw,opts){
  syncLegendBottom(controls.legend);
  beforeDraw?.(controls);renderPopup();draw(view,controls);
  PBZOverview?.refresh();
- PBZCompendium?.refresh(opts);
+ PBZCompendium?.refresh();
  PBZSearch.refresh();
 }
 const POPUP_SHARE={peek:'18%',half:'46%',full:'82%'};
@@ -790,15 +814,18 @@ function applyManualCascade(plan){
  }
  return {addedQuests,addedSteps,addedSpeedrun};
 }
-function makeCascadeUndo(slotId,primary,cascade){
+function makeCascadeUndo(slotId,expectedGen,primary,cascade){
  return ()=>{
-  if(PBZProgress.getActiveSlot().id!==slotId)return;
-  if(primary?.type==='quest')questStore.set(primary.id,false);
-  else if(primary?.type==='qstep')stepStore.set(primary.id,false);
-  else if(primary?.type==='speedrun')PBZModes.setSpeedrunStep(primary.id,false);
-  for(const qid of cascade.addedQuests)questStore.set(qid,false);
-  for(const sid of cascade.addedSteps)stepStore.set(sid,false);
-  for(const srid of cascade.addedSpeedrun)PBZModes.setSpeedrunStep(srid,false);
+  if(PBZProgress.getActiveSlot().id!==slotId||PBZProgress.getGeneration()!==expectedGen){
+   showToast('进度已发生新变更，无法撤销较早的联动操作');
+   return;
+  }
+  if(primary?.type==='quest')questStore.clearManual(primary.id);
+  else if(primary?.type==='qstep')stepStore.clearManual(primary.id);
+  else if(primary?.type==='speedrun')PBZModes.clearSpeedrunStepManual(primary.id);
+  for(const qid of cascade.addedQuests)questStore.clearManual(qid);
+  for(const sid of cascade.addedSteps)stepStore.clearManual(sid);
+  for(const srid of cascade.addedSpeedrun)PBZModes.clearSpeedrunStepManual(srid);
   update();
   showToast('已撤销刚才的进度更新');
  };
@@ -822,10 +849,11 @@ function toggleQuestWithHint(id){
  const plan=prereqs.completeQuestPlan(id,{canIncludeQuest:pid=>!isFutureQuest(byId.get(pid),gs)});
  questStore.set(id,true);
  const cascade=applyManualCascade(plan);
+ const expectedGen=PBZProgress.getGeneration();
  if(cascade.addedQuests.length){
   const unlocked=PBZOverview.unlockedByQuest(id,done,{safe:spoilerFree,isFutureQuest});
   const extra=unlocked.length?`；已解锁 ${unlocked.length} 项回溯`:'';
-  showToast(`已同步完成 ${cascade.addedQuests.length} 项前置任务${extra}`,{label:'撤销',onClick:makeCascadeUndo(slotId,{type:'quest',id},cascade)});
+  showToast(`已同步完成 ${cascade.addedQuests.length} 项前置任务${extra}`,{label:'撤销',onClick:makeCascadeUndo(slotId,expectedGen,{type:'quest',id},cascade)});
  }else{
   notifyBacktrackUnlock(id);
  }
@@ -836,10 +864,11 @@ function toggleDone(button){
  const res=toggleQuestWithHint(id);
  if(!res.ok)return;
  const touched=[id,...res.addedQuests];
- // 筛选会改变可见节点，脉络排版依赖卡片大小，关口锚点、成员任务或回溯前置会改变地图灯态与详情提示，均按完整视图更新。
+ // 筛选会改变可见节点，脉络排版依赖卡片大小，关口锚点、成员任务、回溯前置或取消后续阶段 Steam 推算会改变灯态与遮罩，均按完整视图更新。
  const affectsGates=touched.some(qid=>CHECKPOINTS.some(cp=>cp.anchorQuest===qid||cp.quests.includes(qid)));
  const affectsBacktrack=touched.some(qid=>PBZOverview.hasBacktrackLinks(qid));
- if(model.hideDone||thread||!q||model.picked!==id||affectsGates||affectsBacktrack){
+ const relockFuture=spoilerFree&&!done.has(id)&&isFutureQuest(q);
+ if(model.hideDone||thread||!q||model.picked!==id||affectsGates||affectsBacktrack||relockFuture){
   const body=$('popup').querySelector('.p-body'),scroll=body?body.scrollTop:0;
   update();
   const nextBody=$('popup').querySelector('.p-body');
@@ -874,6 +903,7 @@ function toggleDone(button){
  }
  PBZOverview?.refresh();
  PBZCompendium?.refresh();
+ PBZSearch?.refresh();
 }
 function toggleStepWithPrereqs(sid){
  const focusSelector=`[data-step-toggle="${CSS.escape(sid)}"]`;
@@ -889,6 +919,7 @@ function toggleStepWithPrereqs(sid){
  const body=$('popup').querySelector('.p-body'),scroll=body?body.scrollTop:0;
  stepStore.set(sid,true);
  const cascade=applyManualCascade(plan);
+ const expectedGen=PBZProgress.getGeneration();
  const sameQuestSteps=cascade.addedSteps.filter(s=>s.startsWith(`${qid}:`)).length;
  if(cascade.addedQuests.length||sameQuestSteps){
   const msg=cascade.addedQuests.length&&sameQuestSteps
@@ -896,7 +927,7 @@ function toggleStepWithPrereqs(sid){
    :cascade.addedQuests.length
     ?`已同步完成 ${cascade.addedQuests.length} 项前置任务`
     :`已同步完成前序 ${sameQuestSteps} 个步骤`;
-  showToast(msg,{label:'撤销',onClick:makeCascadeUndo(slotId,{type:'qstep',id:sid},cascade)});
+  showToast(msg,{label:'撤销',onClick:makeCascadeUndo(slotId,expectedGen,{type:'qstep',id:sid},cascade)});
  }
  if(cascade.addedQuests.length){
   update();
@@ -916,10 +947,16 @@ function toggleSpeedrunWithPrereqs(stepId){
   return;
  }
  const gs=getGateState();
+ const meta=prereqs.getSpeedrunStepMeta(stepId);
+ if(spoilerFree&&meta&&(isRegionLocked(meta.region,gs)||(meta.questId&&isFutureQuest(byId.get(meta.questId),gs)))){
+  showToast('尚未到此阶段，不能标记此速通步骤完成');
+  return;
+ }
  const slotId=PBZProgress.getActiveSlot().id;
  const plan=prereqs.completeSpeedrunPlan(stepId,{canIncludeQuest:pid=>!isFutureQuest(byId.get(pid),gs)});
  PBZModes.setSpeedrunStep(stepId,true);
  const cascade=applyManualCascade(plan);
+ const expectedGen=PBZProgress.getGeneration();
  const srCount=cascade.addedSpeedrun.length,qCount=cascade.addedQuests.length;
  if(srCount||qCount){
   const msg=srCount&&qCount
@@ -927,7 +964,7 @@ function toggleSpeedrunWithPrereqs(stepId){
    :srCount
     ?`已同步完成前序 ${srCount} 个路线步骤`
     :`已同步完成 ${qCount} 项前置任务`;
-  showToast(msg,{label:'撤销',onClick:makeCascadeUndo(slotId,{type:'speedrun',id:stepId},cascade)});
+  showToast(msg,{label:'撤销',onClick:makeCascadeUndo(slotId,expectedGen,{type:'speedrun',id:stepId},cascade)});
  }
  update();
 }
@@ -1266,8 +1303,8 @@ PBZOverview.init({
 });
 PBZSteam?.subscribe?.(()=>{
  const changed=PBZProgress.refreshExternal();
- if(changed.length)update(undefined,{steamTriggered:true});
- else PBZOverview?.refresh();
+ if(changed.length)update();
+ else{PBZOverview?.refresh();PBZCompendium?.refresh();}
 });
 PBZCompendium?.init({
  esc,
@@ -1299,8 +1336,14 @@ PBZCompendium?.init({
 let toastTimer=0,toastAction=null;
 function hideToast(){
  const el=$('toast');if(!el)return;
+ const hadFocus=el.contains(document.activeElement);
  clearTimeout(toastTimer);toastTimer=0;toastAction=null;
  el.classList.remove('show','has-action');el.hidden=true;
+ if(hadFocus){
+  const container=activeModalContainer();
+  const next=container?.querySelector('button:not(:disabled),select:not(:disabled),textarea,input:not([hidden]):not(:disabled),summary,[tabindex]:not([tabindex="-1"])');
+  next?.focus({preventScroll:true});
+ }
 }
 function showToast(msg,action){
  const el=$('toast');if(!el)return;

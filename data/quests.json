@@ -4693,5 +4693,49 @@
       "rule": "确认已完成核心迷局《湖心秘密》，且全部 5 处试炼柱均已挑战获胜（仅发现不算）。",
       "risk": "越过雾门后结局分支永久锁定，未达标将无法进入完整隐藏结局。"
     }
-  ]
+  ],
+  "prereqRules": {
+    "excludedLinks": [
+      "lake:blood",
+      "m8:blood",
+      "m8:chaos",
+      "m8:fist-heart",
+      "m8:use-against-them"
+    ],
+    "extraStrict": [
+      ["m5", "boat"],
+      ["boat", "pipa"],
+      ["m5", "pipa"],
+      ["pipa", "kun"],
+      ["kun", "dream"],
+      ["red", "lake"],
+      ["dream", "lake"],
+      ["boat", "lake"],
+      ["m7", "blood"],
+      ["red", "blood"],
+      ["m7", "chaos"],
+      ["m7", "fist-heart"],
+      ["m7", "use-against-them"],
+      ["m7", "zhang-dens"],
+      ["zhang-dens", "zhang-treasures"],
+      ["m7", "zhang-treasures"],
+      ["pipa", "banyan"],
+      ["m8", "cui"],
+      ["pipa", "cui"],
+      ["boat", "brother"],
+      ["boat", "kin-against-kin"],
+      ["red", "white-shadow"],
+      ["atonement", "bai-xue"],
+      ["young-mistress", "use-against-them"]
+    ],
+    "regionEntry": {
+      "252": "m2",
+      "253": "m3",
+      "254": "m4",
+      "255": "m3",
+      "256": "boat",
+      "257": "pipa",
+      "258": "m8"
+    }
+  }
 }

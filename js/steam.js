@@ -170,7 +170,7 @@
     return !state.ignoredSlots.includes(sid);
   }
 
-  function setAppliedToSlot(slotId, applied) {
+  function setAppliedToSlot(slotId, applied, opts) {
     if (!state.steamId) return;
     const sid = normalizeSlotId(slotId);
     const nextIgnored = applied
@@ -180,19 +180,19 @@
         : [...state.ignoredSlots, sid].slice(-20);
     state = { ...state, ignoredSlots: nextIgnored };
     saveToStorage(state);
-    notify();
+    if (!opts?.silent) notify();
   }
 
-  function clearSlot(slotId) {
+  function clearSlot(slotId, opts) {
     if (!state.steamId || typeof slotId !== 'string' || !slotId.trim()) return;
     const sid = slotId.trim();
     if (!state.ignoredSlots.includes(sid)) return;
     state = { ...state, ignoredSlots: state.ignoredSlots.filter(id => id !== sid) };
     saveToStorage(state);
-    notify();
+    if (!opts?.silent) notify();
   }
 
-  function copySlot(fromId, toId) {
+  function copySlot(fromId, toId, opts) {
     if (!state.steamId || typeof toId !== 'string' || !toId.trim()) return;
     const src = typeof fromId === 'string' ? fromId.trim() : '';
     const dst = toId.trim();
@@ -204,7 +204,7 @@
       : state.ignoredSlots.filter(id => id !== dst);
     state = { ...state, ignoredSlots: nextIgnored };
     saveToStorage(state);
-    notify();
+    if (!opts?.silent) notify();
   }
 
   function countUnlockedForItems(items) {
@@ -253,15 +253,46 @@
       return Object.prototype.hasOwnProperty.call(unlocked, apiName);
     };
 
-    const stepCountByQuest = new Map();
-    for (const row of (dataset.quests || [])) {
-      const qid = Array.isArray(row) ? row[0] : row && row.id;
-      const tasksRaw = Array.isArray(row) ? row[4] : row && row.tasks;
-      if (!qid || typeof qid !== 'string') continue;
-      const count = typeof tasksRaw === 'string'
-        ? tasksRaw.split('|').map(s => s.trim()).filter(Boolean).length
-        : Array.isArray(tasksRaw) ? tasksRaw.length : 0;
-      stepCountByQuest.set(qid, count);
+    const prereqs = dataset.prereqs && typeof dataset.prereqs === 'object' ? dataset.prereqs : null;
+    let hasQuest, getStepCount, getSpeedrunStepsForQuest, hasSpeedrunStep;
+    if (
+      prereqs &&
+      typeof prereqs.hasQuest === 'function' &&
+      typeof prereqs.getStepCount === 'function' &&
+      typeof prereqs.getSpeedrunStepsForQuest === 'function' &&
+      typeof prereqs.hasSpeedrunStep === 'function'
+    ) {
+      hasQuest = prereqs.hasQuest;
+      getStepCount = prereqs.getStepCount;
+      getSpeedrunStepsForQuest = prereqs.getSpeedrunStepsForQuest;
+      hasSpeedrunStep = prereqs.hasSpeedrunStep;
+    } else {
+      const stepCountByQuest = new Map();
+      for (const row of (dataset.quests || [])) {
+        const qid = Array.isArray(row) ? row[0] : row && row.id;
+        const tasksRaw = Array.isArray(row) ? row[4] : row && row.tasks;
+        if (!qid || typeof qid !== 'string') continue;
+        const count = typeof tasksRaw === 'string'
+          ? tasksRaw.split('|').map(s => s.trim()).filter(Boolean).length
+          : Array.isArray(tasksRaw) ? tasksRaw.length : 0;
+        stepCountByQuest.set(qid, count);
+      }
+      const speedrunByQuest = new Map();
+      const validSpeedrun = new Set();
+      for (const route of (dataset.routes || [])) {
+        for (const step of (route && route.steps ? route.steps : [])) {
+          if (!step || !step.id) continue;
+          validSpeedrun.add(step.id);
+          if (step.questId) {
+            if (!speedrunByQuest.has(step.questId)) speedrunByQuest.set(step.questId, []);
+            speedrunByQuest.get(step.questId).push(step.id);
+          }
+        }
+      }
+      hasQuest = qid => stepCountByQuest.has(qid);
+      getStepCount = qid => stepCountByQuest.get(qid) || 0;
+      getSpeedrunStepsForQuest = qid => speedrunByQuest.get(qid) || [];
+      hasSpeedrunStep = sid => validSpeedrun.has(sid);
     }
 
     const collectByGroup = new Map();
@@ -269,19 +300,6 @@
       if (!c || !c.id || !c.group) continue;
       if (!collectByGroup.has(c.group)) collectByGroup.set(c.group, []);
       collectByGroup.get(c.group).push(c.id);
-    }
-
-    const speedrunByQuest = new Map();
-    const validSpeedrun = new Set();
-    for (const route of (dataset.routes || [])) {
-      for (const step of (route && route.steps ? route.steps : [])) {
-        if (!step || !step.id) continue;
-        validSpeedrun.add(step.id);
-        if (step.questId) {
-          if (!speedrunByQuest.has(step.questId)) speedrunByQuest.set(step.questId, []);
-          speedrunByQuest.get(step.questId).push(step.id);
-        }
-      }
     }
 
     const mainChapters = Array.isArray(dataset.mainChapters) ? dataset.mainChapters : [];
@@ -292,7 +310,7 @@
       const imp = item.implies;
       if (Array.isArray(imp.questIds)) {
         for (const qid of imp.questIds) {
-          if (stepCountByQuest.has(qid)) quest.add(qid);
+          if (hasQuest(qid)) quest.add(qid);
         }
       }
       if (Array.isArray(imp.questSteps)) {
@@ -302,7 +320,7 @@
           if (sep <= 0) continue;
           const qid = entry.slice(0, sep);
           const idx = Number(entry.slice(sep + 1));
-          const maxSteps = stepCountByQuest.get(qid) || 0;
+          const maxSteps = getStepCount(qid);
           if (Number.isInteger(idx) && idx >= 0 && idx < maxSteps) {
             qstep.add(`${qid}:${idx}`);
           }
@@ -315,7 +333,7 @@
       }
       if (Array.isArray(imp.speedrunIds)) {
         for (const sid of imp.speedrunIds) {
-          if (validSpeedrun.has(sid)) speedrun.add(sid);
+          if (hasSpeedrunStep(sid)) speedrun.add(sid);
         }
       }
     }
@@ -331,19 +349,19 @@
     if (maxMainIdx > 0) {
       for (let i = 0; i < maxMainIdx; i++) {
         const prevId = mainChapters[i];
-        if (stepCountByQuest.has(prevId)) quest.add(prevId);
+        if (hasQuest(prevId)) quest.add(prevId);
       }
     }
     const m7Idx = mainIndex.has('m7') ? mainIndex.get('m7') : -1;
-    if (m7Idx >= 0 && maxMainIdx >= m7Idx && stepCountByQuest.has('boat')) {
+    if (m7Idx >= 0 && maxMainIdx >= m7Idx && hasQuest('boat')) {
       quest.add('boat');
     }
 
     // 任务完成闭包：已推导完成的任务同步补齐其全部流程步骤与对应速通节点。
     for (const qid of quest) {
-      const count = stepCountByQuest.get(qid) || 0;
+      const count = getStepCount(qid);
       for (let i = 0; i < count; i++) qstep.add(`${qid}:${i}`);
-      for (const sid of (speedrunByQuest.get(qid) || [])) speedrun.add(sid);
+      for (const sid of getSpeedrunStepsForQuest(qid)) speedrun.add(sid);
     }
 
     return { quest, qstep, collect, speedrun };
@@ -437,7 +455,7 @@
     notify();
 
     try {
-      const params = new URLSearchParams({ id: query });
+      const params = new URLSearchParams({ id: query, _t: String(Date.now()) });
       if (force) params.set('force', '1');
       const res = await fetch(`${API_PATH}?${params.toString()}`, {
         method: 'GET',
@@ -516,6 +534,9 @@
       };
       state = next;
       saveToStorage(state);
+      if (!sameAccount && typeof window !== 'undefined') {
+        window.PBZProgress?.clearAllSuppressed?.();
+      }
       syncing = false;
       errorMsg = '';
       errorCode = '';
@@ -608,6 +629,9 @@
     lastAutoAttemptAt = 0;
     state = emptyState();
     saveToStorage(state);
+    if (typeof window !== 'undefined') {
+      window.PBZProgress?.clearAllSuppressed?.();
+    }
     notify();
   }
 

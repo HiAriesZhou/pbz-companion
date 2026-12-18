@@ -655,10 +655,10 @@ window.PBZOverview = (() => {
         <div class="ov-sec-head">
           <div>
             <h3>跨设备同步 · ${esc(active.name)}</h3>
-            <p class="ov-sec-desc">将当前存档压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。分享链接不包含 Steam 账号绑定，换设备在影境藏经阁重新输入标识即可恢复。</p>
+            <p class="ov-sec-desc">将当前存档的手动进度压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。仅包含本档手动勾选进度，不包含 Steam 账号绑定与自动推算项（换设备在影境藏经阁重新绑定即可恢复推算）。</p>
           </div>
         </div>
-        <p class="ov-hint-line">「${esc(active.name)}」暂无勾选进度；勾选任意任务、流程步骤、收集品、速通步骤、成就或资料库已阅后，会自动生成同步短链接与离线二维码。</p>
+        <p class="ov-hint-line">「${esc(active.name)}」暂无手动勾选进度；手动勾选任意任务、流程步骤、收集品、速通步骤、成就或资料库已阅后，会自动生成同步短链接与离线二维码。</p>
         ${syncNoticeHtml}
       </section>`;
     }
@@ -666,7 +666,7 @@ window.PBZOverview = (() => {
       <div class="ov-sec-head">
         <div>
           <h3>跨设备同步 · ${esc(active.name)}</h3>
-          <p class="ov-sec-desc">将当前存档压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。分享链接不包含 Steam 账号绑定，换设备在影境藏经阁重新输入标识即可恢复。</p>
+          <p class="ov-sec-desc">将当前存档的手动进度压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。仅包含本档手动勾选进度，不包含 Steam 账号绑定与自动推算项（换设备在影境藏经阁重新绑定即可恢复推算）。</p>
         </div>
         <span class="ov-count">${info.charLength} 字符</span>
       </div>
@@ -715,7 +715,7 @@ window.PBZOverview = (() => {
         <div class="ov-sec-head">
           <div>
             <h3>当前存档快照 · ${esc(active.name)}</h3>
-            <p class="ov-sec-desc">所有勾选均保存在本机浏览器 localStorage，清理浏览器前建议额外导出 JSON 备份文件。</p>
+            <p class="ov-sec-desc">仅导出本档手动勾选进度（不含 Steam 账号绑定与自动推算项）；数据保存在本机浏览器 localStorage，清理浏览器前建议额外导出 JSON 备份文件。</p>
           </div>
         </div>
         <div class="ov-snap-stats">
@@ -876,7 +876,15 @@ window.PBZOverview = (() => {
       return;
     }
     slotNameDraft = '';
-    slotNotice = { ok: true, text: clone ? `已复制并切换至「${res.slot.name}」。` : `已新建并切换至空白存档「${res.slot.name}」。` };
+    const steamBound = Boolean(window.PBZSteam?.getState?.().bound);
+    slotNotice = {
+      ok: true,
+      text: clone
+        ? `已复制并切换至「${res.slot.name}」。`
+        : steamBound
+          ? `已新建并切换至独立空白存档「${res.slot.name}」（默认不叠加 Steam 全局成就）。`
+          : `已新建并切换至空白存档「${res.slot.name}」。`
+    };
     notifySlotChanged(`已切换存档：${res.slot.name}`);
   }
 
@@ -1338,9 +1346,11 @@ window.PBZOverview = (() => {
       const focusable = [...modalEl.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea,input:not([hidden]),[tabindex]:not([tabindex="-1"])')]
         .filter(el => el.getClientRects().length);
       if (!focusable.length) return;
+      const toastBtn = document.querySelector('#toast.show:not([hidden]) [data-toast-action]:not(:disabled)');
+      const visibleToast = toastBtn && toastBtn.getClientRects().length ? toastBtn : null;
       const first = focusable[0], last = focusable.at(-1);
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); (visibleToast || last).focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); (visibleToast || first).focus(); }
     });
   }
 

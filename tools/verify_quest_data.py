@@ -342,6 +342,22 @@ class QuestDataTests(unittest.TestCase):
         emitted = (self.root / 'dist' / 'data' / 'quests.js').read_text(encoding='utf-8')
         self.assertIn('["m8","chaos","path"', emitted)
         self.assertIn('["m8","mindseal","path"', emitted)
+        self.assertIn('const PREREQ_RULES=', emitted)
+
+    def test_prereq_rules_validation_rejects_bad_refs_and_cycles(self):
+        # 1. 排除边指向不存在的连线时拒绝构建
+        self.mutate_quests(lambda d: d['prereqRules']['excludedLinks'].append('m1:m9'))
+        self.assert_build_rejected('excludedLinks', 'm1:m9')
+
+        # 2. 补充严格前置引入环（m3 -> m1 与主线 m1 -> m2 -> m3 成环）时拒绝构建
+        self.setUp()
+        self.mutate_quests(lambda d: d['prereqRules']['extraStrict'].append(['m3', 'm1']))
+        self.assert_build_rejected('循环前置依赖')
+
+        # 3. 区域入口指向不存在的任务 ID 时拒绝构建
+        self.setUp()
+        self.mutate_quests(lambda d: d['prereqRules']['regionEntry'].__setitem__('252', 'missing-quest'))
+        self.assert_build_rejected('regionEntry', 'missing-quest')
 
     def test_compendium_data_emitted_and_validated(self):
         result = self.build()
