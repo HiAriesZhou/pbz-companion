@@ -89,7 +89,8 @@
   user-select:none;outline:none;
   transition:color 220ms ease,transform 140ms cubic-bezier(.22,1,.36,1);
 }
-.cp-tabs button:hover{color:#e7dfcf}
+.cp-tabs button:hover:not(:disabled){color:#e7dfcf;background:transparent}
+.cp-tabs button.active:hover:not(:disabled){color:#fbf4e3;background:transparent}
 .cp-tabs button:active{transform:scale(.965)}
 .cp-tabs button:focus-visible{box-shadow:0 0 0 2px rgba(232,203,146,.55)}
 .cp-tab-short{display:none}
@@ -117,7 +118,7 @@
 
 /* 内容区：3 面板纯 GPU 物理横滑轨道 */
 .cp-body{
-  flex:1;min-height:0;overflow:hidden;position:relative;
+  flex:1;min-height:0;overflow:hidden;overflow:clip;position:relative;
   display:flex;flex-direction:column;
 }
 .cp-track{
@@ -178,7 +179,7 @@
 
 /* ============ 板块一：成就规划 ============ */
 .cp-ach-hero{
-  padding:12px 14px;border-radius:10px;display:flex;flex-direction:column;gap:10px;
+  padding:12px 14px;border-radius:10px;display:flex;flex-direction:column;
   flex-shrink:0;
   background:
     radial-gradient(circle at 100% 0%,rgba(26,159,255,.12),transparent 50%),
@@ -259,10 +260,10 @@
 .cp-rules-btn[aria-expanded="true"] .cp-rules-chev{transform:rotate(180deg);opacity:1}
 
 .cp-ach-rules-collapse{
-  display:grid;grid-template-rows:0fr;opacity:0;
-  transition:grid-template-rows .26s cubic-bezier(.22,1,.36,1),opacity .2s ease;
+  display:grid;grid-template-rows:0fr;opacity:0;margin-top:0;
+  transition:grid-template-rows .26s cubic-bezier(.22,1,.36,1),opacity .2s ease,margin-top .26s cubic-bezier(.22,1,.36,1);
 }
-.cp-ach-rules-collapse.open{grid-template-rows:1fr;opacity:1}
+.cp-ach-rules-collapse.open{grid-template-rows:1fr;opacity:1;margin-top:10px}
 .cp-ach-rules-inner{overflow:hidden}
 .cp-ach-rules-panel{
   display:flex;flex-direction:column;gap:8px;
@@ -277,7 +278,7 @@
 .cp-ach-note{font-size:11.5px;color:var(--mute);line-height:1.55}
 
 .cp-steam-bar{
-  padding-top:9px;border-top:1px solid rgba(255,250,236,.08);
+  margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,250,236,.08);
   display:flex;flex-direction:column;gap:6px;
 }
 .cp-steam-form{
@@ -347,7 +348,6 @@
 }
 .cp-steam-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cp-steam-acts .cp-pill{min-height:30px;padding:0 10px;font-size:11.5px}
-.cp-steam-hint{font-size:11px;color:#8e969c;line-height:1.5}
 .cp-steam-help{
   font-size:11.5px;color:#a8b2b9;line-height:1.55;
 }
@@ -941,13 +941,19 @@
     padding:7px 8px;overflow-x:visible;
   }
   .cp-tabs button{
-    justify-content:center;padding:0 5px;font-size:11.5px;gap:3px;min-width:0;
+    justify-content:center;padding:0 5px;font-size:11.5px;gap:3px;min-width:0;overflow:hidden;
   }
   .cp-tabs button .ico{display:none}
   .cp-tab-long{display:none}
   .cp-tab-short{display:inline}
   .cp-ach-meter-head strong{font-size:14.5px}
   .cp-rules-btn{padding:4px 8px 4px 6px;gap:5px;font-size:11px}
+}
+
+@media(max-width:360px){
+  .cp-tabs{gap:3px;padding:6px}
+  .cp-tabs button{padding:0 3px;font-size:11px;gap:2px}
+  .cp-tab-badge{font-size:9.5px;padding:1px 4px}
 }
 
 @media(prefers-reduced-motion:reduce){
