@@ -163,7 +163,7 @@ window.PBZSearch = (() => {
           badge: '成就',
           badgeClass: 't-item',
           regionId: a.region || 0,
-          regionName: `藏经阁 · ${cName}`,
+          regionName: `攻略档案 · ${cName}`,
           sub: a.missable ? `易错过 · ${cond}` : cond,
           warning: Boolean(a.missable),
           titleLower: `${a.name} ${en} ${api}`.toLowerCase(),

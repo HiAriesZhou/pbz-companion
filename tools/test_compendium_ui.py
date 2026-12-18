@@ -28,9 +28,14 @@ def page(browser: Browser) -> Iterator[Page]:
         assert not errors, errors
 
 
-def open_compendium(page: Page) -> None:
+def open_compendium(page: Page, tab: str | None = None) -> None:
     page.locator("#compendium-btn").click()
     expect(page.locator("#compendium-modal")).to_be_visible()
+    if tab:
+        btn = page.locator(f'#compendium-modal [data-cp-tab="{tab}"]')
+        if btn.get_attribute("aria-selected") != "true":
+            btn.click()
+            page.wait_for_timeout(520)
 
 
 def test_tab_pill_animates_mid_flight_from_rest(page: Page) -> None:
@@ -40,7 +45,7 @@ def test_tab_pill_animates_mid_flight_from_rest(page: Page) -> None:
     samples = page.evaluate(
         """() => new Promise(resolve => {
           const pill = document.querySelector('#compendium-modal .cp-tabs-indicator');
-          const startBtn = document.querySelector('#compendium-modal [data-cp-tab="achievements"]');
+          const startBtn = document.querySelector('#compendium-modal [data-cp-tab="journey"]');
           const targetBtn = document.querySelector('#compendium-modal [data-cp-tab="lore"]');
           const parseX = el => {
             const m = getComputedStyle(el).transform.match(/matrix\\([^,]+,[^,]+,[^,]+,[^,]+,\\s*([\\d.-]+)/);
@@ -105,7 +110,7 @@ def test_mid_slide_tab_focus_does_not_corrupt_body_scroll_left(page: Page) -> No
 
 
 def test_search_auto_expand_cards_can_collapse_and_preserve_focus(page: Page) -> None:
-    open_compendium(page)
+    open_compendium(page, "achievements")
 
     ach_target = page.evaluate(
         """() => {
@@ -183,29 +188,39 @@ def test_first_open_with_target_id_expands_achievement(page: Page) -> None:
 
 
 def test_roving_tabindex_arrow_keys_and_reveal_focus(page: Page) -> None:
+    page.locator("#spoiler-btn").click()
+    expect(page.locator("#atlas")).to_have_attribute("data-spoiler-free", "true")
     open_compendium(page)
+
+    journey_tab = page.locator('#compendium-modal [data-cp-tab="journey"]')
     ach_tab = page.locator('#compendium-modal [data-cp-tab="achievements"]')
+    archive_tab = page.locator('#compendium-modal [data-cp-tab="archive"]')
     builds_tab = page.locator('#compendium-modal [data-cp-tab="builds"]')
     lore_tab = page.locator('#compendium-modal [data-cp-tab="lore"]')
 
-    expect(ach_tab).to_have_attribute("tabindex", "0")
+    expect(journey_tab).to_have_attribute("tabindex", "0")
+    expect(ach_tab).to_have_attribute("tabindex", "-1")
+    expect(archive_tab).to_have_attribute("tabindex", "-1")
     expect(builds_tab).to_have_attribute("tabindex", "-1")
     expect(lore_tab).to_have_attribute("tabindex", "-1")
 
-    ach_tab.focus()
+    journey_tab.focus()
     page.keyboard.press("ArrowRight")
-    expect(builds_tab).to_have_attribute("aria-selected", "true")
-    expect(builds_tab).to_have_attribute("tabindex", "0")
-    expect(ach_tab).to_have_attribute("tabindex", "-1")
+    expect(ach_tab).to_have_attribute("aria-selected", "true")
+    expect(ach_tab).to_have_attribute("tabindex", "0")
+    expect(journey_tab).to_have_attribute("tabindex", "-1")
 
     page.keyboard.press("End")
     expect(lore_tab).to_have_attribute("aria-selected", "true")
     expect(lore_tab).to_have_attribute("tabindex", "0")
 
     page.keyboard.press("Home")
-    expect(ach_tab).to_have_attribute("aria-selected", "true")
+    expect(journey_tab).to_have_attribute("aria-selected", "true")
 
-    page.locator("#compendium-modal [data-cp-spoiler]").click()
+    page.keyboard.press("ArrowRight")
+    expect(ach_tab).to_have_attribute("aria-selected", "true")
+    page.wait_for_timeout(520)
+
     reveal_btn = page.locator("#cp-ach-list [data-ach-reveal]").first
     expect(reveal_btn).to_be_visible()
     target_id = reveal_btn.get_attribute("data-ach-reveal")
@@ -253,7 +268,7 @@ def test_hover_transparency_single_gap_and_narrow_mobile_tabs(browser: Browser) 
     with browser.new_context(viewport={"width": 1280, "height": 860}) as context:
         page = context.new_page()
         page.goto(URL)
-        open_compendium(page)
+        open_compendium(page, "achievements")
 
         builds_tab = page.locator('#compendium-modal [data-cp-tab="builds"]')
         builds_tab.hover()
@@ -299,15 +314,17 @@ def test_hover_transparency_single_gap_and_narrow_mobile_tabs(browser: Browser) 
               });
             }"""
         )
+        assert len(overflow_report) == 5
         for row in overflow_report:
             assert row["scrollW"] <= row["clientW"] + 1, row
             assert row["rightOverflow"] <= 1, row
 
 
 def test_modal_close_buttons_use_icon_and_escape_key_still_closes(page: Page) -> None:
+    expect(page.locator("#overview-btn")).to_have_count(0)
+    expect(page.locator("#overview-modal")).to_have_count(0)
     modals = [
         ("#search-btn", "#search-modal", "#search-close"),
-        ("#overview-btn", "#overview-modal", "#overview-close"),
         ("#compendium-btn", "#compendium-modal", "#compendium-close"),
     ]
     for trigger_sel, modal_sel, close_sel in modals:
@@ -329,4 +346,57 @@ def test_modal_close_buttons_use_icon_and_escape_key_still_closes(page: Page) ->
         expect(modal).to_be_visible()
         close_btn.click()
         expect(modal).to_be_hidden()
+
+
+def test_unified_archive_hub_and_canvas_simplification(page: Page) -> None:
+    # 画布已移除重复的独立手札按钮、常驻 GitHub 胶囊和冗余全图文字
+    expect(page.locator("#overview-btn")).to_have_count(0)
+    expect(page.locator("#github-link")).to_have_count(0)
+    expect(page.locator("#tools #home svg use")).to_have_attribute("href", "#ico-recenter")
+    assert (page.locator("#tools #home").inner_text() or "").strip() == ""
+
+    # 顶栏统一防剧透按钮常驻可见且跨模式可用
+    expect(page.locator("#spoiler-btn")).to_be_visible()
+    expect(page.locator("#legend")).to_be_visible()
+    page.locator('#modes [data-mode="speedrun"]').click()
+    expect(page.locator("#legend")).to_be_hidden()
+    expect(page.locator("#spoiler-btn")).to_be_visible()
+    page.locator('#modes [data-mode="quest"]').click()
+    expect(page.locator("#legend")).to_be_visible()
+
+    # G 键开关红线与结局，B 键开关 Steam 全成就
+    page.keyboard.press("g")
+    expect(page.locator("#compendium-modal")).to_be_visible()
+    expect(page.locator('#compendium-modal [data-cp-tab="journey"]')).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#compendium-modal .modal-gh-link")).to_be_visible()
+    expect(page.locator("#compendium-modal [data-cp-spoiler]")).to_have_count(0)
+
+    # 头部存档胶囊点击切至「存档与进度 -> 多周目存档与备份」
+    page.locator("#compendium-modal [data-ov-open-slots]").click()
+    expect(page.locator('#compendium-modal [data-cp-tab="archive"]')).to_have_attribute("aria-selected", "true")
+    expect(page.locator('#compendium-modal [data-ov-tab="backup"]')).to_have_attribute("aria-selected", "true")
+
+    # 编辑存档名称时按 Esc 仅取消重命名，不关闭外层模态窗；再按一次 Esc 才关闭
+    page.locator("#compendium-modal [data-ov-slot-edit]").first.click()
+    edit_input = page.locator("#ov-slot-edit-name")
+    expect(edit_input).to_be_visible()
+    edit_input.focus()
+    page.keyboard.press("Escape")
+    expect(edit_input).to_have_count(0)
+    expect(page.locator("#compendium-modal")).to_be_visible()
+
+    # 按 B 切至成就，再按 B 关闭弹窗
+    page.keyboard.press("Escape")
+    expect(page.locator("#compendium-modal")).to_be_hidden()
+    page.keyboard.press("b")
+    expect(page.locator("#compendium-modal")).to_be_visible()
+    expect(page.locator('#compendium-modal [data-cp-tab="achievements"]')).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("b")
+    expect(page.locator("#compendium-modal")).to_be_hidden()
+
+    # 兼容旧版深链别名（backup -> archive/backup）
+    page.goto(URL + "#compendium=backup")
+    expect(page.locator("#compendium-modal")).to_be_visible()
+    expect(page.locator('#compendium-modal [data-cp-tab="archive"]')).to_have_attribute("aria-selected", "true")
+    expect(page.locator('#compendium-modal [data-ov-tab="backup"]')).to_have_attribute("aria-selected", "true")
 

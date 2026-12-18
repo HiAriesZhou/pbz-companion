@@ -13,9 +13,6 @@ def choose_layer(page, kind):
     button = page.locator(f'#legend [data-lg-kind="{kind}"]')
     if button.get_attribute('aria-pressed') == 'true':
         return
-    toggle = page.locator('#legend [data-lg-toggle]')
-    if toggle.get_attribute('aria-expanded') == 'false':
-        toggle.click()
     button.click()
 
 
@@ -450,18 +447,22 @@ def check_navigation_layout(page, output):
         page.set_viewport_size({'width': width, 'height': height})
         page.reload()
         page.get_by_role('heading', name='红绿灯 《影之刃零》江湖指南', exact=True).wait_for()
-        assert page.locator('.brand-slogan').inner_text() == '刀锋所向，皆有迹可循'
+        assert page.locator('.brand-slogan').count() == 0
         assert page.locator('.brand-mark').evaluate('img => img.complete && img.naturalWidth > 0'), width
         nav = page.locator('#modes')
-        assert nav.get_by_role('button').all_text_contents() == ['任务', '速通', '全收集']
-        assert page.locator('[data-open-codex],#codex').count() == 0
+        expected_modes = ['任务', '速通', '收集'] if width <= 650 else ['地图任务', '速通路线', '点位收集']
+        assert [t.strip() for t in nav.get_by_role('button').all_inner_texts()] == expected_modes, width
+        assert page.locator('[data-open-codex],#codex,#overview-btn,#github-link').count() == 0
         bounds = nav.bounding_box()
         assert page.locator('#filters,#modebar').count() == 0
         assert page.evaluate('''() => {
             const brand = document.querySelector('.site-brand').getBoundingClientRect();
-            return brand.right <= $('modes').getBoundingClientRect().left;
+            const modes = $('modes').getBoundingClientRect();
+            const util = $('utility-bar').getBoundingClientRect();
+            return brand.left >= 0 && brand.right <= modes.left + 1 && modes.right <= util.left + 1 && util.right <= window.innerWidth - 4;
         }'''), width
         assert page.locator('#legend').is_visible()
+        assert page.locator('#spoiler-btn').is_visible()
         assert page.locator('[data-lg-kind="全部"]').count() == 1
         all_tasks = page.locator('[data-lg-kind="全部"]')
         all_tasks.click()
@@ -475,6 +476,7 @@ def check_navigation_layout(page, output):
             assert nav.bounding_box() == bounds, (width, mode)
             assert page.locator('[data-open-codex],#codex').count() == 0
             assert page.locator('#legend').is_hidden()
+            assert page.locator('#spoiler-btn').is_visible()
             toggle = page.locator(f'#mode-panel {option}')
             was_pressed = toggle.get_attribute('aria-pressed')
             toggle.click()
@@ -741,8 +743,6 @@ def check_collect_sites(page, output):
         assert page.locator('.collect-site-line').count() == 20
         if width == 320:
             treasure.click()
-            assert page.locator('#legend [data-lg-toggle]').get_attribute('aria-expanded') == 'false'
-            page.locator('#legend [data-lg-toggle]').click()
             page.locator('#legend [data-lg-kind="主线"]').click()
             assert page.locator('#legend [data-lg-kind="主线"]').get_attribute('aria-pressed') == 'true'
 
@@ -914,17 +914,13 @@ def run(output: Path) -> None:
             page.reload()
             page.locator('[data-lg-kind="全部"]').click()
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-            pills = page.locator('#legend .f-kind').evaluate_all('''xs => xs.map(x => {
+            pills = page.locator('#legend .lg-pill:visible').evaluate_all('''xs => xs.map(x => {
                 const {width, height} = x.getBoundingClientRect();
                 const style = getComputedStyle(x);
-                return {width, height, radius: style.borderRadius, fits: x.scrollWidth <= x.clientWidth,
-                    wide: x.hasAttribute('data-lg-lights') || x.hasAttribute('data-lg-spoiler')};
+                return {width, height, radius: style.borderRadius, fits: x.scrollWidth <= x.clientWidth + 1};
             })''')
-            assert len(pills) == 8 and all(p['fits'] for p in pills), (width, pills)
-            for wide, count in [(False, 6), (True, 2)]:
-                group = [p for p in pills if p['wide'] == wide]
-                assert len(group) == count and all(p['width'] > 0 for p in group), (width, group)
-                assert len({(round(p['width']), p['height'], p['radius']) for p in group}) == 1, (width, group)
+            assert len(pills) == 7 and all(p['fits'] and p['width'] > 0 and p['height'] >= 22 for p in pills), (width, pills)
+            assert len({(round(p['height']), p['radius']) for p in pills}) == 1, (width, pills)
             if width <= 650:
                 assert page.locator('.nameplate').count() == 0
                 blocked = page.evaluate('''() => {
@@ -937,7 +933,7 @@ def run(output: Path) -> None:
                         if (!b.width || !b.height || getComputedStyle(el).visibility === 'hidden') return false;
                         return a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
                     });
-                    const overlap = ['#map-dock','#tools','#utility-bar','#modes','.site-brand','#legend','#mode-panel'].some(hit);
+                    const overlap = ['#map-dock','#tools','#top-hud','#legend','#mode-panel'].some(hit);
                     const off = a.left < 0 || a.right > innerWidth + 1 || a.top < 0 || a.bottom > innerHeight + 1;
                     toast.hidden = true;
                     toast.textContent = '';
@@ -947,12 +943,10 @@ def run(output: Path) -> None:
                 if width == 390:
                     page.evaluate("pick(quests.find(q => q.kind === '主线').id)")
                     assert page.locator('#popup').is_visible()
-                    page.locator('[data-lg-toggle]').click()
-                    assert page.locator('#legend [data-lg-spoiler]').evaluate('''el => {
+                    assert page.locator('#spoiler-btn').evaluate('''el => {
                         const r = el.getBoundingClientRect();
                         return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
                     }''')
-                    page.locator('[data-lg-toggle]').click()
                     page.keyboard.press('Escape')
                 check_regions(page)
                 page.screenshot(path=output / f'quest-overview-{width}.png')
@@ -1035,7 +1029,7 @@ def run(output: Path) -> None:
         check_collect_location_label(page)
         check_navigation_layout(page, output)
 
-        # 常驻图例卡片、交互筛选、折叠与键盘操作
+        # 轻量胶囊筛选条、交互筛选与键盘操作
         page.set_viewport_size({'width': 1280, 'height': 800})
         page.locator('#modes [data-mode="quest"]').click()
         page.locator('#home').click()
@@ -1045,15 +1039,15 @@ def run(output: Path) -> None:
         page.keyboard.press('Escape')
         assert page.locator('#legend').is_visible()
         assert page.locator('#legend a').count() == 0
-        assert page.locator('#legend').get_by_role('button', name='收集', exact=True).count() == 1
-        assert page.locator('#modes').get_by_role('button', name='全收集', exact=True).count() == 1
+        assert page.locator('#legend [data-lg-kind="收集"]').inner_text().strip() == '寻宝'
+        assert page.locator('#modes [data-mode="collect"]').inner_text().strip() == '点位收集'
         legend_text = page.locator('#legend').inner_text()
-        for label in ('图例', '任务', '状态', '主线', '迷局', '异闻', '收集', '已完成', '定位'):
+        for label in ('全部', '主线', '迷局', '异闻', '寻宝', '隐已完成', '关口灯'):
             assert label in legend_text, label
-        for removed in ('关系', '物品', '脉络', '材料', '线索', '通路', '结局'):
+        for removed in ('关系', '物品', '脉络', '材料', '线索', '通路', '结局', '定位', '防剧透'):
             assert removed not in legend_text, removed
 
-        # 1) 图例点击任务分类切图层，再点回全部
+        # 1) 筛选条点击任务分类切图层，再点回全部
         page.locator('#legend [data-lg-kind="迷局"]').click()
         assert page.locator('#legend [data-lg-kind="迷局"]').get_attribute('aria-pressed') == 'true'
         page.locator('#legend [data-lg-kind="迷局"]').click()
@@ -1066,7 +1060,7 @@ def run(output: Path) -> None:
         assert page.get_by_role('button', name='脉络', exact=True).count() == 1
         page.locator('#clear').click()
 
-        # 3) 图例点击「已完成」隐藏已勾选任务
+        # 3) 筛选条点击「隐已完成」隐藏已勾选任务，并显示行内「复位」按钮
         before_nodes = page.locator('.qnode').count()
         page.locator('.qnode[data-pick="m1"] text').click()
         if page.locator('#popup .p-done[data-done="m1"]').get_attribute('aria-pressed') != 'true':
@@ -1074,40 +1068,22 @@ def run(output: Path) -> None:
         page.locator('#clear').click()
         page.locator('#legend [data-lg-done]').click()
         assert page.locator('#legend [data-lg-done]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('#legend [data-lg-clear]').is_visible()
         assert page.locator('.qnode').count() < before_nodes
-        page.locator('#legend [data-lg-done]').click()
+        page.locator('#legend [data-lg-clear]').click()
+        assert page.locator('#legend [data-lg-done]').get_attribute('aria-pressed') == 'false'
         assert page.locator('.qnode').count() == before_nodes
 
-        # 4) 图例固定宽度平滑上下收起与展开，详情窗顶距自动跟随，且选中地名/脉络无下划线
+        # 4) 宽屏右侧详情窗释放顶部空间（top ≈ 64px），中等桌面端自动避让筛选条，且选中地名/脉络无下划线
         page.locator('.area-label[data-r="254"] text').click()
         assert page.evaluate("getComputedStyle(document.querySelector('.area-current text')).textDecorationLine") == 'none'
         page.screenshot(path=output / 'region-current-1280.png')
         page.locator('.qnode[data-pick="m8"] text').click()
-        page.set_viewport_size({'width': 900, 'height': 800})
-        page.wait_for_function('size.w === 900')
+        page.wait_for_function("Math.abs(document.querySelector('#popup').getBoundingClientRect().top - 64) <= 2")
+        page.set_viewport_size({'width': 1100, 'height': 800})
+        page.wait_for_function("size.w === 1100 && document.querySelector('#popup').getBoundingClientRect().top >= document.querySelector('#legend').getBoundingClientRect().bottom + 6")
         page.set_viewport_size({'width': 1280, 'height': 800})
-        page.wait_for_function("size.w === 1280 && Math.abs(document.querySelector('#popup').getBoundingClientRect().top - document.querySelector('#legend').getBoundingClientRect().bottom - 12) < 2")
-        expanded_box = page.locator('#legend').bounding_box()
-        expanded_head = page.locator('#legend .lg-head').bounding_box()
-        page.locator('#legend [data-lg-toggle]').click()
-        page.evaluate("() => Promise.all(document.getElementById('legend').getAnimations({subtree:true}).map(a=>a.finished))")
-        page.wait_for_function("() => document.getElementById('lg-body').getBoundingClientRect().height < 1")
-        assert page.evaluate("document.getElementById('lg-body').inert === true")
-        collapsed_box = page.locator('#legend').bounding_box()
-        collapsed_head = page.locator('#legend .lg-head').bounding_box()
-        assert abs(collapsed_box['width'] - expanded_box['width']) < .5, (expanded_box, collapsed_box)
-        assert abs(collapsed_box['x'] - expanded_box['x']) < .5 and abs(collapsed_box['y'] - expanded_box['y']) < .5
-        assert abs(collapsed_head['y'] - expanded_head['y']) < .5
-        assert collapsed_box['height'] < expanded_box['height'] - 60, (expanded_box, collapsed_box)
-        popup_box = page.locator('#popup').bounding_box()
-        assert abs(popup_box['y'] - (collapsed_box['y'] + collapsed_box['height'] + 12)) <= 2, (collapsed_box, popup_box)
-        page.screenshot(path=output / 'legend-collapsed-1280.png')
-        page.locator('#legend [data-lg-toggle]').click()
-        page.evaluate("() => Promise.all(document.getElementById('legend').getAnimations({subtree:true}).map(a=>a.finished))")
-        page.wait_for_function("() => document.getElementById('lg-body').getBoundingClientRect().height > 60")
-        assert page.evaluate("document.getElementById('lg-body').inert === false")
-        reexpanded_box = page.locator('#legend').bounding_box()
-        assert abs(reexpanded_box['width'] - expanded_box['width']) < .5, (expanded_box, reexpanded_box)
+        page.wait_for_function("size.w === 1280 && Math.abs(document.querySelector('#popup').getBoundingClientRect().top - 64) <= 2")
         page.locator('#popup [data-thread-toggle]').click()
         assert page.evaluate("getComputedStyle(document.querySelector('.thread-list button[aria-current=\"true\"]')).textDecorationLine") == 'none'
         page.locator('#home').click()

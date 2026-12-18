@@ -45,10 +45,18 @@
 
 .cp-tabs{
   position:relative;z-index:1;
-  display:flex;align-items:center;gap:6px;padding:8px 16px;
+  display:flex;align-items:center;gap:5px;padding:8px 16px;
   isolation:isolate;overflow-x:auto;scrollbar-width:none;
 }
 .cp-tabs::-webkit-scrollbar{display:none}
+.cp-tab-group-label{
+  flex:none;font-size:10.5px;font-weight:700;letter-spacing:.08em;
+  color:#7e878e;padding:0 3px 0 2px;user-select:none;pointer-events:none;
+}
+.cp-tab-group-sep{
+  flex:none;width:1px;height:18px;margin:0 4px;
+  background:rgba(207,169,104,.22);pointer-events:none;
+}
 
 .cp-tabs-ghost{
   position:absolute;z-index:1;top:0;left:0;height:34px;border-radius:99px;
@@ -116,7 +124,7 @@
   transform:scale(1.04);
 }
 
-/* 内容区：3 面板纯 GPU 物理横滑轨道 */
+/* 内容区：5 面板纯 GPU 物理横滑轨道 */
 .cp-body{
   flex:1;min-height:0;overflow:hidden;overflow:clip;position:relative;
   display:flex;flex-direction:column;
@@ -894,6 +902,11 @@
 .cp-wiki-backdrop{display:none}
 
 /* ============ 响应式适配 ============ */
+@media(max-width:960px){
+  .cp-tab-group-label{display:none}
+  .cp-tabs{gap:4px;padding:8px 12px}
+  .cp-tabs button{padding:0 10px;font-size:12px}
+}
 @media(max-width:900px){
   .cp-rm-strip,.cp-pillars{grid-template-columns:1fr}
   .cp-build-grid,.cp-arsenal-grid{grid-template-columns:1fr}
@@ -904,9 +917,9 @@
   #compendium-modal{padding:8px}
   .cp-box{height:100%;border-radius:10px}
   .cp-head{padding:10px 12px}
+  .cp-tab-group-sep,.cp-tab-badge{display:none}
   .cp-tabs{padding:7px 8px;gap:4px}
   .cp-tabs button{padding:0 9px;font-size:11.5px;gap:4px}
-  .cp-tab-badge{font-size:10px;padding:1px 5px}
   .cp-slide{padding:11px 12px 18px;gap:10px}
   .cp-slide-wiki{padding:0;gap:0}
   .cp-rm-focus-bar{flex-direction:column;align-items:flex-start;gap:6px}
@@ -937,11 +950,11 @@
 
 @media(max-width:560px){
   .cp-tabs{
-    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;
-    padding:7px 8px;overflow-x:visible;
+    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;
+    padding:6px 8px;overflow-x:visible;
   }
   .cp-tabs button{
-    justify-content:center;padding:0 5px;font-size:11.5px;gap:3px;min-width:0;overflow:hidden;
+    justify-content:center;padding:0 3px;font-size:11.5px;gap:2px;min-width:0;overflow:hidden;
   }
   .cp-tabs button .ico{display:none}
   .cp-tab-long{display:none}
@@ -951,9 +964,8 @@
 }
 
 @media(max-width:360px){
-  .cp-tabs{gap:3px;padding:6px}
-  .cp-tabs button{padding:0 3px;font-size:11px;gap:2px}
-  .cp-tab-badge{font-size:9.5px;padding:1px 4px}
+  .cp-tabs{gap:3px;padding:5px 6px}
+  .cp-tabs button{padding:0 2px;font-size:11px}
 }
 
 @media(prefers-reduced-motion:reduce){
