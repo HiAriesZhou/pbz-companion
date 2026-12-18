@@ -30,8 +30,16 @@ def page(browser: Browser) -> Iterator[Page]:
 
 
 def enable(page: Page) -> None:
-    page.locator("[data-lg-spoiler]").click()
+    page.locator("#spoiler-btn").click()
     expect(page.locator("#atlas")).to_have_attribute("data-spoiler-free", "true")
+
+
+def open_archive(page: Page, tab: str = "journey") -> None:
+    page.locator("#compendium-btn").click()
+    expect(page.locator("#compendium-modal")).to_be_visible()
+    btn = page.locator(f'#compendium-modal [data-cp-tab="{tab}"]')
+    if btn.get_attribute("aria-selected") != "true":
+        btn.click()
 
 
 def test_map_and_future_quest(page: Page) -> None:
@@ -129,9 +137,9 @@ def test_rollback_clears_sidebar_location(page: Page) -> None:
     page.goto(URL + "#quest=m7")
     page.get_by_role("button", name="地点 2", exact=True).click()
     expect(page.locator("#pinbar #reopen")).to_be_visible()
-    page.locator("#overview-btn").click()
-    page.locator('#overview-body [data-ov-quest="m3"]').click()
-    page.locator("#overview-close").click()
+    open_archive(page, "journey")
+    page.locator('#compendium-modal [data-ov-quest="m3"]').click()
+    page.locator("#compendium-close").click()
     expect(page.locator("#pinbar")).to_be_hidden()
     expect(page.locator('#labels [data-pick="m7"]')).to_have_count(0)
 
@@ -140,9 +148,7 @@ def test_disabling_spoiler_restores_link_target(page: Page) -> None:
     enable(page)
     page.goto(URL + "#mode=speedrun&route=duanhun-main&step=duanhun-main-913995")
     expect(page.locator("[data-mode-reveal]")).to_be_visible()
-    page.locator("#overview-btn").click()
-    page.locator(".ov-head [data-ov-spoiler]").click()
-    page.locator("#overview-close").click()
+    page.locator("#spoiler-btn").click()
     expect(page.locator("[data-sr-route]")).to_have_value("duanhun-main")
     expect(page.locator(".sr-step.active [data-sr-done]")).to_have_attribute(
         "data-sr-done", "duanhun-main-913995"
@@ -151,7 +157,7 @@ def test_disabling_spoiler_restores_link_target(page: Page) -> None:
 
 def test_compendium_hides_unreviewed_content(page: Page) -> None:
     enable(page)
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
     ordinary = page.locator('[data-ach-card="ach-032"]')
     expect(ordinary.locator("[data-ach-reveal]")).to_be_attached()
     expect(ordinary.locator(".cp-ach-guide")).to_have_count(0)
@@ -164,22 +170,23 @@ def test_compendium_hides_unreviewed_content(page: Page) -> None:
     page.locator("[data-wiki-reveal]").click()
     expect(page.locator(".cp-spoiler-gate")).to_have_count(0)
     page.locator("#compendium-close").click()
-    page.locator("#compendium-btn").click()
-    page.locator('[data-cp-tab="lore"]').click()
+    open_archive(page, "lore")
     expect(page.locator(".cp-spoiler-gate")).to_be_visible()
 
 
 def test_journal_hides_future_region_names(page: Page) -> None:
     enable(page)
-    page.locator("#overview-btn").click()
-    body = page.locator("#overview-body")
-    expect(body.locator("[data-ov-reveal-phase]").first).to_be_visible()
-    expect(body).not_to_contain_text("枷笼山")
-    page.locator('[data-ov-tab="regions"]').click()
-    expect(body.locator('[data-ov-region="251"]')).to_be_visible()
-    expect(body.locator('[data-ov-region="258"]')).to_have_count(0)
-    page.locator('[data-ov-tab="ending"]').click()
-    expect(body).not_to_contain_text("湖心秘密")
+    open_archive(page, "journey")
+    journey_pane = page.locator('#compendium-modal [data-cp-pane="journey"]')
+    expect(journey_pane.locator("[data-ov-reveal-phase]").first).to_be_visible()
+    expect(journey_pane).not_to_contain_text("枷笼山")
+    page.locator('#compendium-modal [data-cp-tab="archive"]').click()
+    archive_pane = page.locator('#compendium-modal [data-cp-pane="archive"]')
+    expect(archive_pane.locator('[data-ov-region="251"]')).to_be_visible()
+    expect(archive_pane.locator('[data-ov-region="258"]')).to_have_count(0)
+    page.locator('#compendium-modal [data-cp-tab="journey"]').click()
+    journey_pane.locator('[data-ov-tab="ending"]').click()
+    expect(journey_pane).not_to_contain_text("湖心秘密")
 
 
 def test_mobile_collection_link_and_slot_change(page: Page) -> None:
@@ -197,10 +204,10 @@ def test_mobile_collection_link_and_slot_change(page: Page) -> None:
     panel.locator("[data-mode-reveal]").click()
     expect(panel.locator("[data-cl-row]").first).to_be_attached()
     expect(page.locator("#atlas")).to_have_attribute("data-scope", "region")
-    page.locator("#overview-btn").click()
+    page.locator("#compendium-btn").click()
     page.locator("[data-ov-open-slots]").click()
     page.locator('[data-ov-slot-create="blank"]').click()
-    page.locator("#overview-close").click()
+    page.locator("#compendium-close").click()
     expect(panel.locator("[data-mode-reveal]")).to_be_visible()
     expect(panel.locator("[data-cl-row]")).to_have_count(0)
     expect(page.locator('#areas [data-r="258"]')).to_have_count(0)
@@ -215,7 +222,7 @@ def test_other_tab_reset_conceals_revealed_task(page: Page) -> None:
     expect(page.locator("#popup .p-intro")).to_be_visible()
     other = page.context.new_page()
     other.goto(URL)
-    other.locator("#overview-btn").click()
+    other.locator("#compendium-btn").click()
     other.locator("[data-ov-open-slots]").click()
     reset = other.locator("[data-ov-reset]")
     reset.click()
@@ -255,7 +262,7 @@ def test_steam_sync_preserves_spoiler_mask_and_slot_toggle(page: Page) -> None:
         ),
     )
     enable(page)
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
     page.locator("#cp-steam-input").fill("42")
     page.locator("[data-steam-bind]").click()
 
@@ -311,7 +318,7 @@ def test_steam_sync_meta_achievement_focus_and_slot_lifecycle(page: Page) -> Non
         )
 
     page.route("**/api/steam/achievements*", handle_route)
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
 
     # 1. 绑定失败时焦点保持在 #cp-steam-input，不掉落至 body
     steam_input = page.locator("#cp-steam-input")
@@ -383,7 +390,7 @@ def test_steam_sync_ux_privacy_guide_retry_and_filter(page: Page) -> None:
 
     page.route("**/api/steam/achievements*", handle_route)
     enable(page)
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
 
     # 1. 折叠指引可展开，且同步失败重绘后保持展开
     help_details = page.locator(".cp-steam-help")
@@ -421,9 +428,7 @@ def test_steam_sync_ux_privacy_guide_retry_and_filter(page: Page) -> None:
     page.locator("[data-steam-sync]").click()
     expect(page.locator("#toast")).to_contain_text("新增 1 项（共 3/66）")
 
-    # 5. 总览跨设备同步说明明确提示不含 Steam 绑定
-    page.locator("#compendium-close").click()
-    page.locator("#overview-btn").click()
+    # 5. 跨设备同步说明明确提示不含 Steam 绑定
     page.locator("[data-ov-open-slots]").click()
     expect(page.locator(".ov-sync-sec")).to_contain_text("不包含 Steam 账号绑定")
 
@@ -457,7 +462,7 @@ def test_steam_derives_map_progress_and_preserves_unmatched(page: Page) -> None:
     page.locator("#popup .p-close").click()
 
     # 2. 绑定 Steam 并同步，检查成就计数严格为 2/66（不因倒推任务反向循环虚构未解锁成就）
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
     page.locator("#cp-steam-input").fill("42")
     page.locator("[data-steam-bind]").click()
     expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
@@ -514,7 +519,7 @@ def test_steam_derives_map_progress_and_preserves_unmatched(page: Page) -> None:
     page.locator('#modes [data-mode="quest"]').click()
 
     # 6. 开启「仅看本档进度」后，推导项全部撤回，仅保留手动项 cry；关闭后恢复
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
     page.locator("[data-steam-toggle-slot]").click()
     expect(page.locator("[data-steam-derived]")).to_have_count(0)
     page.locator("#compendium-close").click()
@@ -525,16 +530,14 @@ def test_steam_derives_map_progress_and_preserves_unmatched(page: Page) -> None:
     page.locator("#popup .p-close").click()
 
     # 恢复后验证清空本档进度彻底归零且刷新不反弹
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
     page.locator("[data-steam-toggle-slot]").click()
     expect(page.locator("[data-steam-derived]")).to_be_visible()
-    page.locator("#compendium-close").click()
 
-    page.locator("#overview-btn").click()
     page.locator("[data-ov-open-slots]").click()
     page.locator("[data-ov-reset]").click()
     page.locator("[data-ov-reset]").click()
-    page.locator("#overview-close").click()
+    page.locator("#compendium-close").click()
     page.reload()
     page.goto(URL + "#quest=m2")
     expect(page.locator('#popup .p-done[data-done="m2"]')).to_have_attribute("aria-pressed", "false")
@@ -615,7 +618,7 @@ def test_manual_prereq_cascade_and_undo(page: Page) -> None:
         )
 
     page.route("**/api/steam/achievements*", handle_steam)
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
     page.locator("#cp-steam-input").fill("42")
     page.locator("[data-steam-bind]").click()
     expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
@@ -640,10 +643,10 @@ def test_review_round1_e2e_regressions(page: Page) -> None:
     assert page.evaluate("() => !PBZModes.srDone.has('sr-pz-4') && !done.has('m6') && !done.has('m1')")
     page.locator('#modes [data-mode="quest"]').click()
 
-    # 2. 手札搜索框聚焦时，跨标签开启防剧透必须立即遮罩隐藏成就，不得因输入聚焦跳过重绘
-    page.locator("[data-lg-spoiler]").click()
+    # 2. 搜索框聚焦时，跨标签开启防剧透必须立即遮罩隐藏成就，不得因输入聚焦跳过重绘
+    page.locator("#spoiler-btn").click()
     expect(page.locator("#atlas")).to_have_attribute("data-spoiler-free", "false")
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
     search = page.locator("#cp-ach-search")
     search.focus()
     expect(page.locator('[data-ach-card="ach-002"]')).to_contain_text("逆行不逆心")
@@ -670,7 +673,7 @@ def test_review_round1_e2e_regressions(page: Page) -> None:
         )
 
     page.route("**/api/steam/achievements*", handle_steam)
-    page.locator("#compendium-btn").click()
+    open_archive(page, "achievements")
     page.locator("#cp-steam-input").fill("42")
     page.locator("[data-steam-bind]").click()
     expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
@@ -687,7 +690,7 @@ def test_review_round1_e2e_regressions(page: Page) -> None:
     page.locator("#popup .p-close").click()
 
     # 4. 联动撤销守卫 + 弹窗焦点陷阱允许 Tab 到达 Toast 撤销按钮
-    page.locator("[data-lg-spoiler]").click()
+    page.locator("#spoiler-btn").click()
     page.evaluate("() => { localStorage.clear(); }")
     page.reload()
     page.goto(URL + "#quest=m5")

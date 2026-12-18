@@ -1,4 +1,4 @@
-/* 影境藏经阁模块：Steam 全成就规划、流派构筑（BD 与武装速查）、资料库 Wiki */
+/* 攻略档案模块：红线与结局、Steam 全成就规划、存档与进度、流派构筑（BD 与武装速查）、资料库 Wiki */
 (function () {
   'use strict';
 
@@ -12,10 +12,12 @@
   const ACH_MASK_TITLE = '含剧透成就';
   const LORE_MASK_TITLE = '含剧透词条';
 
-  const TAB_ORDER = ['achievements', 'builds', 'lore'];
+  const TAB_ORDER = ['journey', 'achievements', 'archive', 'builds', 'lore'];
   const TAB_THEMES = {
+    journey: { hex: '#e27868', rgb: '226,120,104' },
     achievements: { hex: '#cfa968', rgb: '207,169,104' },
     achievementsPerfect: { hex: '#1a9fff', rgb: '26,159,255' },
+    archive: { hex: '#77c9b6', rgb: '119,201,182' },
     builds: { hex: '#e2745a', rgb: '226,116,90' },
     lore: { hex: '#56c294', rgb: '86,194,148' },
   };
@@ -29,7 +31,7 @@
 
   let ctx = null;
   let openFlag = false;
-  let activeTab = 'achievements';
+  let activeTab = 'journey';
   let achAllDone = false;
   let returnFocusEl = null;
   let lastSpoilerFree = false;
@@ -276,27 +278,36 @@
     const modal = $('compendium-modal');
     if (!modal || !ctx) return;
     const st = computeStats();
+    const ov = ctx.overview?.getBadgeStats?.();
+    const safe = isSpoilerFree();
     achAllDone = st.achTotal > 0 && st.achDone === st.achTotal;
+    const journeyBadge = modal.querySelector('[data-cp-badge="journey"]');
     const achBadge = modal.querySelector('[data-cp-badge="achievements"]');
+    const archiveBadge = modal.querySelector('[data-cp-badge="archive"]');
     const buildBadge = modal.querySelector('[data-cp-badge="builds"]');
     const loreBadge = modal.querySelector('[data-cp-badge="lore"]');
+    if (journeyBadge && ov) {
+      journeyBadge.hidden = safe;
+      journeyBadge.textContent = safe ? '' : `${ov.pillarGot}/5`;
+    }
     if (achBadge) achBadge.textContent = `${st.achDone}/${st.achTotal}`;
+    if (archiveBadge && ov) archiveBadge.textContent = `${ov.doneQuests}/${ov.totalQuests}`;
     if (buildBadge) buildBadge.textContent = `${ctx.builds.builds.length}套`;
     if (loreBadge) loreBadge.textContent = `${st.loreRead}/${st.loreTotal}`;
+
+    const slotPill = modal.querySelector('[data-ov-open-slots]');
+    if (slotPill && ov) {
+      const label = slotPill.querySelector('[data-ov-active-slot]');
+      if (label) label.textContent = ov.activeSlotName;
+      slotPill.classList.toggle('multi', Boolean(ov.multiSlots));
+      slotPill.classList.toggle('active', activeTab === 'archive');
+    }
 
     const trig = $('compendium-btn');
     if (trig) {
       trig.classList.toggle('cp-ready', achAllDone);
-      const dot = trig.querySelector('.cp-btn-count');
-      if (dot) dot.textContent = `${st.achDone}/${st.achTotal}`;
-    }
-
-    const spBtn = modal.querySelector('[data-cp-spoiler]');
-    if (spBtn) {
-      const safe = isSpoilerFree();
-      spBtn.setAttribute('aria-pressed', String(safe));
-      spBtn.classList.toggle('on', safe);
-      spBtn.querySelector('span').textContent = safe ? '防剧透：开' : '防剧透';
+      const slotName = ov?.activeSlotName || '一周目';
+      trig.title = `攻略档案 · 当前存档：${slotName} (G / B)`;
     }
 
     applyTabAccent();
@@ -600,6 +611,7 @@
     if (!TAB_ORDER.includes(nextTab)) return;
     const prevTab = activeTab;
     if (nextTab === prevTab) return;
+    if (prevTab === 'journey' || prevTab === 'archive') ctx?.overview?.onPaneLeave?.();
     setActiveTab(nextTab);
     renderBody({ animate: true, prevTab });
     if (activeTab === 'achievements') getSteamApi()?.maybeAutoSync?.();
@@ -1232,7 +1244,7 @@
               <button type="button" class="cp-pill" data-wiki-unread aria-pressed="${loreUnreadOnly}" style="min-height:24px;padding:0 8px;font-size:11px">仅看未读</button>
             </div>
           </div>
-          <div class="cp-wiki-tree" id="cp-wiki-tree" role="navigation" aria-label="藏经阁目录树">${renderWikiTree()}</div>
+          <div class="cp-wiki-tree" id="cp-wiki-tree" role="navigation" aria-label="资料库目录树">${renderWikiTree()}</div>
         </aside>
         <section class="cp-wiki-reader" id="cp-wiki-reader" aria-label="词条正文阅读器">${renderWikiReader()}</section>
       </div>
@@ -1510,7 +1522,9 @@
       activeSlide.scrollTop = 0;
     }
 
-    if (activeTab === 'achievements') {
+    if (activeTab === 'journey' || activeTab === 'archive') {
+      activeSlide.innerHTML = ctx.overview?.renderPane?.(activeTab) || '';
+    } else if (activeTab === 'achievements') {
       activeSlide.innerHTML = renderAchievementsTab();
     } else if (activeTab === 'builds') {
       activeSlide.innerHTML = renderBuildsTab();
@@ -1586,7 +1600,20 @@
     syncSpoilerRevealScope();
     const wasOpen = openFlag;
     const prevTab = activeTab;
-    if (tab === 'achievements' || tab === 'builds' || tab === 'lore') setActiveTab(tab);
+    let resolvedTab = tab;
+    if (tab === 'guardrails' || tab === 'ending') {
+      ctx.overview?.setSubTab?.(tab);
+      resolvedTab = 'journey';
+    } else if (tab === 'regions' || tab === 'backup') {
+      ctx.overview?.setSubTab?.(tab);
+      resolvedTab = 'archive';
+    }
+    if (TAB_ORDER.includes(resolvedTab)) {
+      if (wasOpen && prevTab !== resolvedTab && (prevTab === 'journey' || prevTab === 'archive')) {
+        ctx.overview?.onPaneLeave?.();
+      }
+      setActiveTab(resolvedTab);
+    }
     if (targetId) {
       if (activeTab === 'lore' && loreById.has(targetId)) {
         loreQuery = '';
@@ -1649,6 +1676,7 @@
     expandedBuilds.clear();
     collapsedBuilds.clear();
     resetSpoilerReveals();
+    ctx?.overview?.onModalClose?.();
     buildTargetId = '';
     if (modal) modal.hidden = true;
     $('compendium-body')?.replaceChildren();
@@ -1703,10 +1731,6 @@
       }
 
       if (el.id === 'compendium-close') { close(true); return; }
-      if (el.hasAttribute('data-cp-spoiler')) {
-        ctx.onToggleSpoiler?.();
-        return;
-      }
       if (el.dataset.cpTab) {
         switchTab(el.dataset.cpTab);
         return;
@@ -2080,11 +2104,13 @@
       if (!openFlag) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
+        if (ctx.overview?.handleEscape?.()) return;
         close(true);
         return;
       }
       if (e.key !== 'Tab') return;
-      const focusables = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),summary,[tabindex]:not([tabindex="-1"])')]
+      const focusables = [...modal.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea,a[href],input:not([hidden]):not(:disabled),summary,[tabindex]:not([tabindex="-1"])')]
         .filter(el => el.tabIndex >= 0 && !el.closest('[inert]') && el.getClientRects().length);
       if (!focusables.length) return;
       const toastBtn = document.querySelector('#toast.show:not([hidden]) [data-toast-action]:not(:disabled)');
@@ -2282,6 +2308,11 @@
       }
       return;
     }
+    if (activeTab === 'journey' || activeTab === 'archive') {
+      ctx.overview?.refreshPane?.(activeTab);
+      syncTabBadges();
+      return;
+    }
     if (activeTab === 'achievements') {
       refreshSteamInPlace();
       return;
@@ -2334,6 +2365,8 @@
     open,
     close,
     isOpen: () => openFlag,
+    activeTab: () => activeTab,
+    syncHeaderMeta: () => syncTabBadges(),
     refresh,
     resetSpoilerReveals,
     stats: computeStats,

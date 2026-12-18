@@ -133,6 +133,12 @@
   <symbol id="ico-close" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
     <path d="M4 4l8 8M12 4l-8 8"/>
   </symbol>
+  <!-- 地图居中复位 -->
+  <symbol id="ico-recenter" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round">
+    <circle cx="8" cy="8" r="4.2"/>
+    <circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/>
+    <path d="M8 1.6v2.1M8 12.3v2.1M1.6 8h2.1M12.3 8h2.1"/>
+  </symbol>
 </defs></svg>
 <main id="atlas" data-mode="quest" aria-label="影之刃零交互任务地图">
 <div id="map" tabindex="0" role="group" aria-label="任务地图"><svg class="map-grid" aria-hidden="true" width="100%" height="100%"><defs>
@@ -143,61 +149,40 @@
 <marker id="arrow-end" viewBox="0 0 9 8" refX="8" refY="4" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1L8 4L1 7" fill="none" stroke="#d94b38" stroke-width="1.8"/></marker>
 <marker id="arrow-main" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1.5L7 4L1 6.5" fill="none" stroke="#c8a86b" stroke-width="1.35"/></marker>
 </defs><g id="ink"><g id="areas"></g><g id="lines"></g><g id="collect-sites"></g><g id="labels"></g><g id="spot"></g></g></svg></div>
-<header class="site-brand">
-  <img class="brand-mark" src="assets/logo.webp" width="160" height="160" alt="">
-  <div class="brand-copy">
+<div id="top-hud">
+  <header class="site-brand">
+    <img class="brand-mark" src="assets/logo.webp" width="160" height="160" alt="">
     <h1 class="brand-title" aria-label="红绿灯 《影之刃零》江湖指南"><span class="brand-full">《影之刃零》江湖指南</span><span class="brand-short">江湖指南</span></h1>
-    <p class="brand-slogan">刀锋所向，皆有迹可循</p>
+  </header>
+  <div id="modes" role="group" aria-label="玩法视图">
+    <button type="button" data-mode="quest" aria-pressed="true"><span class="mode-long">地图任务</span><span class="mode-short">任务</span></button>
+    <button type="button" data-mode="speedrun" aria-pressed="false"><span class="mode-long">速通路线</span><span class="mode-short">速通</span></button>
+    <button type="button" data-mode="collect" aria-pressed="false"><span class="mode-long">点位收集</span><span class="mode-short">收集</span></button>
   </div>
-</header>
-<div id="utility-bar">
-<button type="button" id="search-btn" aria-label="搜索任务、地标、人物、道具与收集品" title="全局检索 (⌘K 或 /)"><svg class="ico" aria-hidden="true"><use href="#ico-search"/></svg><span class="search-btn-label">检索</span><kbd class="kbd">/</kbd></button>
-<button type="button" id="overview-btn" aria-label="打开江湖手札：真结局追踪、截断点清单与进度备份" title="江湖手札 (G)"><svg class="ico" aria-hidden="true"><use href="#ico-book"/></svg><span class="ov-btn-label">手札</span><span class="ov-btn-count" aria-hidden="true">0/5</span></button>
-<button type="button" id="compendium-btn" aria-label="打开影境藏经阁：Steam 66 项全成就规划、流派构筑与资料库 Wiki" title="影境藏经阁 (B)"><svg class="ico" aria-hidden="true"><use href="#ico-archive"/></svg><span class="cp-btn-label">藏经阁</span><span class="cp-btn-count" aria-hidden="true">0/66</span></button>
-<a id="github-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库 · 欢迎 Star 与反馈"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span class="gh-link-label">GitHub</span></a>
+  <div id="utility-bar" role="toolbar" aria-label="全局工具">
+    <button type="button" id="search-btn" aria-label="搜索任务、地标、人物、道具与收集品" title="全局检索 (⌘K 或 /)"><svg class="ico" aria-hidden="true"><use href="#ico-search"/></svg><span class="util-label">检索</span><kbd class="kbd">/</kbd></button>
+    <button type="button" id="compendium-btn" aria-label="打开攻略档案：红线与真结局、Steam 全成就、存档备份、流派构筑与资料库 Wiki" title="攻略档案 (G / B)"><svg class="ico" aria-hidden="true"><use href="#ico-archive"/></svg><span class="util-label">攻略档案</span></button>
+    <button type="button" id="spoiler-btn" data-spoiler-toggle aria-pressed="false" aria-label="切换全站防剧透模式" title="开启全站防剧透：仅展示已到阶段和防错过提醒，详细内容可按需查看"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span class="util-label">防剧透</span></button>
+  </div>
 </div>
-<div id="modes" role="group" aria-label="玩法视图"><button data-mode="quest" aria-pressed="true">任务</button><button data-mode="speedrun" aria-pressed="false">速通</button><button data-mode="collect" aria-pressed="false">全收集</button></div>
+<section id="legend" role="toolbar" aria-label="任务地图筛选">
+  <button type="button" class="lg-pill lg-all" data-lg-kind="全部" aria-pressed="false" title="显示全部类别任务">全部</button>
+  <button type="button" class="lg-pill k-主线" data-lg-kind="主线" aria-pressed="false" title="主线剧情：点击切换图层，再点查看全部"><svg class="ico" aria-hidden="true"><use href="#ico-main"/></svg>主线</button>
+  <button type="button" class="lg-pill k-迷局" data-lg-kind="迷局" aria-pressed="false" title="紫色支线与解谜：点击切换图层"><svg class="ico" aria-hidden="true"><use href="#ico-mystery"/></svg>迷局</button>
+  <button type="button" class="lg-pill k-异闻" data-lg-kind="异闻" aria-pressed="false" title="卷轴传闻与委托：点击切换图层"><svg class="ico" aria-hidden="true"><use href="#ico-tale"/></svg>异闻</button>
+  <button type="button" class="lg-pill k-收集" data-lg-kind="收集" aria-pressed="false" title="寻宝与收集任务：点击切换图层，选中任务可展开相关地点"><svg class="ico" aria-hidden="true"><use href="#ico-collect"/></svg>寻宝</button>
+  <span class="lg-sep" aria-hidden="true"></span>
+  <button type="button" class="lg-pill t-done" data-lg-done aria-pressed="false" title="点击切换隐藏或显示已完成任务"><svg class="ico" aria-hidden="true"><use href="#ico-check"/></svg><span class="lg-done-label">隐已完成</span></button>
+  <button type="button" class="lg-pill t-gate" data-lg-lights aria-pressed="true" title="点击开关地图关口灯：红点当前必清、黄圈后续关口、灰斜线关口已过"><span class="gate-dot now" aria-hidden="true"></span>关口灯</button>
+  <button type="button" class="lg-pill lg-clear" data-lg-clear hidden title="恢复显示全部已完成任务">复位</button>
+</section>
 <div id="pinbar" role="status" aria-live="polite" hidden></div>
 <div id="scrim" hidden></div>
 <section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
 <section id="mode-panel" role="region" aria-label="玩法路线与收集清单" hidden></section>
 <div id="map-dock">
-<section id="legend" aria-label="地图图例与快速筛选">
-  <div class="lg-head">
-    <span class="lg-head-left">
-      <span class="lg-title">图例</span>
-      <button type="button" class="lg-toggle lg-all" data-lg-kind="全部" aria-pressed="false" title="显示全部类别任务">全部</button>
-    </span>
-    <span class="lg-head-right">
-      <span id="lg-badge" class="lg-badge" hidden></span>
-      <span class="lg-compass" aria-hidden="true">▴ 北</span>
-      <button type="button" class="lg-toggle" data-lg-toggle aria-expanded="true" aria-controls="lg-body" aria-label="收起图例" title="收起或展开图例"><span class="lg-toggle-label">收起</span></button>
-    </span>
-  </div>
-  <div class="lg-wrap"><div id="lg-body" class="lg-body">
-    <div class="lg-group">
-      <span class="lg-glabel">任务</span>
-      <div class="lg-grid">
-        <button type="button" class="f-kind k-主线" data-lg-kind="主线" aria-pressed="false" title="主线剧情：点击切换图层，再点查看全部"><svg class="ico" aria-hidden="true"><use href="#ico-main"/></svg>主线</button>
-        <button type="button" class="f-kind k-迷局" data-lg-kind="迷局" aria-pressed="false" title="紫色支线与解谜：点击切换图层"><svg class="ico" aria-hidden="true"><use href="#ico-mystery"/></svg>迷局</button>
-        <button type="button" class="f-kind k-异闻" data-lg-kind="异闻" aria-pressed="false" title="卷轴传闻与委托：点击切换图层"><svg class="ico" aria-hidden="true"><use href="#ico-tale"/></svg>异闻</button>
-        <button type="button" class="f-kind k-收集" data-lg-kind="收集" aria-pressed="false" title="查看收集任务，选择任务可展开相关地点"><svg class="ico" aria-hidden="true"><use href="#ico-collect"/></svg>收集</button>
-      </div>
-    </div>
-    <div class="lg-group">
-      <span class="lg-glabel">状态</span>
-      <div class="lg-grid">
-        <button type="button" class="f-kind t-done" data-lg-done aria-pressed="false" title="点击切换隐藏或显示已完成任务"><svg class="ico" aria-hidden="true"><use href="#ico-check"/></svg>已完成</button>
-        <button type="button" class="f-kind t-pin" data-lg-spot aria-disabled="true" title="有定位点时点击居中回看"><svg class="ico" aria-hidden="true"><use href="#ico-pin"/></svg>定位</button>
-        <button type="button" class="f-kind t-gate" data-lg-lights aria-pressed="true" title="点击开关地图关口灯：红点当前必清、黄圈后续关口、灰斜线关口已过"><span class="gate-key-title">关口灯</span><span class="gate-key-dots" aria-hidden="true"><span class="gate-dot now"></span>必清<span class="gate-dot later"></span>后续<span class="gate-dot missed"></span>已过</span></button>
-        <button type="button" class="f-kind t-spoiler" data-lg-spoiler aria-pressed="false" title="开启全站防剧透：隐藏未到阶段和详细攻略，可按需查看"><span class="gate-key-title"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg>防剧透</span><span class="spoiler-key-state" aria-hidden="true">关</span></button>
-      </div>
-    </div>
-    <div id="lg-status" class="lg-status" hidden></div>
-  </div></div>
-</section>
 <nav id="region-bar" aria-label="地区快速切换"><button type="button" data-region-jump="0" aria-pressed="true">全图</button><button type="button" data-region-jump="251" aria-pressed="false" hidden>悲泣溪谷</button><button type="button" data-region-jump="252" aria-pressed="false" hidden>血色森林</button><button type="button" data-region-jump="253" aria-pressed="false" hidden>陆家村</button><button type="button" data-region-jump="254" aria-pressed="false" hidden>庞镇</button><button type="button" data-region-jump="255" aria-pressed="false" hidden>正道大营</button><button type="button" data-region-jump="256" aria-pressed="false" hidden>梅谷湖</button><button type="button" data-region-jump="257" aria-pressed="false" hidden>枷笼山</button><button type="button" data-region-jump="258" aria-pressed="false" hidden>断魂山</button></nav>
-<div id="tools" role="group" aria-label="地图操作"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="home" aria-label="回到全图" title="回到全图"><span class="home-full">全图</span><span class="home-short">适配</span></button></div>
+<div id="tools" role="group" aria-label="地图操作"><button type="button" id="minus" aria-label="缩小" title="缩小 (−)">−</button><button type="button" id="plus" aria-label="放大" title="放大 (+)">＋</button><button type="button" id="home" aria-label="回到全图" title="回到全图 (0 / Home)"><svg class="ico" aria-hidden="true"><use href="#ico-recenter"/></svg></button></div>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="search-modal" role="dialog" aria-modal="true" aria-label="全局检索" hidden>
@@ -211,51 +196,30 @@
     <div id="search-list" class="srch-list" role="listbox" aria-label="检索结果"></div>
   </div>
 </div>
-<div id="overview-modal" role="dialog" aria-modal="true" aria-labelledby="overview-title" hidden>
-  <div class="ov-box">
-    <div class="ov-head">
-      <div class="ov-head-title">
-        <svg class="ico ov-head-ico" aria-hidden="true"><use href="#ico-book"/></svg>
-        <div>
-          <h2 id="overview-title">江湖手札</h2>
-          <p class="ov-head-sub">无剧透红线 · 真结局推演 · 多周目存档 · 进度备份</p>
-        </div>
-      </div>
-      <div class="ov-head-acts">
-        <button type="button" class="ov-slot-pill" data-ov-open-slots title="查看或切换多周目存档槽位"><span>存档：</span><strong data-ov-active-slot>一周目</strong></button>
-        <button type="button" class="ov-spoiler-btn" data-ov-spoiler aria-pressed="false" title="开启全站防剧透：仅展示已到阶段和防错过提醒，详细内容可按需查看"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
-        <a class="modal-gh-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span>GitHub</span></a>
-        <button type="button" id="overview-close" class="srch-close" aria-label="关闭江湖手札" title="关闭 (Esc)"><svg class="ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
-      </div>
-    </div>
-    <div class="ov-tabs" role="tablist" aria-label="手札分页">
-      <button type="button" role="tab" data-ov-tab="guardrails" aria-selected="false">防错过红线</button>
-      <button type="button" role="tab" data-ov-tab="ending" aria-selected="true" class="active">真结局与关口</button>
-      <button type="button" role="tab" data-ov-tab="regions" aria-selected="false">八区进度</button>
-      <button type="button" role="tab" data-ov-tab="backup" aria-selected="false">存档与备份</button>
-    </div>
-    <div id="overview-body" class="ov-body"></div>
-  </div>
-</div>
 <div id="compendium-modal" role="dialog" aria-modal="true" aria-labelledby="compendium-title" hidden>
   <div class="cp-box">
     <div class="cp-head">
       <div class="cp-head-title">
         <svg class="ico cp-head-ico" aria-hidden="true"><use href="#ico-archive"/></svg>
-        <h2 id="compendium-title">影境藏经阁</h2>
+        <h2 id="compendium-title">攻略档案</h2>
       </div>
       <div class="cp-head-acts">
-        <button type="button" class="ov-spoiler-btn" data-cp-spoiler aria-pressed="false" title="开关与全站同步。成就、词条与构筑攻略可按需揭开"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
+        <button type="button" class="ov-slot-pill" data-ov-open-slots title="查看或切换多周目存档槽位"><span>存档：</span><strong data-ov-active-slot>一周目</strong></button>
         <a class="modal-gh-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span>GitHub</span></a>
-        <button type="button" id="compendium-close" class="srch-close" aria-label="关闭影境藏经阁" title="关闭 (Esc)"><svg class="ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
+        <button type="button" id="compendium-close" class="srch-close" aria-label="关闭攻略档案" title="关闭 (Esc)"><svg class="ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
       </div>
     </div>
     <div class="cp-tabs-shell">
       <div class="cp-tabs-ambient" aria-hidden="true"></div>
-      <div class="cp-tabs" role="tablist" aria-label="藏经阁板块">
+      <div class="cp-tabs" role="tablist" aria-label="攻略档案板块">
         <div class="cp-tabs-ghost" aria-hidden="true"></div>
         <div class="cp-tabs-indicator" aria-hidden="true"></div>
-        <button type="button" role="tab" data-cp-tab="achievements" aria-selected="true" tabindex="0" class="active"><svg class="ico" aria-hidden="true"><use href="#ico-trophy"/></svg><span class="cp-tab-long">Steam 全成就</span><span class="cp-tab-short">全成就</span><span class="cp-tab-badge" data-cp-badge="achievements">0/66</span></button>
+        <span class="cp-tab-group-label" aria-hidden="true">本周目</span>
+        <button type="button" role="tab" data-cp-tab="journey" aria-selected="true" tabindex="0" class="active"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span class="cp-tab-long">红线与结局</span><span class="cp-tab-short">红线</span><span class="cp-tab-badge" data-cp-badge="journey">0/5</span></button>
+        <button type="button" role="tab" data-cp-tab="achievements" aria-selected="false" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#ico-trophy"/></svg><span class="cp-tab-long">Steam 全成就</span><span class="cp-tab-short">成就</span><span class="cp-tab-badge" data-cp-badge="achievements">0/66</span></button>
+        <button type="button" role="tab" data-cp-tab="archive" aria-selected="false" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#ico-book"/></svg><span class="cp-tab-long">存档与进度</span><span class="cp-tab-short">存档</span><span class="cp-tab-badge" data-cp-badge="archive">0/0</span></button>
+        <span class="cp-tab-group-sep" aria-hidden="true"></span>
+        <span class="cp-tab-group-label" aria-hidden="true">资料库</span>
         <button type="button" role="tab" data-cp-tab="builds" aria-selected="false" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#ico-build"/></svg><span class="cp-tab-long">流派与构筑</span><span class="cp-tab-short">流派</span><span class="cp-tab-badge" data-cp-badge="builds">7套</span></button>
         <button type="button" role="tab" data-cp-tab="lore" aria-selected="false" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#ico-archive"/></svg><span class="cp-tab-long">资料库 Wiki</span><span class="cp-tab-short">资料库</span><span class="cp-tab-badge" data-cp-badge="lore">0/51</span></button>
       </div>

@@ -1,4 +1,4 @@
-/* 江湖手札模块：真结局与五龙柱追踪、三大不可逆截断点核对、八区进度总览与进度备份迁移。 */
+/* 攻略档案 · 本周目模块：防错过红线、真结局与五龙柱追踪、八区进度总览与多周目存档迁移。 */
 'use strict';
 window.PBZOverview = (() => {
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,12 +27,10 @@ window.PBZOverview = (() => {
 
   let ctx = null;
   let modalEl = null;
-  let bodyEl = null;
-  let tab = 'ending'; // 'guardrails' | 'ending' | 'regions' | 'backup'
-  let userPickedTab = false;
+  let journeySub = 'guardrails'; // 'guardrails' | 'ending'
+  let archiveSub = 'regions'; // 'regions' | 'backup'
   const revealedPhases = new Set();
   let endingRevealed = false;
-  let lastFocus = null;
   let backupDraft = '';
   let backupNotice = null; // { ok: boolean, text: string }
   let resetArmed = false;
@@ -56,9 +54,15 @@ window.PBZOverview = (() => {
     endingRevealed = false;
   }
 
-  function selectTab(next) {
-    if (tab !== next) resetSpoilerReveals();
-    tab = next;
+  function setSubTab(next) {
+    if (next === 'guardrails' || next === 'ending') {
+      if (journeySub !== next) resetSpoilerReveals();
+      journeySub = next;
+    } else if (next === 'regions' || next === 'backup') {
+      archiveSub = next;
+      resetArmed = false;
+      clearSlotUiState();
+    }
   }
 
   function renderQuestCheck(q, checked) {
@@ -184,10 +188,6 @@ window.PBZOverview = (() => {
       </div>
       <div class="ov-list">${rows}</div>
     </section>`;
-  }
-
-  function isOpen() {
-    return Boolean(modalEl && !modalEl.hidden);
   }
 
   function getPillars() {
@@ -655,7 +655,7 @@ window.PBZOverview = (() => {
         <div class="ov-sec-head">
           <div>
             <h3>跨设备同步 · ${esc(active.name)}</h3>
-            <p class="ov-sec-desc">将当前存档的手动进度压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。仅包含本档手动勾选进度，不包含 Steam 账号绑定与自动推算项（换设备在影境藏经阁重新绑定即可恢复推算）。</p>
+            <p class="ov-sec-desc">将当前存档的手动进度压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。仅包含本档手动勾选进度，不包含 Steam 账号绑定与自动推算项（换设备在「Steam 全成就」页重新绑定即可恢复推算）。</p>
           </div>
         </div>
         <p class="ov-hint-line">「${esc(active.name)}」暂无手动勾选进度；手动勾选任意任务、流程步骤、收集品、速通步骤、成就或资料库已阅后，会自动生成同步短链接与离线二维码。</p>
@@ -666,7 +666,7 @@ window.PBZOverview = (() => {
       <div class="ov-sec-head">
         <div>
           <h3>跨设备同步 · ${esc(active.name)}</h3>
-          <p class="ov-sec-desc">将当前存档的手动进度压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。仅包含本档手动勾选进度，不包含 Steam 账号绑定与自动推算项（换设备在影境藏经阁重新绑定即可恢复推算）。</p>
+          <p class="ov-sec-desc">将当前存档的手动进度压缩为离线短链接与二维码，全程不经过服务器；手机扫码或粘贴口令即可同步。仅包含本档手动勾选进度，不包含 Steam 账号绑定与自动推算项（换设备在「Steam 全成就」页重新绑定即可恢复推算）。</p>
         </div>
         <span class="ov-count">${info.charLength} 字符</span>
       </div>
@@ -765,72 +765,97 @@ window.PBZOverview = (() => {
     `;
   }
 
-  function captureBodyFocus() {
+  function activeOverviewPane() {
+    const t = ctx?.compendium?.activeTab?.();
+    return t === 'journey' || t === 'archive' ? t : null;
+  }
+
+  function getSlideEl(pane = activeOverviewPane()) {
+    if (!modalEl || !pane) return null;
+    return modalEl.querySelector(`.cp-slide[data-cp-pane="${pane}"]`);
+  }
+
+  function isOpen() {
+    return Boolean(ctx?.compendium?.isOpen?.() && activeOverviewPane());
+  }
+
+  function renderPane(pane) {
+    if (!ctx) return '';
+    const safe = isSpoilerFree();
+    if (pane === 'journey') {
+      const sub = journeySub === 'ending' ? 'ending' : 'guardrails';
+      return `
+        <div class="ov-pane-body" data-ov-pane="journey">
+          <div class="cp-subtabs" role="tablist" aria-label="红线与结局子页">
+            <button type="button" class="cp-subtab ${sub === 'guardrails' ? 'active' : ''}" role="tab" aria-selected="${sub === 'guardrails'}" data-ov-tab="guardrails">防错过红线</button>
+            <button type="button" class="cp-subtab ${sub === 'ending' ? 'active' : ''}" role="tab" aria-selected="${sub === 'ending'}" data-ov-tab="ending">真结局与关口</button>
+          </div>
+          ${sub === 'ending' ? renderEndingTab() : renderGuardrailsTab()}
+        </div>
+      `;
+    }
+    const sub = archiveSub === 'backup' ? 'backup' : 'regions';
+    return `
+      <div class="ov-pane-body" data-ov-pane="archive">
+        <div class="cp-subtabs" role="tablist" aria-label="存档与进度子页">
+          <button type="button" class="cp-subtab ${sub === 'regions' ? 'active' : ''}" role="tab" aria-selected="${sub === 'regions'}" data-ov-tab="regions">${safe ? '区域进度' : '八区进度'}</button>
+          <button type="button" class="cp-subtab ${sub === 'backup' ? 'active' : ''}" role="tab" aria-selected="${sub === 'backup'}" data-ov-tab="backup">多周目存档与备份</button>
+        </div>
+        ${sub === 'backup' ? renderBackupTab() : renderRegionsTab()}
+      </div>
+    `;
+  }
+
+  function captureBodyFocus(container) {
     const el = document.activeElement;
-    if (!bodyEl || !el || !bodyEl.contains(el)) return null;
+    if (!container || !el || !container.contains(el)) return null;
     if (el.id) return { sel: `#${CSS.escape(el.id)}`, idx: 0 };
     for (const attr of el.attributes) {
       if (attr.name.startsWith('data-ov-')) {
         const sel = `[${attr.name}="${CSS.escape(attr.value)}"]`;
-        const list = [...bodyEl.querySelectorAll(sel)];
+        const list = [...container.querySelectorAll(sel)];
         return { sel, idx: Math.max(0, list.indexOf(el)) };
       }
     }
     return null;
   }
 
-  function render() {
-    if (!modalEl || modalEl.hidden || !ctx) return;
-    const safe = isSpoilerFree();
-    const slotPill = modalEl.querySelector('[data-ov-open-slots]');
-    if (slotPill) {
-      const slotInfo = PBZProgress.listSlots();
-      const active = PBZProgress.getActiveSlot();
-      const label = slotPill.querySelector('[data-ov-active-slot]');
-      if (label) label.textContent = active.name;
-      slotPill.classList.toggle('multi', slotInfo.slots.length > 1);
-      slotPill.classList.toggle('active', tab === 'backup');
-    }
-    const spoilerBtn = modalEl.querySelector('.ov-head [data-ov-spoiler]');
-    if (spoilerBtn) {
-      spoilerBtn.setAttribute('aria-pressed', String(safe));
-      spoilerBtn.classList.toggle('on', safe);
-      const label = spoilerBtn.querySelector('span');
-      if (label) label.textContent = safe ? '防剧透：已开' : '防剧透';
-    }
-    modalEl.querySelectorAll('.ov-tabs [data-ov-tab]').forEach(btn => {
-      const on = btn.dataset.ovTab === tab;
-      btn.setAttribute('aria-selected', String(on));
-      btn.classList.toggle('active', on);
-      if (btn.dataset.ovTab === 'regions') btn.textContent = safe ? '区域进度' : '八区进度';
-    });
-    const scroll = bodyEl.scrollTop;
-    const focusInfo = captureBodyFocus();
-    if (tab === 'guardrails') bodyEl.innerHTML = renderGuardrailsTab();
-    else if (tab === 'ending') bodyEl.innerHTML = renderEndingTab();
-    else if (tab === 'regions') bodyEl.innerHTML = renderRegionsTab();
-    else bodyEl.innerHTML = renderBackupTab();
-    bodyEl.scrollTop = scroll;
+  function render(paneOverride) {
+    if (!modalEl || !ctx || !ctx.compendium?.isOpen?.()) return;
+    const pane = paneOverride || activeOverviewPane();
+    if (!pane) return;
+    const slide = getSlideEl(pane);
+    if (!slide) return;
+    const scroll = slide.scrollTop;
+    const focusInfo = captureBodyFocus(slide);
+    slide.innerHTML = renderPane(pane);
+    slide.scrollTop = scroll;
     if (focusInfo) {
-      const list = bodyEl.querySelectorAll(focusInfo.sel);
+      const list = slide.querySelectorAll(focusInfo.sel);
       (list[focusInfo.idx] || list[0])?.focus({ preventScroll: true });
     }
-    updateTriggerBadge();
+    ctx.compendium?.syncHeaderMeta?.();
+  }
+
+  function getBadgeStats() {
+    if (!ctx) return { pillarGot: 0, lakeDone: false, fiveWins: false, doneQuests: 0, totalQuests: 0, activeSlotName: '一周目', multiSlots: false };
+    const safe = isSpoilerFree();
+    const st = safe ? null : endingStatus();
+    const slotInfo = PBZProgress.listSlots();
+    const active = PBZProgress.getActiveSlot();
+    return {
+      pillarGot: st ? st.pillarGot : 0,
+      lakeDone: Boolean(st?.lakeDone),
+      fiveWins: Boolean(st?.fiveWins),
+      doneQuests: ctx.done.size,
+      totalQuests: ctx.quests.length,
+      activeSlotName: active.name,
+      multiSlots: slotInfo.slots.length > 1
+    };
   }
 
   function updateTriggerBadge() {
-    const btn = document.getElementById('overview-btn');
-    if (!btn || !ctx) return;
-    const safe = isSpoilerFree();
-    const st = safe ? null : endingStatus();
-    btn.classList.toggle('ov-ready', Boolean(st?.lakeDone && st.fiveWins));
-    const dot = btn.querySelector('.ov-btn-count');
-    if (dot) {
-      dot.hidden = safe;
-      dot.textContent = safe ? '' : `${st.pillarGot}/5`;
-    }
-    const active = PBZProgress.getActiveSlot();
-    btn.title = `江湖手札 · 当前存档：${active.name} (G)`;
+    ctx?.compendium?.syncHeaderMeta?.();
   }
 
   function clearSlotUiState() {
@@ -940,7 +965,7 @@ window.PBZOverview = (() => {
       clearTimeout(deleteTimer);
       deleteTimer = setTimeout(() => {
         deleteArmedId = null;
-        if (isOpen() && tab === 'backup') render();
+        if (activeOverviewPane() === 'archive' && archiveSub === 'backup') render('archive');
       }, 3500);
       render();
       return;
@@ -1025,8 +1050,10 @@ window.PBZOverview = (() => {
     clearSlotUiState();
     incomingSync = decoded;
     syncNotice = null;
-    open('backup');
-    if (bodyEl) bodyEl.scrollTop = 0;
+    archiveSub = 'backup';
+    open('archive');
+    const slide = getSlideEl('archive');
+    if (slide) slide.scrollTop = 0;
   }
 
   function applyIncomingSync(mode) {
@@ -1136,7 +1163,7 @@ window.PBZOverview = (() => {
       clearTimeout(resetTimer);
       resetTimer = setTimeout(() => {
         resetArmed = false;
-        if (isOpen() && tab === 'backup') render();
+        if (activeOverviewPane() === 'archive' && archiveSub === 'backup') render('archive');
       }, 3500);
       render();
       return;
@@ -1150,89 +1177,107 @@ window.PBZOverview = (() => {
     ctx.showToast?.(`已清空「${active.name}」进度`);
   }
 
-  function open(initialTab) {
-    if (!modalEl || !ctx) return;
-    if (initialTab && ['guardrails', 'ending', 'regions', 'backup'].includes(initialTab)) {
-      selectTab(initialTab);
-      userPickedTab = true;
-    } else if (!userPickedTab && isSpoilerFree()) {
-      selectTab('guardrails');
-    }
-    const wasHidden = modalEl.hidden;
-    if (wasHidden) {
-      lastFocus = document.activeElement;
-      modalEl.hidden = false;
-      ctx.onToggle?.(true);
-    }
-    resetArmed = false;
-    render();
-    queueMicrotask(() => {
-      (modalEl.querySelector('[data-ov-tab].active') || document.getElementById('overview-close'))?.focus({ preventScroll: true });
-    });
-  }
-
-  function close(restoreFocus = true) {
-    resetSpoilerReveals();
-    if (!modalEl || modalEl.hidden) return;
+  function onPaneLeave() {
     clearTimeout(resetTimer);
     resetArmed = false;
     clearSlotUiState();
-    modalEl.hidden = true;
-    ctx.onToggle?.(false);
-    if (restoreFocus && lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
-    lastFocus = null;
+    resetSpoilerReveals();
+  }
+
+  function onModalClose() {
+    onPaneLeave();
+  }
+
+  function handleEscape() {
+    if (editingSlotId && activeOverviewPane() === 'archive') {
+      clearSlotUiState();
+      render('archive');
+      return true;
+    }
+    return false;
+  }
+
+  function open(initialTab) {
+    if (!ctx) return;
+    let pane = 'journey';
+    if (initialTab === 'guardrails' || initialTab === 'ending') {
+      setSubTab(initialTab);
+      pane = 'journey';
+    } else if (initialTab === 'regions' || initialTab === 'backup') {
+      setSubTab(initialTab);
+      pane = 'archive';
+    } else if (initialTab === 'archive') {
+      pane = 'archive';
+    } else if (isSpoilerFree()) {
+      setSubTab('guardrails');
+      pane = 'journey';
+    }
+    resetArmed = false;
+    ctx.compendium?.open?.(pane);
+  }
+
+  function close(restoreFocus = true) {
+    onModalClose();
+    ctx?.compendium?.close?.(restoreFocus);
   }
 
   function init(options) {
     ctx = options;
-    modalEl = document.getElementById('overview-modal');
-    bodyEl = document.getElementById('overview-body');
-    if (!modalEl || !bodyEl) return;
-
-    updateTriggerBadge();
+    modalEl = document.getElementById('compendium-modal');
+    if (!modalEl) return;
 
     modalEl.addEventListener('click', e => {
-      if (e.target === modalEl || e.target.closest('#overview-close')) { close(true); return; }
+      if (!ctx.compendium?.isOpen?.()) return;
       if (e.target.closest('[data-ov-spoiler]')) {
         resetSpoilerReveals();
-        if (!isSpoilerFree() && tab === 'ending') selectTab('guardrails');
+        if (!isSpoilerFree() && journeySub === 'ending') setSubTab('guardrails');
         ctx.toggleSpoilerFree?.();
         return;
       }
       const revealBtn = e.target.closest('[data-ov-reveal-phase]');
-      if (tab === 'guardrails' && revealBtn) {
+      if (activeOverviewPane() === 'journey' && journeySub === 'guardrails' && revealBtn) {
         revealedPhases.add(Number(revealBtn.dataset.ovRevealPhase));
-        render();
+        render('journey');
         return;
       }
       const hideBtn = e.target.closest('[data-ov-hide-phase]');
-      if (tab === 'guardrails' && hideBtn) {
+      if (activeOverviewPane() === 'journey' && journeySub === 'guardrails' && hideBtn) {
         revealedPhases.delete(Number(hideBtn.dataset.ovHidePhase));
-        render();
+        render('journey');
         return;
       }
-      if (tab === 'ending' && e.target.closest('[data-ov-reveal-ending],[data-ov-hide-ending]')) {
+      if (activeOverviewPane() === 'journey' && journeySub === 'ending' && e.target.closest('[data-ov-reveal-ending],[data-ov-hide-ending]')) {
         endingRevealed = Boolean(e.target.closest('[data-ov-reveal-ending]'));
-        render();
+        render('journey');
         return;
       }
       if (e.target.closest('[data-ov-open-slots]')) {
-        selectTab('backup');
-        userPickedTab = true;
-        resetArmed = false;
-        clearSlotUiState();
-        bodyEl.scrollTop = 0;
-        render();
+        setSubTab('backup');
+        if (activeOverviewPane() === 'archive') {
+          render('archive');
+          const slide = getSlideEl('archive');
+          if (slide) slide.scrollTop = 0;
+        } else {
+          ctx.compendium?.open?.('archive');
+        }
         return;
       }
-      const tabBtn = e.target.closest('.ov-tabs [data-ov-tab]');
+      const tabBtn = e.target.closest('[data-ov-tab]');
       if (tabBtn) {
-        selectTab(tabBtn.dataset.ovTab);
-        userPickedTab = true;
-        resetArmed = false;
-        clearSlotUiState();
-        bodyEl.scrollTop = 0;
-        render();
+        const next = tabBtn.dataset.ovTab;
+        if (next === 'guardrails' || next === 'ending') {
+          setSubTab(next);
+          render('journey');
+          const slide = getSlideEl('journey');
+          if (slide) slide.scrollTop = 0;
+          slide?.querySelector(`[data-ov-tab="${next}"]`)?.focus({ preventScroll: true });
+        } else if (next === 'regions' || next === 'backup') {
+          setSubTab(next);
+          render('archive');
+          const slide = getSlideEl('archive');
+          if (slide) slide.scrollTop = 0;
+          slide?.querySelector(`[data-ov-tab="${next}"]`)?.focus({ preventScroll: true });
+        }
         return;
       }
       const slotCreate = e.target.closest('[data-ov-slot-create]');
@@ -1299,12 +1344,14 @@ window.PBZOverview = (() => {
     });
 
     modalEl.addEventListener('input', e => {
+      if (!ctx.compendium?.isOpen?.()) return;
       if (e.target.id === 'ov-import-text') backupDraft = e.target.value;
       else if (e.target.id === 'ov-slot-new-name') slotNameDraft = e.target.value;
       else if (e.target.id === 'ov-slot-edit-name') editNameDraft = e.target.value;
     });
 
     modalEl.addEventListener('change', e => {
+      if (!ctx.compendium?.isOpen?.()) return;
       if (e.target.id === 'ov-slot-new-tag') { slotTagDraft = e.target.value; return; }
       if (e.target.id === 'ov-slot-edit-tag') { editTagDraft = e.target.value; return; }
       if (e.target.id !== 'ov-file-input') return;
@@ -1329,6 +1376,7 @@ window.PBZOverview = (() => {
     });
 
     modalEl.addEventListener('keydown', e => {
+      if (!ctx.compendium?.isOpen?.()) return;
       if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
         if (e.target.id === 'ov-slot-edit-name' && editingSlotId) {
           e.preventDefault(); handleSlotSaveEdit(editingSlotId); return;
@@ -1337,22 +1385,30 @@ window.PBZOverview = (() => {
           e.preventDefault(); handleSlotCreate(false); return;
         }
       }
-      if (e.key === 'Escape') {
-        e.preventDefault(); e.stopPropagation();
-        if (editingSlotId) { clearSlotUiState(); render(); return; }
-        close(true); return;
-      }
-      if (e.key !== 'Tab') return;
-      const focusable = [...modalEl.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea,input:not([hidden]),[tabindex]:not([tabindex="-1"])')]
-        .filter(el => el.getClientRects().length);
-      if (!focusable.length) return;
-      const toastBtn = document.querySelector('#toast.show:not([hidden]) [data-toast-action]:not(:disabled)');
-      const visibleToast = toastBtn && toastBtn.getClientRects().length ? toastBtn : null;
-      const first = focusable[0], last = focusable.at(-1);
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); (visibleToast || last).focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); (visibleToast || first).focus(); }
     });
   }
 
-  return { init, open, openIncomingSync, close, isOpen, resetSpoilerReveals, gateState, isFutureRegion, backtrackInfo, hasBacktrackLinks, unlockedByQuest, backtrackReady, backtrackRegion, refresh: () => { updateTriggerBadge(); if (isOpen()) render(); } };
+  return {
+    init,
+    open,
+    openIncomingSync,
+    close,
+    isOpen,
+    renderPane,
+    refreshPane: pane => render(pane),
+    setSubTab,
+    getBadgeStats,
+    handleEscape,
+    onPaneLeave,
+    onModalClose,
+    resetSpoilerReveals,
+    gateState,
+    isFutureRegion,
+    backtrackInfo,
+    hasBacktrackLinks,
+    unlockedByQuest,
+    backtrackReady,
+    backtrackRegion,
+    refresh: () => { if (isOpen()) render(); else updateTriggerBadge(); }
+  };
 })();
