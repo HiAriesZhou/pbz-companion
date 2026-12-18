@@ -12,9 +12,25 @@
   const ACH_MASK_TITLE = '含剧透成就';
   const LORE_MASK_TITLE = '含剧透词条';
 
+  const TAB_ORDER = ['achievements', 'builds', 'lore'];
+  const TAB_THEMES = {
+    achievements: { hex: '#cfa968', rgb: '207,169,104' },
+    achievementsPerfect: { hex: '#1a9fff', rgb: '26,159,255' },
+    builds: { hex: '#e2745a', rgb: '226,116,90' },
+    lore: { hex: '#56c294', rgb: '86,194,148' },
+  };
+  const SPRING_PILL_STIFF = 340;
+  const SPRING_PILL_DAMP = 28;
+  const SPRING_PILL_LEAD = 1.38;
+  const SPRING_GHOST_STIFF = 460;
+  const SPRING_GHOST_DAMP = 36;
+  const SPRING_TRACK_STIFF = 300;
+  const SPRING_TRACK_DAMP = Math.round(2 * Math.sqrt(SPRING_TRACK_STIFF) * 0.92);
+
   let ctx = null;
   let openFlag = false;
   let activeTab = 'achievements';
+  let achAllDone = false;
   let returnFocusEl = null;
   let lastSpoilerFree = false;
   let lastSlotId;
@@ -22,16 +38,30 @@
   let lastRenderedSlotId = '';
   let lastRenderedLoreSig = '';
 
+  // 弹簧物理引擎与 3 面板横滑轨道状态
+  let cpTrackEl = null;
+  const cpSlides = new Map();
+  let tabResizeObs = null;
+  let lastObsTabsW = 0;
+  let lastObsBodyW = 0;
+  let motionRafId = 0;
+  let motionLastTs = 0;
+  const pillPhys = { l: 0, r: 0, vl: 0, vr: 0, tl: 0, tr: 0, top: 8, h: 34, dir: 1, ready: false };
+  const ghostPhys = { l: 0, r: 0, vl: 0, vr: 0, tl: 0, tr: 0, top: 8, h: 34, active: false };
+  const trackPhys = { x: 0, vx: 0, tx: 0, ready: false };
+
   // 成就板块状态
   let achCat = 'all';
   let achCpFilter = '';
   let achHideDone = false;
   let achOnlyHidden = false;
+  let achRulesOpen = false;
   let achQuery = '';
   let steamInputDraft = '';
   let visBound = false;
   let lastAchSteamSig = '';
   const revealedAch = new Set();
+  const expandedAch = new Set();
 
   // 流派板块状态
   let buildSub = 'builds'; // 'builds' | 'arsenal'
@@ -41,6 +71,7 @@
   let buildQuery = '';
   let arsenalSlot = 'all';
   let arsenalQuery = '';
+  const expandedBuilds = new Set();
 
   // 资料库 Wiki 状态
   let loreSelectedId = '';
@@ -81,6 +112,7 @@
 
   function resetSpoilerReveals() {
     revealedAch.clear();
+    expandedAch.clear();
     revealedLore.clear();
     buildRevealed = false;
     if (loreQueryFromTag && isSpoilerFree()) {
@@ -219,6 +251,7 @@
     const modal = $('compendium-modal');
     if (!modal || !ctx) return;
     const st = computeStats();
+    achAllDone = st.achTotal > 0 && st.achDone === st.achTotal;
     const achBadge = modal.querySelector('[data-cp-badge="achievements"]');
     const buildBadge = modal.querySelector('[data-cp-badge="builds"]');
     const loreBadge = modal.querySelector('[data-cp-badge="lore"]');
@@ -228,7 +261,7 @@
 
     const trig = $('compendium-btn');
     if (trig) {
-      trig.classList.toggle('cp-ready', st.achTotal > 0 && st.achDone === st.achTotal);
+      trig.classList.toggle('cp-ready', achAllDone);
       const dot = trig.querySelector('.cp-btn-count');
       if (dot) dot.textContent = `${st.achDone}/${st.achTotal}`;
     }
@@ -240,6 +273,9 @@
       spBtn.classList.toggle('on', safe);
       spBtn.querySelector('span').textContent = safe ? '防剧透：开' : '防剧透';
     }
+
+    applyTabAccent();
+    if (openFlag && pillPhys.ready) syncPillGeometry();
   }
 
   function syncTabsUI() {
@@ -250,8 +286,285 @@
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
     }
+    applyTabAccent();
+  }
+
+  /* ==================== 双边缘弹簧物理与 GPU 横滑轨道 ==================== */
+  function prefersReducedMotion() {
+    return Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function stepSpring(x, v, target, k, d, dt) {
+    const force = -k * (x - target) - d * v;
+    const nv = v + force * dt;
+    return [x + nv * dt, nv];
+  }
+
+  function applyTabAccent() {
+    const modal = $('compendium-modal');
+    if (!modal) return;
+    const theme = activeTab === 'achievements' && achAllDone
+      ? TAB_THEMES.achievementsPerfect
+      : (TAB_THEMES[activeTab] || TAB_THEMES.achievements);
+    modal.style.setProperty('--cp-tab-accent', theme.hex);
+    modal.style.setProperty('--cp-tab-accent-rgb', theme.rgb);
+  }
+
+  function getTabBtnMetrics(tab) {
+    const modal = $('compendium-modal');
+    const btn = modal?.querySelector(`[data-cp-tab="${tab}"]`);
+    if (!btn) return null;
+    const w = btn.offsetWidth;
+    const h = btn.offsetHeight;
+    if (w <= 0 || h <= 0) return null;
+    return { l: btn.offsetLeft, r: btn.offsetLeft + w, top: btn.offsetTop, h };
+  }
+
+  function renderPillVisual(l, r) {
+    const modal = $('compendium-modal');
+    if (!modal) return;
+    const ind = modal.querySelector('.cp-tabs-indicator');
+    const ambient = modal.querySelector('.cp-tabs-ambient');
+    const tabsEl = modal.querySelector('.cp-tabs');
+    const width = Math.max(24, r - l);
+    if (ind) {
+      ind.style.transform = `translate3d(${l.toFixed(2)}px,${pillPhys.top.toFixed(2)}px,0)`;
+      ind.style.width = `${width.toFixed(2)}px`;
+      ind.style.height = `${pillPhys.h.toFixed(2)}px`;
+      ind.classList.add('ready');
+    }
+    if (ambient) {
+      const scrollLeft = tabsEl ? tabsEl.scrollLeft : 0;
+      const cx = l + width * 0.5 - scrollLeft - 90;
+      ambient.style.transform = `translate3d(${cx.toFixed(2)}px,0,0)`;
+      ambient.classList.add('ready');
+    }
+  }
+
+  function renderGhostVisual(l, r) {
+    const ghostEl = $('compendium-modal')?.querySelector('.cp-tabs-ghost');
+    if (!ghostEl) return;
+    ghostEl.style.transform = `translate3d(${l.toFixed(2)}px,${ghostPhys.top.toFixed(2)}px,0)`;
+    ghostEl.style.width = `${Math.max(24, r - l).toFixed(2)}px`;
+    ghostEl.style.height = `${ghostPhys.h.toFixed(2)}px`;
+  }
+
+  function hideGhost() {
+    ghostPhys.active = false;
+    $('compendium-modal')?.querySelector('.cp-tabs-ghost')?.classList.remove('visible');
+  }
+
+  function stopMotionLoop() {
+    if (motionRafId) {
+      cancelAnimationFrame(motionRafId);
+      motionRafId = 0;
+    }
+    motionLastTs = 0;
+  }
+
+  function ensureTrackDom() {
     const body = $('compendium-body');
-    if (body) body.classList.toggle('is-wiki', activeTab === 'lore');
+    if (!body) return null;
+    if (!cpTrackEl || !cpTrackEl.isConnected || cpTrackEl.parentElement !== body) {
+      cpSlides.clear();
+      const track = document.createElement('div');
+      track.className = 'cp-track';
+      for (const tab of TAB_ORDER) {
+        const slide = document.createElement('div');
+        slide.className = tab === 'lore' ? 'cp-slide cp-slide-wiki' : 'cp-slide';
+        slide.dataset.cpPane = tab;
+        slide.inert = true;
+        slide.setAttribute('aria-hidden', 'true');
+        track.appendChild(slide);
+        cpSlides.set(tab, slide);
+      }
+      body.replaceChildren(track);
+      cpTrackEl = track;
+    }
+    return cpSlides.get(activeTab) || null;
+  }
+
+  function syncSlideAccessibility() {
+    for (const [tab, slide] of cpSlides.entries()) {
+      const isActive = tab === activeTab;
+      slide.classList.toggle('is-active', isActive);
+      slide.inert = !isActive;
+      slide.setAttribute('aria-hidden', String(!isActive));
+    }
+  }
+
+  function clearInactivePanes() {
+    for (const [tab, slide] of cpSlides.entries()) {
+      if (tab !== activeTab) {
+        if (slide.childNodes.length) slide.replaceChildren();
+        slide.classList.remove('is-active');
+        slide.inert = true;
+        slide.setAttribute('aria-hidden', 'true');
+      }
+    }
+  }
+
+  function getTrackWidth() {
+    return $('compendium-body')?.clientWidth || 0;
+  }
+
+  function syncPillGeometry() {
+    const m = getTabBtnMetrics(activeTab);
+    if (!m) return;
+    pillPhys.tl = m.l;
+    pillPhys.tr = m.r;
+    pillPhys.top = m.top;
+    pillPhys.h = m.h;
+    if (!motionRafId) {
+      pillPhys.l = m.l;
+      pillPhys.r = m.r;
+      pillPhys.vl = 0;
+      pillPhys.vr = 0;
+      pillPhys.ready = true;
+      renderPillVisual(m.l, m.r);
+    }
+  }
+
+  function snapPhysicsToActive() {
+    stopMotionLoop();
+    const modal = $('compendium-modal');
+    const tabsEl = modal?.querySelector('.cp-tabs');
+    const bodyEl = $('compendium-body');
+    lastObsTabsW = tabsEl ? tabsEl.clientWidth : 0;
+    lastObsBodyW = bodyEl ? bodyEl.clientWidth : 0;
+    const m = getTabBtnMetrics(activeTab);
+    if (m) {
+      pillPhys.l = pillPhys.tl = m.l;
+      pillPhys.r = pillPhys.tr = m.r;
+      pillPhys.vl = pillPhys.vr = 0;
+      pillPhys.top = m.top;
+      pillPhys.h = m.h;
+      pillPhys.ready = true;
+      renderPillVisual(m.l, m.r);
+    }
+    const vw = getTrackWidth();
+    const idx = Math.max(0, TAB_ORDER.indexOf(activeTab));
+    trackPhys.tx = trackPhys.x = -idx * vw;
+    trackPhys.vx = 0;
+    trackPhys.ready = vw > 0;
+    if (cpTrackEl) cpTrackEl.style.transform = `translate3d(${trackPhys.x}px,0,0)`;
+    clearInactivePanes();
+  }
+
+  function motionTick(ts) {
+    if (!openFlag) {
+      stopMotionLoop();
+      return;
+    }
+    const dt = motionLastTs ? Math.min(0.032, (ts - motionLastTs) / 1000) : 0.016;
+    motionLastTs = ts;
+
+    // 2 子步积分（sub-stepping）保证高刚度与高刷屏下数值稳定
+    const steps = 2;
+    const sdt = dt / steps;
+    const kLead = SPRING_PILL_STIFF * SPRING_PILL_LEAD;
+    const kL = pillPhys.dir < 0 ? kLead : SPRING_PILL_STIFF;
+    const kR = pillPhys.dir > 0 ? kLead : SPRING_PILL_STIFF;
+    const leadSqrt = Math.sqrt(SPRING_PILL_LEAD);
+    const dL = SPRING_PILL_DAMP * (pillPhys.dir < 0 ? leadSqrt : 1);
+    const dR = SPRING_PILL_DAMP * (pillPhys.dir > 0 ? leadSqrt : 1);
+
+    for (let i = 0; i < steps; i++) {
+      if (pillPhys.ready) {
+        [pillPhys.l, pillPhys.vl] = stepSpring(pillPhys.l, pillPhys.vl, pillPhys.tl, kL, dL, sdt);
+        [pillPhys.r, pillPhys.vr] = stepSpring(pillPhys.r, pillPhys.vr, pillPhys.tr, kR, dR, sdt);
+      }
+      if (ghostPhys.active) {
+        [ghostPhys.l, ghostPhys.vl] = stepSpring(ghostPhys.l, ghostPhys.vl, ghostPhys.tl, SPRING_GHOST_STIFF, SPRING_GHOST_DAMP, sdt);
+        [ghostPhys.r, ghostPhys.vr] = stepSpring(ghostPhys.r, ghostPhys.vr, ghostPhys.tr, SPRING_GHOST_STIFF, SPRING_GHOST_DAMP, sdt);
+      }
+      if (cpTrackEl && trackPhys.ready) {
+        [trackPhys.x, trackPhys.vx] = stepSpring(trackPhys.x, trackPhys.vx, trackPhys.tx, SPRING_TRACK_STIFF, SPRING_TRACK_DAMP, sdt);
+      }
+    }
+
+    if (pillPhys.ready) renderPillVisual(pillPhys.l, pillPhys.r);
+    if (ghostPhys.active) renderGhostVisual(ghostPhys.l, ghostPhys.r);
+    if (cpTrackEl && trackPhys.ready) {
+      cpTrackEl.style.transform = `translate3d(${trackPhys.x.toFixed(2)}px,0,0)`;
+    }
+
+    const pillDone = !pillPhys.ready || (
+      Math.abs(pillPhys.l - pillPhys.tl) < 0.08
+      && Math.abs(pillPhys.r - pillPhys.tr) < 0.08
+      && Math.abs(pillPhys.vl) < 0.5
+      && Math.abs(pillPhys.vr) < 0.5
+    );
+    const ghostDone = !ghostPhys.active || (
+      Math.abs(ghostPhys.l - ghostPhys.tl) < 0.1
+      && Math.abs(ghostPhys.r - ghostPhys.tr) < 0.1
+      && Math.abs(ghostPhys.vl) < 0.5
+      && Math.abs(ghostPhys.vr) < 0.5
+    );
+    const trackDone = !cpTrackEl || !trackPhys.ready || (
+      Math.abs(trackPhys.x - trackPhys.tx) < 0.15
+      && Math.abs(trackPhys.vx) < 0.8
+    );
+
+    if (pillDone && pillPhys.ready) {
+      pillPhys.l = pillPhys.tl;
+      pillPhys.r = pillPhys.tr;
+      pillPhys.vl = pillPhys.vr = 0;
+      renderPillVisual(pillPhys.l, pillPhys.r);
+    }
+    if (trackDone && cpTrackEl && trackPhys.ready) {
+      trackPhys.x = trackPhys.tx;
+      trackPhys.vx = 0;
+      cpTrackEl.style.transform = `translate3d(${trackPhys.x}px,0,0)`;
+      clearInactivePanes();
+    }
+
+    if (!pillDone || !ghostDone || !trackDone) {
+      motionRafId = requestAnimationFrame(motionTick);
+    } else {
+      motionRafId = 0;
+      motionLastTs = 0;
+    }
+  }
+
+  function ensureMotionLoop() {
+    if (!motionRafId && openFlag) {
+      motionLastTs = 0;
+      motionRafId = requestAnimationFrame(motionTick);
+    }
+  }
+
+  function animateSwitchToTab(prevTab, nextTab) {
+    const prevIdx = Math.max(0, TAB_ORDER.indexOf(prevTab));
+    const nextIdx = Math.max(0, TAB_ORDER.indexOf(nextTab));
+    const m = getTabBtnMetrics(nextTab);
+    const vw = getTrackWidth();
+    if (!openFlag || prefersReducedMotion() || !pillPhys.ready || !m || vw <= 0) {
+      snapPhysicsToActive();
+      return;
+    }
+    pillPhys.dir = nextIdx >= prevIdx ? 1 : -1;
+    pillPhys.tl = m.l;
+    pillPhys.tr = m.r;
+    pillPhys.top = m.top;
+    pillPhys.h = m.h;
+    if (!trackPhys.ready) {
+      trackPhys.x = -prevIdx * vw;
+      trackPhys.vx = 0;
+      trackPhys.ready = true;
+    }
+    trackPhys.tx = -nextIdx * vw;
+    hideGhost();
+    ensureMotionLoop();
+  }
+
+  function switchTab(nextTab) {
+    if (!TAB_ORDER.includes(nextTab)) return;
+    const prevTab = activeTab;
+    if (nextTab === prevTab) return;
+    setActiveTab(nextTab);
+    renderBody({ animate: true, prevTab });
+    if (activeTab === 'achievements') getSteamApi()?.maybeAutoSync?.();
   }
 
   function renderQuestChip(qid) {
@@ -281,18 +594,26 @@
     const gateState = ctx.getGateState?.();
     const cpPhaseIdx = gateState ? gateState.index : 0;
     const allClear = Boolean(gateState && !gateState.gate);
+    let activeRm = null;
     const roadmapHtml = summary.roadmap.map((rm, idx) => {
       const isCurrent = gateState && !allClear && idx === cpPhaseIdx;
       const isPast = gateState && (allClear || idx < cpPhaseIdx);
       const stateCls = isPast ? 'done' : isCurrent ? 'now' : '';
-      const stateText = isPast ? '阶段已过' : isCurrent ? '当前关口' : '后续阶段';
+      const stateText = isPast ? '已过' : isCurrent ? '当前' : '后续';
       const active = achCpFilter === rm.checkpointId;
-      return `<button type="button" class="cp-rm-card${active ? ' active' : ''}" data-ach-cp="${esc(rm.checkpointId)}" aria-pressed="${active}">
-        <div class="cp-rm-head"><strong>${esc(rm.phase)}</strong><span class="cp-rm-state ${stateCls}">${stateText}</span></div>
-        <p class="cp-rm-focus">${esc(rm.focus)}</p>
+      if (active) activeRm = rm;
+      return `<button type="button" class="cp-rm-card${active ? ' active' : ''}" data-ach-cp="${esc(rm.checkpointId)}" aria-pressed="${active}" title="点击筛选该阶段成就并查看路线提示">
+        <strong>${esc(rm.phase)}</strong>
+        <span class="cp-rm-state ${stateCls}">${stateText}</span>
       </button>`;
     }).join('');
-    return `<section class="cp-roadmap" aria-label="单周目三阶段路线">${roadmapHtml}</section>`;
+    const focusHtml = activeRm
+      ? `<div class="cp-rm-focus-bar">
+          <p class="cp-rm-focus"><b>${esc(activeRm.phase)}要点：</b>${esc(activeRm.focus)}</p>
+          <button type="button" class="cp-rm-clear" data-ach-cp-clear>显示全部 ✕</button>
+        </div>`
+      : '';
+    return `<section class="cp-roadmap" aria-label="单周目三阶段路线"><div class="cp-rm-strip">${roadmapHtml}</div>${focusHtml}</section>`;
   }
 
   function renderSteamPrivateGuide(st, isBound) {
@@ -353,22 +674,22 @@
           <form class="cp-steam-form" data-steam-form>
             <label class="cp-steam-label" for="cp-steam-input">
               <svg class="ico${st.syncing ? ' spin' : ''}" aria-hidden="true"><use href="#ico-sync"/></svg>
-              <span>Steam 成就同步</span>
+              <span>Steam 同步</span>
             </label>
             <div class="cp-steam-controls">
-              <input type="text" id="cp-steam-input" class="cp-steam-input" value="${esc(steamInputDraft)}" placeholder="粘贴 Steam 个人主页链接，或输入好友代码 / SteamID" autocomplete="off" spellcheck="false" ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>
+              <input type="text" id="cp-steam-input" class="cp-steam-input" value="${esc(steamInputDraft)}" placeholder="粘贴 Steam 主页链接，或输入好友代码 / SteamID" autocomplete="off" spellcheck="false" ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>
               <button type="submit" class="cp-steam-btn primary" data-steam-bind ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>${st.syncing ? '同步中…' : '绑定并同步'}</button>
             </div>
           </form>
           <details class="cp-steam-help">
-            <summary>不知道怎么找好友代码或主页链接？</summary>
+            <summary>获取好友代码与隐私设置说明</summary>
             <ol class="cp-steam-help-list">
-              <li>方法一（最快）：打开 Steam 客户端 → 顶部「好友」→「添加好友」，直接复制「您的好友代码」数字粘贴到上方即可。</li>
-              <li>方法二：打开 Steam 个人资料页，在页面空白处右键 →「复制网页 URL」后直接粘贴。</li>
+              <li>好友代码（最快）：打开 Steam 客户端 → 顶部「好友」→「添加好友」，复制「您的好友代码」粘贴即可。</li>
+              <li>主页链接：打开 Steam 个人资料页，右键「复制网页 URL」后直接粘贴。</li>
+              <li>隐私与安全：无需登录，仅保存于本机浏览器。同步前请将「我的个人资料」与「游戏详情」设为公开；同步一次后可随时改回私密，本机进度会一直保留。</li>
             </ol>
           </details>
           ${msgHtml}
-          <p class="cp-steam-hint">无需登录，账号仅保存在本机浏览器。同步前请先在 Steam 隐私设置中将「我的个人资料」与「游戏详情」设为公开；同步一次后可随时改回私密，本机进度会一直保留。</p>
         </div>
       `;
     }
@@ -401,28 +722,26 @@
             <svg class="ico${st.syncing ? ' spin' : ''}" aria-hidden="true"><use href="#ico-sync"/></svg>
             <div class="cp-steam-id-text">
               <div class="cp-steam-id-line">
-                <span class="cp-steam-tag">已绑定 Steam</span>
-                <strong class="cp-steam-name" title="${esc(st.steamId)}">${esc(displayName)}</strong>
-                ${st.personaName ? `<span class="cp-steam-uid">${esc(st.steamId)}</span>` : ''}
+                <span class="cp-steam-tag">已绑定</span>
+                <strong class="cp-steam-name" title="SteamID: ${esc(st.steamId)}">${esc(displayName)}</strong>
+                <span class="cp-steam-meta-sep" aria-hidden="true">·</span>
+                <span class="cp-steam-meta-inline">Steam ${matchedCount}/${total} · ${esc(syncTimeText)}</span>
+                ${!applied ? '<span class="cp-steam-ignored">本档已忽略</span>' : ''}
               </div>
-              <div class="cp-steam-meta">
-                <span>Steam 已解锁 ${matchedCount}/${total}</span>
-                <span aria-hidden="true">·</span>
-                <span>${esc(syncTimeText)}</span>
-                ${derivedSummary ? `<span aria-hidden="true">·</span><span class="cp-steam-derived" data-steam-derived title="已根据 Steam 成就推算对应地图与手札进度，无法唯一匹配的项保留原状，点击条目可手动取消">已推算进度：${esc(derivedSummary)}</span>` : ''}
-                ${showRemainBtn ? `<span aria-hidden="true">·</span><button type="button" class="cp-steam-link-btn" data-ach-hide-done aria-pressed="${achHideDone}">${achHideDone ? '显示全部' : `只看剩余 ${remainCount} 项`}</button>` : ''}
-                ${!applied ? '<span class="cp-steam-ignored">本档已忽略 Steam 状态</span>' : ''}
-              </div>
+              ${(derivedSummary || showRemainBtn) ? `<div class="cp-steam-meta">
+                ${derivedSummary ? `<span class="cp-steam-derived" data-steam-derived title="已根据 Steam 成就推算对应地图与手札进度，无法唯一匹配的项保留原状，手动取消后不会反弹；同步完成后可改回私密">已推算进度：${esc(derivedSummary)}</span>` : ''}
+                ${derivedSummary && showRemainBtn ? '<span aria-hidden="true">·</span>' : ''}
+                ${showRemainBtn ? `<button type="button" class="cp-steam-link-btn" data-ach-hide-done aria-pressed="${achHideDone}">${achHideDone ? '显示全部' : `只看剩余 ${remainCount} 项`}</button>` : ''}
+              </div>` : ''}
             </div>
           </div>
           <div class="cp-steam-acts">
-            <button type="button" class="cp-pill" data-steam-toggle-slot aria-pressed="${!applied}" title="开启后忽略 Steam 全局解锁状态，仅显示本档进度">仅看本档进度</button>
+            <button type="button" class="cp-pill" data-steam-toggle-slot aria-pressed="${!applied}" title="开启后忽略 Steam 全局解锁状态，仅显示本档进度">仅看本档</button>
             <button type="button" class="cp-steam-btn" data-steam-sync ${st.syncing || !st.remoteAvailable ? 'disabled' : ''}>${st.syncing ? '同步中…' : '立即同步'}</button>
-            <button type="button" class="cp-steam-btn ghost" data-steam-unlink>解除绑定</button>
+            <button type="button" class="cp-steam-btn ghost" data-steam-unlink>解绑</button>
           </div>
         </div>
         ${msgHtml}
-        <p class="cp-steam-hint">已同步的成就会自动推算对应地图任务、流程步骤、收集与速通进度，无法匹配的项保留原状，手动取消后不会反弹；同步完成后可随时将 Steam 改回私密，跨设备分享链接不包含 Steam 绑定。</p>
       </div>
     `;
   }
@@ -468,35 +787,44 @@
       return `<button type="button" class="cp-pill" data-ach-cat="${esc(c.id)}" aria-pressed="${active}">${esc(c.label)}<span class="cp-pill-count">${catCounts.get(c.id) || 0}</span></button>`;
     }).join('');
 
+    const isPerfect = total > 0 && doneCount === total;
+    const rulesPanel = safe ? '' : `
+      <div class="cp-ach-rules-collapse${achRulesOpen ? ' open' : ''}" data-ach-rules-panel aria-hidden="${!achRulesOpen}">
+        <div class="cp-ach-rules-inner">
+          <div class="cp-ach-rules-panel">
+            <div class="cp-ach-facts">
+              <span class="cp-fact"><b>难度</b>${esc(ach.summary.difficulty)}</span>
+              <span class="cp-fact"><b>周目</b>${esc(ach.summary.playthroughs)}</span>
+              <span class="cp-fact"><b>联机</b>${esc(ach.summary.online)}</span>
+            </div>
+            <p class="cp-ach-note">${esc(ach.summary.platformNote)} 仅当任务完成能严格保证解锁时自动联动达成；其余成就可绑定 Steam 自动同步或手动勾选。</p>
+          </div>
+        </div>
+      </div>
+    `;
+
     return `
-      <section class="cp-ach-hero" aria-label="Steam 全成就规划总览">
-        <div class="cp-ach-hero-top">
-          <div class="cp-ach-meter">
-            <div class="cp-ach-meter-head">
+      <section class="cp-ach-hero${isPerfect ? ' is-perfect' : ''}" aria-label="Steam 全成就规划总览">
+        <div class="cp-ach-meter">
+          <div class="cp-ach-meter-head">
+            <div class="cp-ach-meter-text">
               <strong>Steam 全成就进度 ${doneCount} / ${total}</strong>
               <span>${pct}% · 隐藏 ${hiddenDone}/${hiddenTotal} · 易错过 ${missDone}/${missTotal}</span>
             </div>
-            <div class="cp-bar" role="progressbar" aria-valuenow="${doneCount}" aria-valuemin="0" aria-valuemax="${total}"><i style="width:${pct}%"></i></div>
+            ${safe ? '' : `<button type="button" class="cp-rules-btn${isPerfect ? ' is-perfect' : ''}" data-ach-rules aria-expanded="${achRulesOpen}"><svg class="cp-rules-ico" aria-hidden="true"><use href="#ico-steam-ribbon"/></svg><span>白金规则</span><svg class="cp-rules-chev" aria-hidden="true"><use href="#ico-chev"/></svg></button>`}
           </div>
-          ${safe ? '' : `<div class="cp-ach-facts">
-            <span class="cp-fact"><b>难度</b>${esc(ach.summary.difficulty)}</span>
-            <span class="cp-fact"><b>周目</b>${esc(ach.summary.playthroughs)}</span>
-            <span class="cp-fact"><b>联机</b>${esc(ach.summary.online)}</span>
-          </div>`}
+          <div class="cp-bar" role="progressbar" aria-valuenow="${doneCount}" aria-valuemin="0" aria-valuemax="${total}"><i style="width:${pct}%"></i></div>
         </div>
-        <p class="cp-ach-note">${safe
-          ? '可绑定 Steam 自动同步，也可手动勾选进度或单独揭开成就查看详情（防剧透模式下同步不会自动揭开遮罩内容）。'
-          : `${esc(ach.summary.platformNote)} 仅当任务完成能严格保证解锁时自动联动达成；其余首领讨伐、养成与武器招式成就可绑定 Steam 自动同步，或点击左侧勾选框手动记录。`}</p>
+        ${rulesPanel}
         ${renderSteamSyncBar(statusMap)}
       </section>
-      ${safe ? '<section class="cp-empty" data-ach-roadmap-masked>成就路线含剧透，已隐藏。</section>' : renderRoadmap(ach.summary)}
+      ${safe ? '<section class="cp-empty cp-empty-compact" data-ach-roadmap-masked>成就路线含剧透，防剧透模式下已隐藏。</section>' : renderRoadmap(ach.summary)}
       <div class="cp-toolbar">
         <div class="cp-pills" role="group" aria-label="成就分类筛选">${pillsHtml}</div>
         <div class="cp-tools-right">
-          ${!safe && achCpFilter ? `<button type="button" class="cp-pill" data-ach-cp-clear aria-pressed="true">关口筛选：${esc(cpById.get(achCpFilter)?.short || achCpFilter)} ✕</button>` : ''}
           <button type="button" class="cp-pill" data-ach-only-hidden aria-pressed="${achOnlyHidden}">仅看隐藏</button>
           <button type="button" class="cp-pill" data-ach-hide-done aria-pressed="${achHideDone}">隐藏已完成</button>
-          <input type="search" class="cp-search" id="cp-ach-search" value="${esc(achQuery)}" placeholder="${safe ? '搜成就编号或已显示内容…' : '搜中英文名、ACH 编号或攻略…'}" aria-label="搜索 Steam 成就">
+          <input type="search" class="cp-search" id="cp-ach-search" value="${esc(achQuery)}" placeholder="${safe ? '搜成就编号或已显示内容…' : '搜成就名、ACH 编号或攻略…'}" aria-label="搜索 Steam 成就">
         </div>
       </div>
       <div id="cp-ach-list" class="cp-ach-list">${renderAchievementRows(statusMap)}</div>
@@ -552,26 +880,28 @@
       const steamDate = st.steam && steamApi ? steamApi.formatUnlockDate(st.steamUnlockTime) : '';
       const steamTitle = st.steam && steamApi ? steamApi.formatUnlockTitle(st.steamUnlockTime) : '已通过 Steam 同步解锁';
 
-      const badges = [
-        item.isMeta ? '<span class="cp-badge-meta">全成就总目标</span>' : '',
-        !item.isMeta && !masked ? `<span class="cp-ach-cat">${esc(catLabel)}</span>` : '',
-        code ? `<span class="cp-ach-api">${esc(code)}</span>` : '',
-        item.missable ? `<span class="cp-badge-miss">易错过${cp ? ` · ${esc(cp.short)}` : ''}</span>` : '',
-        item.hidden ? '<span class="cp-badge-hid">隐藏</span>' : '',
-        st.steam ? `<span class="cp-badge-steam" title="${esc(steamTitle)}">Steam 已解锁${steamDate ? ` · ${esc(steamDate)}` : ''}</span>` : '',
-        st.auto ? '<span class="cp-badge-auto">进度联动已达成</span>' : '',
-        !st.done && st.canAuto && st.linkTotal > 0
-          ? `<span class="ov-row-tag">${item.isMeta ? `其余成就 ${st.linkDone}/${st.linkTotal}` : `联动进度 ${st.linkDone}/${st.linkTotal}`}</span>`
-          : '',
-      ].filter(Boolean).join('');
+      const frontHay = masked ? '' : `${item.name} ${item.condition}`.toLowerCase();
+      const autoExpand = !masked && terms.length > 0 && !terms.every(t => frontHay.includes(t));
 
       const links = [];
-      if (masked) {
-        links.push(`<button type="button" class="cp-chip-btn" data-ach-reveal="${esc(item.id)}">揭开此成就（含剧透）</button>`);
-      } else {
+      if (!masked) {
         for (const qid of item.questIds) links.push(renderQuestChip(qid));
         if (!item.questIds.length && item.region != null) links.push(renderRegionChip(item.region));
       }
+      const hasDetail = !masked && Boolean(guide || links.length || item.enName || code);
+      const expanded = hasDetail && (expandedAch.has(item.id) || autoExpand);
+
+      const badges = [
+        item.isMeta ? '<span class="cp-badge-meta">总目标</span>' : '',
+        masked && code ? `<span class="cp-ach-api">${esc(code)}</span>` : '',
+        item.missable ? `<span class="cp-badge-miss"${cp ? ` title="关口：${esc(cp.short)}"` : ''}>易错过</span>` : '',
+        item.hidden ? '<span class="cp-badge-hid">隐藏</span>' : '',
+        st.steam ? `<span class="cp-badge-steam" title="${esc(steamTitle)}">Steam 已解锁${steamDate ? ` · ${esc(steamDate)}` : ''}</span>` : '',
+        st.auto ? '<span class="cp-badge-auto">进度联动</span>' : '',
+        !st.done && st.canAuto && st.linkTotal > 0
+          ? `<span class="ov-row-tag">${item.isMeta ? `其余成就 ${st.linkDone}/${st.linkTotal}` : `联动 ${st.linkDone}/${st.linkTotal}`}</span>`
+          : '',
+      ].filter(Boolean).join('');
 
       const chkTitle = st.steam && !st.manual
         ? (st.auto
@@ -586,13 +916,38 @@
         ? (st.steam && !st.manual ? ' on steam' : st.auto && !st.manual ? ' on auto' : ' on')
         : '';
 
-      return `<article class="cp-ach-card${item.isMeta ? ' meta' : ''}${st.done ? ' done' : ''}${item.missable ? ' missable' : ''}" data-ach-card="${esc(item.id)}">
-        <button type="button" class="cp-ach-chk${chkStateClass}" data-ach-toggle="${esc(item.id)}" aria-pressed="${st.done}" aria-label="${esc(title)}：${chkTitle}" title="${esc(chkTitle)}">${st.done ? '✓' : ''}</button>
-        <div class="cp-ach-main">
-          <div class="cp-ach-top"><span class="cp-ach-name">${esc(title)}</span>${!masked && item.enName ? `<span class="cp-ach-en">${esc(item.enName)}</span>` : ''}${badges}</div>
-          ${masked ? '' : `<div class="cp-ach-cond">${esc(item.condition)}</div>`}
+      const subMeta = expanded ? [
+        item.enName ? `<span class="cp-ach-en">${esc(item.enName)}</span>` : '',
+        code ? `<span class="cp-ach-api">${esc(code)}</span>` : '',
+        !item.isMeta ? `<span class="cp-ach-cat">${esc(catLabel)}</span>` : '',
+        cp ? `<span class="cp-ach-cp-tag">关口：${esc(cp.short)}</span>` : '',
+      ].filter(Boolean).join('') : '';
+
+      const detailHtml = expanded ? `
+        <div class="cp-ach-detail">
+          ${subMeta ? `<div class="cp-ach-submeta">${subMeta}</div>` : ''}
           ${guide ? `<div class="cp-ach-guide">${esc(guide)}</div>` : ''}
           ${links.length ? `<div class="cp-ach-links">${links.join('')}</div>` : ''}
+        </div>
+      ` : '';
+
+      const rightAction = masked
+        ? `<button type="button" class="cp-chip-btn cp-ach-reveal-btn" data-ach-reveal="${esc(item.id)}">揭开（含剧透）</button>`
+        : hasDetail
+          ? `<button type="button" class="cp-ach-more" data-ach-expand="${esc(item.id)}" aria-expanded="${expanded}">${expanded ? '收起 ▴' : '攻略 ▾'}</button>`
+          : '';
+
+      return `<article class="cp-ach-card${item.isMeta ? ' meta' : ''}${st.done ? ' done' : ''}${item.missable ? ' missable' : ''}${expanded ? ' expanded' : ''}${hasDetail ? ' expandable' : ''}" data-ach-card="${esc(item.id)}">
+        <button type="button" class="cp-ach-chk${chkStateClass}" data-ach-toggle="${esc(item.id)}" aria-pressed="${st.done}" aria-label="${esc(title)}：${chkTitle}" title="${esc(chkTitle)}">${st.done ? '✓' : ''}</button>
+        <div class="cp-ach-main">
+          <div class="cp-ach-head-row">
+            <div class="cp-ach-head-info">
+              <div class="cp-ach-top"><span class="cp-ach-name">${esc(title)}</span>${badges}</div>
+              ${masked ? '' : `<div class="cp-ach-cond">${esc(item.condition)}</div>`}
+            </div>
+            ${rightAction}
+          </div>
+          ${detailHtml}
         </div>
       </article>`;
     }).join('');
@@ -660,11 +1015,16 @@
 
     return `
       ${subtabs}
-      <section class="cp-pillars-wrap" aria-label="战斗构筑核心机制">
-        <div class="cp-pillars-head"><strong>${esc(data.overview.headline)}</strong></div>
-        <p class="cp-pillars-intro">${esc(data.overview.intro)}</p>
-        <div class="cp-pillars">${pillarsHtml}</div>
-      </section>
+      <details class="cp-pillars-fold" aria-label="战斗构筑核心机制">
+        <summary class="cp-pillars-summary">
+          <span class="cp-pillars-summary-title">新手机制速览：${esc(data.overview.headline)}</span>
+          <span class="cp-pillars-summary-hint" aria-hidden="true"></span>
+        </summary>
+        <div class="cp-pillars-body">
+          <p class="cp-pillars-intro">${esc(data.overview.intro)}</p>
+          <div class="cp-pillars">${pillarsHtml}</div>
+        </div>
+      </details>
       <div class="cp-toolbar">
         <div class="cp-pills" role="group" aria-label="流派风格筛选">${tagPills}</div>
         <div class="cp-tools-right">
@@ -678,11 +1038,10 @@
   function renderBuildCards() {
     const esc = ctx.esc;
     const terms = buildQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const tagLabelMap = new Map(ctx.builds.tags.map(t => [t.id, t.label]));
     const list = ctx.builds.builds.filter(bd => {
       if (buildTag !== 'all' && !bd.tags.includes(buildTag)) return false;
       if (terms.length) {
-        const hay = `${bd.name} ${bd.subtitle} ${bd.stage} ${bd.weapons.join(' ')} ${bd.arms.join(' ')} ${bd.gear} ${bd.core}`.toLowerCase();
+        const hay = `${bd.name} ${bd.subtitle} ${bd.stage} ${bd.weapons.join(' ')} ${bd.arms.join(' ')} ${bd.gear} ${bd.core} ${bd.loop.join(' ')} ${bd.pros} ${bd.cons}`.toLowerCase();
         if (!terms.every(t => hay.includes(t))) return false;
       }
       return true;
@@ -690,21 +1049,29 @@
     if (!list.length) return '<div class="cp-empty">没有找到匹配的流派构筑，试试切换风格标签或清空搜索词。</div>';
 
     return list.map(bd => {
-      const loopHtml = bd.loop.map((step, i) =>
-        `<li><span class="cp-loop-num">${i + 1}</span><span>${esc(step)}</span></li>`
-      ).join('');
+      const frontHay = `${bd.name} ${bd.subtitle} ${bd.stage} ${bd.weapons.join(' ')} ${bd.arms.join(' ')} ${bd.gear}`.toLowerCase();
+      const autoExpand = terms.length > 0 && !terms.every(t => frontHay.includes(t));
+      const expanded = expandedBuilds.has(bd.id) || autoExpand;
       const qChips = bd.questIds.map(renderQuestChip).filter(Boolean).join('');
-      const tagChips = bd.tags.map(t => `<span class="cp-diff-tag">${esc(tagLabelMap.get(t) || t)}</span>`).join('');
-      return `<article class="cp-build-card" data-bd-card="${esc(bd.id)}">
+      const detailHtml = expanded ? `
+        <div class="cp-build-detail">
+          <p class="cp-build-core">${esc(bd.core)}</p>
+          <ol class="cp-loop">${bd.loop.map((step, i) => `<li><span class="cp-loop-num">${i + 1}</span><span>${esc(step)}</span></li>`).join('')}</ol>
+          <div class="cp-proscons">
+            <div class="cp-pros"><b>优势</b>${esc(bd.pros)}</div>
+            <div class="cp-cons"><b>注意</b>${esc(bd.cons)}</div>
+          </div>
+        </div>
+      ` : '';
+      return `<article class="cp-build-card${expanded ? ' expanded' : ''}" data-bd-card="${esc(bd.id)}">
         <div class="cp-build-head">
-          <div>
+          <div class="cp-build-title">
             <h3>${esc(bd.name)}</h3>
             <p class="cp-build-sub">${esc(bd.subtitle)}</p>
           </div>
           <div class="cp-build-meta">
             <span class="cp-stage-tag">${esc(bd.stage)}</span>
             <span class="cp-diff-tag">${esc(bd.difficulty)}</span>
-            ${tagChips}
           </div>
         </div>
         <div class="cp-loadout">
@@ -712,13 +1079,11 @@
           <div class="cp-loadout-row"><span>影之武装</span><b>${esc(bd.arms.join(' / '))}</b></div>
           <div class="cp-loadout-row"><span>饰品秘药</span><b>${esc(bd.gear)}</b></div>
         </div>
-        <p class="cp-build-core">${esc(bd.core)}</p>
-        <ol class="cp-loop">${loopHtml}</ol>
-        <div class="cp-proscons">
-          <div class="cp-pros"><b>优势</b>${esc(bd.pros)}</div>
-          <div class="cp-cons"><b>注意</b>${esc(bd.cons)}</div>
+        ${detailHtml}
+        <div class="cp-build-foot">
+          <button type="button" class="cp-bd-more" data-bd-expand="${esc(bd.id)}" aria-expanded="${expanded}">${expanded ? '收起打法 ▴' : '打法详解 ▾'}</button>
+          ${qChips ? `<div class="cp-build-quests">${qChips}</div>` : ''}
         </div>
-        ${qChips ? `<div class="cp-build-foot"><span class="cp-build-foot-label">核心获取任务：</span>${qChips}</div>` : ''}
       </article>`;
     }).join('');
   }
@@ -755,8 +1120,8 @@
           <h4>${esc(item.name)}</h4>
           <span class="cp-ar-slot">${esc(item.slot)}</span>
         </div>
-        <div class="cp-ar-style">定位：${esc(item.style)}</div>
-        <div class="cp-ar-obtain">获取：${esc(item.obtain)}</div>
+        <div class="cp-ar-style">${esc(item.style)}</div>
+        <div class="cp-ar-obtain"><span class="cp-ar-lbl">获取</span>${esc(item.obtain)}</div>
         <div class="cp-ar-note">${esc(item.note)}</div>
         ${acts.length ? `<div class="cp-ar-acts">${acts.join('')}</div>` : ''}
       </article>`;
@@ -859,15 +1224,20 @@
         const masked = isLoreMasked(entry);
         const ref = masked ? loreNumberById.get(entry.id) : entry.id;
         const displayTitle = masked ? maskedLoreTitle(entry) : entry.title;
+        let sideTag = '';
+        if (!masked) {
+          if (Array.isArray(entry.documents) && entry.documents.length) {
+            sideTag = `${entry.documents.length}篇`;
+          } else if (Array.isArray(entry.memories) && entry.memories.length) {
+            sideTag = `${entry.memories.length}朵`;
+          } else if (entry.region != null && ctx.regions[entry.region]) {
+            sideTag = ctx.regions[entry.region];
+          }
+        }
         return `<button type="button" class="cp-wiki-item${active ? ' active' : ''}${isRead ? ' read' : ''}" data-wiki-select="${esc(ref)}" aria-current="${active ? 'page' : 'false'}">
           <span class="cp-wiki-dot" aria-hidden="true"></span>
-          <span class="cp-wiki-item-main">
-            <span class="cp-wiki-item-title">${esc(displayTitle)}</span>
-            ${masked ? '' : `<span class="cp-wiki-item-meta">
-              <span>${esc(entry.format)}</span>
-              ${entry.region != null && ctx.regions[entry.region] ? `<span>· ${esc(ctx.regions[entry.region])}</span>` : ''}
-            </span>`}
-          </span>
+          <span class="cp-wiki-item-title">${esc(displayTitle)}</span>
+          ${sideTag ? `<span class="cp-wiki-item-tag">${esc(sideTag)}</span>` : ''}
         </button>`;
       }).join('');
 
@@ -900,12 +1270,19 @@
       ? `<button type="button" class="ov-mini-btn" data-wiki-back title="返回上一篇词条">← 返回上一篇</button>`
       : '';
 
+    const catShort = cat ? cat.short : '';
+    const crumbHtml = masked
+      ? esc(maskedLoreTitle(entry))
+      : (catShort && entry.format && catShort !== entry.format
+        ? `<b>${esc(catShort)}</b> › ${esc(entry.format)}`
+        : `<b>${esc(catShort || entry.format)}</b>`);
+
     const rbar = `
       <div class="cp-wiki-rbar">
         <div class="cp-wiki-rbar-left">
           <button type="button" class="ov-mini-btn cp-wiki-drawer-btn" data-wiki-drawer-open aria-expanded="${loreDrawerOpen}">☰ 目录</button>
           ${backBtn}
-          <span class="cp-wiki-crumb">${masked ? esc(maskedLoreTitle(entry)) : `<b>${esc(cat ? cat.short : '')}</b> › ${esc(entry.format)}`}</span>
+          <span class="cp-wiki-crumb">${crumbHtml}</span>
         </div>
         <div class="cp-wiki-rbar-right">
           <div class="cp-font-group" role="group" aria-label="正文字号">${fontBtns}</div>
@@ -1031,25 +1408,33 @@
       </div>
     ` : '';
 
+    const spoilerTag = entry.spoilerLevel === 2
+      ? '<span class="cp-wiki-lock">终局考据</span>'
+      : entry.spoilerLevel === 1
+        ? '<span class="cp-wiki-lock">中后期剧透</span>'
+        : '';
+
     return `${rbar}
       <div class="cp-wiki-article-wrap" id="cp-wiki-article-wrap">
         <article class="cp-wiki-article fs-${loreFont}">
           <header class="cp-wiki-art-head">
-            <div class="cp-wiki-art-kicker">
-              <span>${esc(cat ? cat.name : '')}</span>
-              <span>·</span>
-              <span>${esc(entry.format)}</span>
-              ${entry.spoilerLevel === 2 ? '<span class="cp-wiki-lock">终局考据</span>' : entry.spoilerLevel === 1 ? '<span class="cp-wiki-lock">中后期剧透</span>' : ''}
+            <div class="cp-wiki-art-title-row">
+              <h1>${esc(entry.title)}</h1>
+              ${spoilerTag}
             </div>
-            <h1>${esc(entry.title)}</h1>
             <p class="cp-wiki-art-sub">${esc(entry.subtitle)}</p>
-            <p class="cp-wiki-art-source">收录出处：${esc(entry.sourceNote)}</p>
             ${acts.length ? `<div class="cp-wiki-art-acts">${acts.join('')}</div>` : ''}
           </header>
           ${docsHtml}
           ${memsHtml}
           ${editorialHtml}
-          <div class="cp-wiki-tags">${tagsHtml}</div>
+          <footer class="cp-wiki-art-foot">
+            ${entry.sourceNote ? `<p class="cp-wiki-art-source">收录出处：${esc(entry.sourceNote)}</p>` : ''}
+            <div class="cp-wiki-foot-row">
+              <div class="cp-wiki-tags">${tagsHtml}</div>
+              ${hasPrimary ? '<button type="button" class="ov-mini-btn cp-wiki-top-btn" data-wiki-top title="回到本篇顶部">↑ 顶部</button>' : ''}
+            </div>
+          </footer>
           ${relatedHtml}
         </article>
       </div>
@@ -1057,32 +1442,59 @@
   }
 
   /* ==================== 主渲染与局部刷新 ==================== */
-  function renderBody() {
+  function renderBody(opts = {}) {
     const body = $('compendium-body');
     if (!body || !ctx) return;
+    const animate = Boolean(opts.animate);
+    const prevTab = opts.prevTab || activeTab;
+
     syncSpoilerRevealScope();
     lastRenderedSpoilerFree = isSpoilerFree();
     lastRenderedSlotId = getActiveSlotId();
     lastRenderedLoreSig = buildLoreStatusSig();
     syncTabsUI();
     syncTabBadges();
+
+    const activeSlide = ensureTrackDom();
+    if (!activeSlide) return;
+
+    if (animate && prevTab !== activeTab) {
+      const prevSlide = cpSlides.get(prevTab);
+      if (prevSlide) {
+        // 滑出页保留视觉外观但移除严格选择器，避免与新页防剧透门碰撞
+        for (const gate of prevSlide.querySelectorAll('.cp-spoiler-gate')) {
+          gate.classList.replace('cp-spoiler-gate', 'cp-spoiler-gate-out');
+        }
+      }
+      activeSlide.scrollTop = 0;
+    }
+
     if (activeTab === 'achievements') {
-      body.innerHTML = renderAchievementsTab();
+      activeSlide.innerHTML = renderAchievementsTab();
     } else if (activeTab === 'builds') {
-      body.innerHTML = renderBuildsTab();
+      activeSlide.innerHTML = renderBuildsTab();
       if (buildTargetId && !isBuildPageMasked()) {
         const card = buildSub === 'arsenal' ? 'data-ar-card' : 'data-bd-card';
         scrollToSelector(`[${card}="${CSS.escape(buildTargetId)}"]`);
         buildTargetId = '';
       }
     } else {
-      body.innerHTML = renderLoreTab();
+      activeSlide.innerHTML = renderLoreTab();
+    }
+
+    syncSlideAccessibility();
+
+    if (animate && prevTab !== activeTab) {
+      animateSwitchToTab(prevTab, activeTab);
+    } else {
+      snapPhysicsToActive();
     }
   }
 
   function scrollToSelector(selector) {
     requestAnimationFrame(() => {
-      const el = $('compendium-body')?.querySelector(selector);
+      const scope = cpSlides.get(activeTab) || $('compendium-body');
+      const el = scope?.querySelector(selector);
       if (!el) return;
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       el.style.outline = '2px solid rgba(232,203,146,.85)';
@@ -1130,6 +1542,8 @@
     if (!ctx) return;
     const modal = $('compendium-modal');
     if (!modal) return;
+    const wasOpen = openFlag;
+    const prevTab = activeTab;
     if (tab === 'achievements' || tab === 'builds' || tab === 'lore') setActiveTab(tab);
     if (targetId) {
       if (activeTab === 'lore' && loreById.has(targetId)) {
@@ -1148,6 +1562,7 @@
         } else {
           buildTag = 'all';
           buildQuery = '';
+          expandedBuilds.add(targetId);
         }
       } else if (activeTab === 'achievements') {
         achCat = 'all';
@@ -1155,6 +1570,8 @@
         achHideDone = false;
         achOnlyHidden = false;
         achQuery = '';
+        const targetItem = ctx.achievements.items.find(it => it.id === targetId);
+        if (targetItem && !isAchievementMasked(targetItem)) expandedAch.add(targetId);
       }
     }
 
@@ -1164,7 +1581,7 @@
       modal.hidden = false;
       ctx.onOpenChange?.(true);
     }
-    renderBody();
+    renderBody({ animate: wasOpen && !targetId && prevTab !== activeTab, prevTab });
     if (activeTab === 'achievements') getSteamApi()?.maybeAutoSync?.();
     if (targetId && activeTab === 'achievements') scrollToSelector(`[data-ach-card="${CSS.escape(targetId)}"]`);
     else if (targetId && activeTab === 'builds' && isBuildPageMasked()) scrollToSelector(`[data-bd-masked="${buildSub}"]`);
@@ -1176,7 +1593,15 @@
     if (!openFlag) return;
     const modal = $('compendium-modal');
     openFlag = false;
+    stopMotionLoop();
+    hideGhost();
+    pillPhys.ready = false;
+    trackPhys.ready = false;
+    cpTrackEl = null;
+    cpSlides.clear();
     loreDrawerOpen = false;
+    achRulesOpen = false;
+    expandedBuilds.clear();
     resetSpoilerReveals();
     buildTargetId = '';
     if (modal) modal.hidden = true;
@@ -1198,7 +1623,19 @@
       if (!openFlag) return;
       if (e.target === modal) { close(true); return; }
       const el = e.target.closest('button,[data-wiki-drawer-close]');
-      if (!el) return;
+      if (!el) {
+        const achCard = e.target.closest('.cp-ach-card.expandable');
+        if (achCard && !e.target.closest('a,input,summary,details') && !window.getSelection?.().toString()) {
+          const id = achCard.dataset.achCard;
+          if (id) {
+            if (expandedAch.has(id)) expandedAch.delete(id);
+            else expandedAch.add(id);
+            const list = $('cp-ach-list');
+            if (list) list.innerHTML = renderAchievementRows(evalAllAchievements());
+          }
+        }
+        return;
+      }
 
       if (el.id === 'compendium-close') { close(true); return; }
       if (el.hasAttribute('data-cp-spoiler')) {
@@ -1206,9 +1643,7 @@
         return;
       }
       if (el.dataset.cpTab) {
-        setActiveTab(el.dataset.cpTab);
-        renderBody();
-        if (activeTab === 'achievements') getSteamApi()?.maybeAutoSync?.();
+        switchTab(el.dataset.cpTab);
         return;
       }
 
@@ -1235,6 +1670,26 @@
       }
 
       // 成就板块交互
+      if (el.hasAttribute('data-ach-rules')) {
+        achRulesOpen = !achRulesOpen;
+        const panel = modal.querySelector('[data-ach-rules-panel]');
+        if (panel) {
+          el.setAttribute('aria-expanded', String(achRulesOpen));
+          panel.classList.toggle('open', achRulesOpen);
+          panel.setAttribute('aria-hidden', String(!achRulesOpen));
+        } else {
+          renderBody();
+        }
+        return;
+      }
+      if (el.dataset.achExpand) {
+        const id = el.dataset.achExpand;
+        if (expandedAch.has(id)) expandedAch.delete(id);
+        else expandedAch.add(id);
+        const list = $('cp-ach-list');
+        if (list) list.innerHTML = renderAchievementRows(evalAllAchievements());
+        return;
+      }
       if (el.dataset.achToggle) {
         ctx.achStore.toggle(el.dataset.achToggle);
         renderBody();
@@ -1244,6 +1699,7 @@
         const id = el.dataset.achReveal;
         if (activeTab !== 'achievements' || !isSpoilerFree()) return;
         revealedAch.add(id);
+        expandedAch.add(id);
         const list = $('cp-ach-list');
         if (list) list.innerHTML = renderAchievementRows(evalAllAchievements());
         return;
@@ -1318,6 +1774,14 @@
         renderBody();
         return;
       }
+      if (el.dataset.bdExpand) {
+        const id = el.dataset.bdExpand;
+        if (expandedBuilds.has(id)) expandedBuilds.delete(id);
+        else expandedBuilds.add(id);
+        const grid = $('cp-bd-grid');
+        if (grid) grid.innerHTML = renderBuildCards();
+        return;
+      }
       if (el.dataset.arSlot) {
         arsenalSlot = el.dataset.arSlot;
         renderBody();
@@ -1325,6 +1789,10 @@
       }
 
       // 资料库 Wiki 交互
+      if (el.hasAttribute('data-wiki-top')) {
+        $('cp-wiki-article-wrap')?.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       if (el.dataset.wikiSelect) {
         selectLoreEntry(loreEntryId(el.dataset.wikiSelect));
         return;
@@ -1443,6 +1911,73 @@
       }
     });
 
+    // 标签栏悬停幽灵预判胶囊、滚动随动与键盘左右切页
+    const tabsEl = modal.querySelector('.cp-tabs');
+    if (tabsEl) {
+      tabsEl.addEventListener('pointerover', e => {
+        if (!openFlag || prefersReducedMotion()) return;
+        if (e.pointerType && e.pointerType !== 'mouse') return;
+        const btn = e.target.closest('[data-cp-tab]');
+        if (!btn || !tabsEl.contains(btn)) return;
+        const tab = btn.dataset.cpTab;
+        if (!tab || tab === activeTab) {
+          hideGhost();
+          return;
+        }
+        const m = getTabBtnMetrics(tab);
+        if (!m) return;
+        if (!ghostPhys.active) {
+          ghostPhys.l = m.l;
+          ghostPhys.r = m.r;
+          ghostPhys.vl = 0;
+          ghostPhys.vr = 0;
+        }
+        ghostPhys.tl = m.l;
+        ghostPhys.tr = m.r;
+        ghostPhys.top = m.top;
+        ghostPhys.h = m.h;
+        ghostPhys.active = true;
+        renderGhostVisual(ghostPhys.l, ghostPhys.r);
+        tabsEl.querySelector('.cp-tabs-ghost')?.classList.add('visible');
+        ensureMotionLoop();
+      });
+      tabsEl.addEventListener('pointerleave', () => hideGhost());
+      tabsEl.addEventListener('scroll', () => {
+        if (openFlag && pillPhys.ready) renderPillVisual(pillPhys.l, pillPhys.r);
+      }, { passive: true });
+      tabsEl.addEventListener('keydown', e => {
+        if (!openFlag) return;
+        const btn = e.target.closest?.('[data-cp-tab]');
+        if (!btn) return;
+        const curIdx = TAB_ORDER.indexOf(activeTab);
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % TAB_ORDER.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = TAB_ORDER.length - 1;
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          const nextTab = TAB_ORDER[nextIdx];
+          switchTab(nextTab);
+          modal.querySelector(`[data-cp-tab="${nextTab}"]`)?.focus({ preventScroll: true });
+        }
+      });
+    }
+
+    if (typeof ResizeObserver !== 'undefined' && !tabResizeObs) {
+      tabResizeObs = new ResizeObserver(() => {
+        if (!openFlag) return;
+        const bodyEl = $('compendium-body');
+        const tw = tabsEl ? tabsEl.clientWidth : 0;
+        const bw = bodyEl ? bodyEl.clientWidth : 0;
+        if (tw === lastObsTabsW && bw === lastObsBodyW) return;
+        snapPhysicsToActive();
+      });
+      if (tabsEl) tabResizeObs.observe(tabsEl);
+      const bodyEl = $('compendium-body');
+      if (bodyEl) tabResizeObs.observe(bodyEl);
+    }
+
     // Tab 焦点环困在模态窗内
     modal.addEventListener('keydown', e => {
       if (!openFlag) return;
@@ -1453,7 +1988,7 @@
       }
       if (e.key !== 'Tab') return;
       const focusables = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),summary,[tabindex]:not([tabindex="-1"])')]
-        .filter(el => el.getClientRects().length);
+        .filter(el => !el.closest('[inert]') && el.getClientRects().length);
       if (!focusables.length) return;
       const toastBtn = document.querySelector('#toast.show:not([hidden]) [data-toast-action]:not(:disabled)');
       const visibleToast = toastBtn && toastBtn.getClientRects().length ? toastBtn : null;
@@ -1464,7 +1999,7 @@
   }
 
   function refreshSteamInPlace() {
-    const body = $('compendium-body');
+    const body = cpSlides.get('achievements') || $('compendium-body');
     if (!body || !ctx) return;
     const barEl = body.querySelector('.cp-steam-bar');
     const heroEl = body.querySelector('.cp-ach-hero');
@@ -1496,10 +2031,14 @@
     if (nextSig !== lastAchSteamSig) {
       lastAchSteamSig = nextSig;
       const { total, doneCount, missTotal, missDone, hiddenTotal, hiddenDone, pct } = summarizeAchStatus(statusMap);
+      const isPerfect = total > 0 && doneCount === total;
       const headStrong = heroEl.querySelector('.cp-ach-meter-head strong');
       const headSpan = heroEl.querySelector('.cp-ach-meter-head span');
       const bar = heroEl.querySelector('.cp-bar');
       const barFill = bar?.querySelector('i');
+      const rulesBtn = heroEl.querySelector('[data-ach-rules]');
+      heroEl.classList.toggle('is-perfect', isPerfect);
+      if (rulesBtn) rulesBtn.classList.toggle('is-perfect', isPerfect);
       if (headStrong) headStrong.textContent = `Steam 全成就进度 ${doneCount} / ${total}`;
       if (headSpan) headSpan.textContent = `${pct}% · 隐藏 ${hiddenDone}/${hiddenTotal} · 易错过 ${missDone}/${missTotal}`;
       if (bar) bar.setAttribute('aria-valuenow', String(doneCount));
@@ -1600,6 +2139,10 @@
     cpById = new Map((ctx.checkpoints || []).map(cp => [cp.id, cp]));
 
     ensureLoreSelection();
+    const initialEntry = loreById.get(loreSelectedId);
+    for (const cat of (ctx.lore?.categories || [])) {
+      if (!initialEntry || cat.id !== initialEntry.category) loreCollapsedCats.add(cat.id);
+    }
     bindEvents();
 
     if (!visBound && typeof document !== 'undefined') {

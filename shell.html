@@ -117,6 +117,18 @@
     <path d="M13.2 7.2A5.3 5.3 0 0 0 4 4.4L2.6 5.8"/><path d="M2.6 2.8v3h3"/>
     <path d="M2.8 8.8A5.3 5.3 0 0 0 12 11.6l1.4-1.4"/><path d="M13.4 13.2v-3h-3"/>
   </symbol>
+  <!-- Steam 100% 蓝丝带花结徽章（全成就完美游戏图标） -->
+  <linearGradient id="cp-steam-ribbon-grad" x1="7.08" x2="33.669" y1="3.72" y2="25.07" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#0056D6"/><stop offset="1" stop-color="#1A9FFF"/>
+  </linearGradient>
+  <symbol id="ico-steam-ribbon" viewBox="0 0 36 36" fill="none">
+    <path fill="url(#cp-steam-ribbon-grad)" stroke="url(#cp-steam-ribbon-grad)" stroke-width="1.5" d="m10.178 10.026.215-.22V5.529H14.6l.22-.224L18 2.07l3.18 3.234.22.224h4.207v4.279l.215.219 2.733 2.78-2.733 2.78-.215.218v4.279H21.4l-.22.225L18 23.54l-3.18-3.233-.22-.225h-4.207v-4.279l-.215-.219-2.733-2.78 2.733-2.78Zm4.562 18.006-3.18 5.39-1.708-3.475-.206-.42H6.295l2.39-4.166h3.43l2.625 2.67Zm12.081 1.496h-.467l-.206.419-1.708 3.475-3.18-5.39 2.626-2.67h3.43l2.39 4.166H26.82Z"/>
+    <circle cx="18" cy="13" r="5.5" fill="#FFC82C" stroke="#FFAB2C" stroke-width="1"/>
+  </symbol>
+  <!-- 展开折角箭头 -->
+  <symbol id="ico-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.6 4.4 6 7.8l3.4-3.4"/>
+  </symbol>
 </defs></svg>
 <main id="atlas" data-mode="quest" aria-label="影之刃零交互任务地图">
 <div id="map" tabindex="0" role="group" aria-label="任务地图"><svg class="map-grid" aria-hidden="true" width="100%" height="100%"><defs>
@@ -226,10 +238,7 @@
     <div class="cp-head">
       <div class="cp-head-title">
         <svg class="ico cp-head-ico" aria-hidden="true"><use href="#ico-archive"/></svg>
-        <div>
-          <h2 id="compendium-title">影境藏经阁</h2>
-          <p class="cp-head-sub">Steam 66 项全成就规划 · 流派构筑 BD · 影境资料库 Wiki</p>
-        </div>
+        <h2 id="compendium-title">影境藏经阁</h2>
       </div>
       <div class="cp-head-acts">
         <button type="button" class="ov-spoiler-btn" data-cp-spoiler aria-pressed="false" title="开关与全站同步。成就、词条与构筑攻略可按需揭开"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
@@ -237,10 +246,15 @@
         <button type="button" id="compendium-close" class="srch-close" aria-label="关闭影境藏经阁">Esc</button>
       </div>
     </div>
-    <div class="cp-tabs" role="tablist" aria-label="藏经阁板块">
-      <button type="button" role="tab" data-cp-tab="achievements" aria-selected="true" class="active"><svg class="ico" aria-hidden="true"><use href="#ico-trophy"/></svg>Steam 全成就<span class="cp-tab-badge" data-cp-badge="achievements">0/66</span></button>
-      <button type="button" role="tab" data-cp-tab="builds" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#ico-build"/></svg>流派与构筑<span class="cp-tab-badge" data-cp-badge="builds">7套</span></button>
-      <button type="button" role="tab" data-cp-tab="lore" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#ico-archive"/></svg>资料库 Wiki<span class="cp-tab-badge" data-cp-badge="lore">0/51</span></button>
+    <div class="cp-tabs-shell">
+      <div class="cp-tabs-ambient" aria-hidden="true"></div>
+      <div class="cp-tabs" role="tablist" aria-label="藏经阁板块">
+        <div class="cp-tabs-ghost" aria-hidden="true"></div>
+        <div class="cp-tabs-indicator" aria-hidden="true"></div>
+        <button type="button" role="tab" data-cp-tab="achievements" aria-selected="true" class="active"><svg class="ico" aria-hidden="true"><use href="#ico-trophy"/></svg><span class="cp-tab-long">Steam 全成就</span><span class="cp-tab-short">全成就</span><span class="cp-tab-badge" data-cp-badge="achievements">0/66</span></button>
+        <button type="button" role="tab" data-cp-tab="builds" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#ico-build"/></svg><span class="cp-tab-long">流派与构筑</span><span class="cp-tab-short">流派</span><span class="cp-tab-badge" data-cp-badge="builds">7套</span></button>
+        <button type="button" role="tab" data-cp-tab="lore" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#ico-archive"/></svg><span class="cp-tab-long">资料库 Wiki</span><span class="cp-tab-short">资料库</span><span class="cp-tab-badge" data-cp-badge="lore">0/51</span></button>
+      </div>
     </div>
     <div id="compendium-body" class="cp-body"></div>
   </div>
