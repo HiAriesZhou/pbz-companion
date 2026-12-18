@@ -18,6 +18,9 @@
   let returnFocusEl = null;
   let lastSpoilerFree = false;
   let lastSlotId;
+  let lastRenderedSpoilerFree = false;
+  let lastRenderedSlotId = '';
+  let lastRenderedLoreSig = '';
 
   // 成就板块状态
   let achCat = 'all';
@@ -26,7 +29,6 @@
   let achOnlyHidden = false;
   let achQuery = '';
   let steamInputDraft = '';
-  let steamUnsub = null;
   let visBound = false;
   let lastAchSteamSig = '';
   const revealedAch = new Set();
@@ -184,13 +186,20 @@
   }
 
   function buildAchStatusSig(statusMap) {
-    let out = '';
+    const safe = isSpoilerFree();
+    const gs = ctx.getGateState?.();
+    let out = `${safe ? 1 : 0}|${gs ? `${gs.index}:${gs.gate ? 1 : 0}` : ''}|`;
     for (const item of ctx.achievements.items) {
       const st = statusMap.get(item.id);
       if (!st) continue;
-      out += `${item.id}:${st.done ? 1 : 0}${st.steam ? 1 : 0}${st.auto ? 1 : 0}${st.manual ? 1 : 0}:${st.steamUnlockTime ?? ''};`;
+      const qFlags = (item.questIds || []).map(qid => (ctx.done.has(qid) ? '1' : '0')).join('');
+      out += `${item.id}:${st.done ? 1 : 0}${st.steam ? 1 : 0}${st.auto ? 1 : 0}${st.manual ? 1 : 0}:${st.linkDone}:${revealedAch.has(item.id) ? 1 : 0}:${qFlags}:${st.steamUnlockTime ?? ''};`;
     }
     return out;
+  }
+
+  function buildLoreStatusSig() {
+    return [...ctx.loreStore.set].sort().join(',');
   }
 
   function computeStats() {
@@ -1052,6 +1061,9 @@
     const body = $('compendium-body');
     if (!body || !ctx) return;
     syncSpoilerRevealScope();
+    lastRenderedSpoilerFree = isSpoilerFree();
+    lastRenderedSlotId = getActiveSlotId();
+    lastRenderedLoreSig = buildLoreStatusSig();
     syncTabsUI();
     syncTabBadges();
     if (activeTab === 'achievements') {
@@ -1443,9 +1455,11 @@
       const focusables = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),summary,[tabindex]:not([tabindex="-1"])')]
         .filter(el => el.getClientRects().length);
       if (!focusables.length) return;
+      const toastBtn = document.querySelector('#toast.show:not([hidden]) [data-toast-action]:not(:disabled)');
+      const visibleToast = toastBtn && toastBtn.getClientRects().length ? toastBtn : null;
       const first = focusables[0], last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); (visibleToast || last).focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); (visibleToast || first).focus(); }
     });
   }
 
@@ -1490,6 +1504,14 @@
       if (headSpan) headSpan.textContent = `${pct}% · 隐藏 ${hiddenDone}/${hiddenTotal} · 易错过 ${missDone}/${missTotal}`;
       if (bar) bar.setAttribute('aria-valuenow', String(doneCount));
       if (barFill) barFill.style.width = `${pct}%`;
+      if (!isSpoilerFree()) {
+        const roadmapEl = body.querySelector('.cp-roadmap');
+        if (roadmapEl) {
+          const rmTmp = document.createElement('div');
+          rmTmp.innerHTML = renderRoadmap(ctx.achievements.summary).trim();
+          if (rmTmp.firstElementChild) roadmapEl.replaceWith(rmTmp.firstElementChild);
+        }
+      }
       listEl.innerHTML = renderAchievementRows(statusMap);
     }
 
@@ -1580,18 +1602,6 @@
     ensureLoreSelection();
     bindEvents();
 
-    const steamApi = getSteamApi();
-    if (steamApi && !steamUnsub) {
-      steamUnsub = steamApi.subscribe(() => {
-        if (!ctx) return;
-        if (openFlag && activeTab === 'achievements') {
-          refreshSteamInPlace();
-        } else {
-          syncTabBadges();
-        }
-      });
-    }
-
     if (!visBound && typeof document !== 'undefined') {
       visBound = true;
       document.addEventListener('visibilitychange', () => {
@@ -1604,15 +1614,34 @@
     syncTabBadges();
   }
 
-  function refresh(opts) {
+  function refresh() {
     if (!ctx) return;
     if (!openFlag) {
       syncTabBadges();
       return;
     }
-    if (opts?.steamTriggered && activeTab === 'achievements') return;
-    const activeId = document.activeElement?.id || '';
-    if (activeTab === 'achievements' && (activeId === 'cp-ach-search' || activeId === 'cp-steam-input')) {
+    const modal = $('compendium-modal');
+    const activeEl = document.activeElement;
+    const activeId = activeEl && modal?.contains(activeEl) ? activeEl.id || '' : '';
+    const scopeChanged = isSpoilerFree() !== lastRenderedSpoilerFree || getActiveSlotId() !== lastRenderedSlotId;
+    if (scopeChanged) {
+      const selStart = activeEl && 'selectionStart' in activeEl ? activeEl.selectionStart : null;
+      const selEnd = activeEl && 'selectionEnd' in activeEl ? activeEl.selectionEnd : null;
+      renderBody();
+      if (activeId) {
+        const nextEl = $(activeId);
+        if (nextEl && !nextEl.disabled) {
+          nextEl.focus({ preventScroll: true });
+          if (selStart != null && selEnd != null && typeof nextEl.setSelectionRange === 'function') {
+            try { nextEl.setSelectionRange(selStart, selEnd); } catch {}
+          }
+        } else {
+          $('compendium-close')?.focus({ preventScroll: true });
+        }
+      }
+      return;
+    }
+    if (activeTab === 'achievements') {
       refreshSteamInPlace();
       return;
     }
@@ -1621,6 +1650,14 @@
       return;
     }
     if (activeTab === 'lore' && activeId === 'cp-wiki-search') {
+      const nextLoreSig = buildLoreStatusSig();
+      if (nextLoreSig !== lastRenderedLoreSig) {
+        lastRenderedLoreSig = nextLoreSig;
+        const tree = $('cp-wiki-tree');
+        if (tree) tree.innerHTML = renderWikiTree();
+        const reader = $('cp-wiki-reader');
+        if (reader) reader.innerHTML = renderWikiReader();
+      }
       syncTabBadges();
       return;
     }

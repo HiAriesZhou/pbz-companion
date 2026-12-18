@@ -404,7 +404,7 @@ test('Worker 解析并缓存 Vanity URL，正确归类 403 无效密钥、隐私
   assert.equal(noGameRes.status, 404);
   assert.equal((await noGameRes.json()).error, 'game_not_found');
 
-  // 5. GetPlayerSummaries 瞬时失败时不写入空昵称缓存，且已有缓存时沿用旧昵称
+  // 5. GetPlayerSummaries 瞬时失败时仅写入极短降级缓存（15s），避免空昵称长时间缓存同时防止上游放大
   const cacheSummaryFail = createMockCache();
   const firstFailSummary = await handleSteamAchievementsRequest(
     new Request(`https://pbz.arieszhou.com/api/steam/achievements?id=${validId}`),
@@ -425,7 +425,9 @@ test('Worker 解析并缓存 Vanity URL，正确归类 403 无效密钥、隐私
   );
   assert.equal(firstFailSummary.status, 200);
   assert.equal((await firstFailSummary.json()).personaName, '');
-  assert.equal(cacheSummaryFail.store.size, 0);
+  assert.equal(cacheSummaryFail.store.size, 1);
+  const cachedDegraded = [...cacheSummaryFail.store.values()][0];
+  assert.match(cachedDegraded.headers.get('Cache-Control') || '', /max-age=15\b/);
 
   // 6. 上游超时且响应中绝不泄露密钥
   const timeoutRes = await handleSteamAchievementsRequest(
@@ -759,7 +761,9 @@ function loadRealDataset() {
   return {
     achievements,
     quests: questData.quests,
+    links: questData.links,
     mainChapters: questData.mainChapters,
+    prereqRules: questData.prereqRules,
     collectibles,
     routes,
   };
@@ -793,6 +797,11 @@ function loadProgressAndSteamSandbox({ initialStorage = {}, fetchImpl } = {}) {
     URLSearchParams,
     Date,
     console,
+    btoa,
+    atob,
+    Uint8Array,
+    TextEncoder,
+    TextDecoder,
     fetch: fetchImpl || (async () => makeJsonResponse({ error: 'unexpected' }, 500)),
   });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/progress.js'), 'utf8'), context);
@@ -962,6 +971,7 @@ test('PBZProgress.createPrereqResolver 严格无环、排除半程边，并正�
     quests: questData.quests,
     links: questData.links,
     mainChapters: questData.mainChapters,
+    prereqRules: questData.prereqRules,
     marks,
     routes,
   });
@@ -982,13 +992,21 @@ test('PBZProgress.createPrereqResolver 严格无环、排除半程边，并正�
   assert.deepEqual([...resolver.questPrereqs('m1')], []);
   assert.deepEqual([...resolver.questPrereqs('m3')], ['m1', 'm2']);
 
-  // 3. 半程边排除：blood 严格不倒推 lake 或 m8，仅倒推 m7/red 及上游必经前置
+  // 3. 半程边排除：blood/chaos/fist-heart/use-against-them 仅需入庄触发落雪，不倒推 m8 已完成；mindseal/cui 仍严格依赖 m8
   const bloodPrereqs = [...resolver.questPrereqs('blood')];
   assert.equal(bloodPrereqs.includes('m7'), true);
   assert.equal(bloodPrereqs.includes('red'), true);
   assert.equal(bloodPrereqs.includes('m1'), true);
   assert.equal(bloodPrereqs.includes('lake'), false, 'blood 不得误补真结局仪式 lake');
   assert.equal(bloodPrereqs.includes('m8'), false, 'blood 不得误补 m8');
+
+  for (const snowId of ['chaos', 'fist-heart', 'use-against-them']) {
+    const p = [...resolver.questPrereqs(snowId)];
+    assert.equal(p.includes('m7'), true, `${snowId} 应包含前置 m7`);
+    assert.equal(p.includes('m8'), false, `${snowId} 仅需进山庄落雪，不得误补 m8`);
+  }
+  assert.equal(resolver.questPrereqs('mindseal').includes('m8'), true, 'mindseal 仍需严格前置 m8');
+  assert.equal(resolver.questPrereqs('cui').includes('m8'), true, 'cui 仍需严格前置 m8');
 
   const lakePrereqs = [...resolver.questPrereqs('lake')];
   assert.equal(lakePrereqs.includes('dream'), true);
@@ -998,7 +1016,7 @@ test('PBZProgress.createPrereqResolver 严格无环、排除半程边，并正�
   assert.equal(lakePrereqs.includes('red'), true);
   assert.equal(lakePrereqs.includes('blood'), false);
 
-  // 4. 任务完成计划与防剧透守卫过滤
+  // 4. 任务完成计划与防剧透守卫过滤（包括目标自身被守卫拦截）
   const m5Full = resolver.completeQuestPlan('m5');
   assert.deepEqual([...m5Full.questIds], ['m1', 'm2', 'm3', 'm4']);
   assert.equal(m5Full.qstepIds.includes('m5:0'), true);
@@ -1007,6 +1025,10 @@ test('PBZProgress.createPrereqResolver 严格无环、排除半程边，并正�
   const m5Guarded = resolver.completeQuestPlan('m5', { canIncludeQuest: id => id !== 'm4' });
   assert.deepEqual([...m5Guarded.questIds], ['m1', 'm2', 'm3']);
   assert.equal(m5Guarded.qstepIds.some(s => s.startsWith('m4:')), false);
+
+  const m5TargetBlocked = resolver.completeQuestPlan('m5', { canIncludeQuest: id => id !== 'm5' });
+  assert.deepEqual([...m5TargetBlocked.questIds], []);
+  assert.deepEqual([...m5TargetBlocked.qstepIds], []);
 
   // 5. 任务流程步骤：主线步骤补齐前序步骤与上一章主线，支线步骤仅补齐本任务前序步骤
   const m4Step1 = resolver.completeStepPlan('m4:1');
@@ -1018,7 +1040,7 @@ test('PBZProgress.createPrereqResolver 严格无环、排除半程边，并正�
   assert.deepEqual([...redStep1.questIds], []);
   assert.deepEqual([...redStep1.qstepIds], ['red:0']);
 
-  // 6. 速通路线步骤：补齐前序必经步骤与区域/前置任务，不提前误补未达步骤任务
+  // 6. 速通路线步骤：补齐前序必经步骤与区域/前置任务，不提前误补未达步骤任务，且受 canIncludeQuest 守卫约束
   const srPz4 = resolver.completeSpeedrunPlan('sr-pz-4');
   assert.equal(srPz4.speedrunIds.includes('sr-pz-1'), true);
   assert.equal(srPz4.speedrunIds.includes('sr-pz-2'), true);
@@ -1026,6 +1048,10 @@ test('PBZProgress.createPrereqResolver 严格无环、排除半程边，并正�
   assert.equal(srPz4.questIds.includes('m6'), true);
   assert.equal(srPz4.questIds.includes('m7'), false);
   assert.equal(srPz4.questIds.includes('boat'), false, 'sr-pz-4 早于机关船步骤，不得提前误补 boat');
+
+  const srPz4Blocked = resolver.completeSpeedrunPlan('sr-pz-4', { canIncludeQuest: id => id === 'm1' });
+  assert.deepEqual([...srPz4Blocked.speedrunIds], []);
+  assert.deepEqual([...srPz4Blocked.questIds], []);
 
   const srPzWhite = resolver.completeSpeedrunPlan('sr-pz-white');
   assert.equal(srPzWhite.questIds.includes('boat'), true);
@@ -1036,5 +1062,228 @@ test('PBZProgress.createPrereqResolver 严格无环、排除半程边，并正�
   assert.equal(srPz6.questIds.includes('m8'), false, 'sr-pz-6 仅需进入山庄（半程边 m8:blood），不得误补 m8 已完成');
   assert.equal(srPz6.questIds.includes('blood'), false);
   assert.equal(srPz6.questIds.includes('lake'), false);
+});
+
+test('Worker 拒绝跨源 Origin、执行每 IP 限流，且 resolveVanity 负缓存尊重 force=1 冷却', async () => {
+  const validId = (STEAM_ID64_BASE + 555n).toString();
+  const t0 = 1765944000000;
+
+  // 1. 跨源与畸形 Origin 被 403 拒绝，同源放行
+  for (const badOrigin of ['https://evil.example', 'not-a-valid-url']) {
+    const res = await handleSteamAchievementsRequest(
+      new Request(`https://pbz.arieszhou.com/api/steam/achievements?id=${validId}`, {
+        headers: { Origin: badOrigin },
+      }),
+      { STEAM_API_KEY: 'top-secret-token' },
+      null,
+      { cache: createMockCache(), fetchImpl: async () => { throw new Error('should not fetch'); } }
+    );
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error, 'forbidden');
+  }
+
+  // 2. 同客户端 IP 超过窗口限额返回 429 + Retry-After，不同客户端 IP 互不影响
+  const rateCache = createMockCache();
+  const makeOkFetch = () => async url => {
+    if (url.includes('GetPlayerAchievements')) {
+      return makeJsonResponse({ playerstats: { steamID: validId, success: true, achievements: [] } });
+    }
+    return makeJsonResponse({ response: { players: [{ steamid: validId, personaname: 'LimitTester', communityvisibilitystate: 3 }] } });
+  };
+  const ipA = '198.51.100.11';
+  const ipB = '198.51.100.12';
+  for (let i = 0; i < 2; i++) {
+    const okRes = await handleSteamAchievementsRequest(
+      new Request(`https://pbz.arieszhou.com/api/steam/achievements?id=${validId}`, {
+        headers: { 'CF-Connecting-IP': ipA, Origin: 'https://pbz.arieszhou.com' },
+      }),
+      { STEAM_API_KEY: 'top-secret-token' },
+      null,
+      { cache: rateCache, now: () => t0, rateLimitMax: 2, fetchImpl: makeOkFetch() }
+    );
+    assert.equal(okRes.status, 200);
+  }
+  const limitedRes = await handleSteamAchievementsRequest(
+    new Request(`https://pbz.arieszhou.com/api/steam/achievements?id=${validId}`, {
+      headers: { 'CF-Connecting-IP': ipA },
+    }),
+    { STEAM_API_KEY: 'top-secret-token' },
+    null,
+    { cache: rateCache, now: () => t0 + 1000, rateLimitMax: 2, fetchImpl: makeOkFetch() }
+  );
+  assert.equal(limitedRes.status, 429);
+  assert.equal((await limitedRes.json()).error, 'rate_limited');
+  assert.ok(Number(limitedRes.headers.get('Retry-After')) >= 1);
+
+  const otherIpRes = await handleSteamAchievementsRequest(
+    new Request(`https://pbz.arieszhou.com/api/steam/achievements?id=${validId}`, {
+      headers: { 'CF-Connecting-IP': ipB },
+    }),
+    { STEAM_API_KEY: 'top-secret-token' },
+    null,
+    { cache: rateCache, now: () => t0 + 1000, rateLimitMax: 2, fetchImpl: makeOkFetch() }
+  );
+  assert.equal(otherIpRes.status, 200);
+
+  // 3. resolveVanity 负缓存：冷却内直接命中缓存；超过 ERROR_FORCE_COOLDOWN_MS 且 force=1 时绕过负缓存重试
+  const vanityCache = createMockCache();
+  let vanityCalls = 0;
+  let vanityFound = false;
+  const vanityFetch = async url => {
+    if (url.includes('ResolveVanityURL')) {
+      vanityCalls++;
+      return vanityFound
+        ? makeJsonResponse({ response: { success: 1, steamid: validId } })
+        : makeJsonResponse({ response: { success: 42, message: 'No match' } });
+    }
+    if (url.includes('GetPlayerAchievements')) {
+      return makeJsonResponse({ playerstats: { steamID: validId, success: true, achievements: [] } });
+    }
+    return makeJsonResponse({ response: { players: [{ steamid: validId, personaname: 'Recovered', communityvisibilitystate: 3 }] } });
+  };
+  const firstMiss = await handleSteamAchievementsRequest(
+    new Request('https://pbz.arieszhou.com/api/steam/achievements?id=freshvanity'),
+    { STEAM_API_KEY: 'top-secret-token' },
+    null,
+    { cache: vanityCache, now: () => t0, rateLimit: false, fetchImpl: vanityFetch }
+  );
+  assert.equal(firstMiss.status, 404);
+  assert.equal(vanityCalls, 1);
+
+  // 冷却内 force=1 不穿透负缓存
+  vanityFound = true;
+  const tooSoon = await handleSteamAchievementsRequest(
+    new Request('https://pbz.arieszhou.com/api/steam/achievements?id=freshvanity&force=1'),
+    { STEAM_API_KEY: 'top-secret-token' },
+    null,
+    { cache: vanityCache, now: () => t0 + 1000, rateLimit: false, fetchImpl: vanityFetch }
+  );
+  assert.equal(tooSoon.status, 404);
+  assert.equal(vanityCalls, 1);
+
+  // 超过 ERROR_FORCE_COOLDOWN_MS 后 force=1 绕过负缓存并成功绑定
+  const retried = await handleSteamAchievementsRequest(
+    new Request('https://pbz.arieszhou.com/api/steam/achievements?id=freshvanity&force=1'),
+    { STEAM_API_KEY: 'top-secret-token' },
+    null,
+    { cache: vanityCache, now: () => t0 + ERROR_FORCE_COOLDOWN_MS + 1000, rateLimit: false, fetchImpl: vanityFetch }
+  );
+  assert.equal(retried.status, 200);
+  assert.equal(vanityCalls, 2);
+});
+
+test('空白新档默认隔离 Steam、分享导出仅含手动进度、解绑/换号清抑制墓碑、clearManual 与跨标签层切换', async () => {
+  const idA = (STEAM_ID64_BASE + 801n).toString();
+  const idB = (STEAM_ID64_BASE + 802n).toString();
+  const dataset = loadRealDataset();
+  const seenUrls = [];
+  let activeSteamId = idA;
+  const { PBZProgress, PBZSteam, storageMap, localStorage, win } = loadProgressAndSteamSandbox({
+    fetchImpl: async url => {
+      seenUrls.push(url);
+      return makeJsonResponse({
+        steamId: activeSteamId,
+        personaName: activeSteamId === idA ? '账号甲' : '账号乙',
+        fetchedAt: Date.now(),
+        unlocked: { ACH_058: 1765900002 },
+      });
+    },
+  });
+
+  const questIds = dataset.quests.map(r => r[0]);
+  const stepIds = dataset.quests.flatMap(r => String(r[4]).split('|').map(s => s.trim()).filter(Boolean).map((_, i) => `${r[0]}:${i}`));
+  const collectIds = dataset.collectibles.map(c => c.id);
+  const speedrunIds = dataset.routes.flatMap(r => r.steps.map(s => s.id));
+
+  const questStore = PBZProgress.createStore('quest', null, questIds);
+  PBZProgress.createStore('qstep', null, stepIds);
+  PBZProgress.createStore('collect', null, collectIds);
+  PBZProgress.createStore('speedrun', null, speedrunIds);
+
+  PBZSteam.configureDerivation(dataset);
+  PBZProgress.setExternalOverlay((slotId, mode) => PBZSteam.getDerivedForSlot(slotId)?.[mode] || null);
+  const observedActiveDuringNotify = [];
+  PBZSteam.subscribe(() => {
+    observedActiveDuringNotify.push(PBZProgress.getActiveSlot().id);
+    PBZProgress.refreshExternal();
+  });
+
+  // 1. 绑定 Steam（带 _t 防旧 SW 缓存参数）并手动勾选 cry
+  questStore.toggle('cry');
+  const bindA = await PBZSteam.bind('801');
+  assert.equal(bindA.ok, true);
+  assert.match(seenUrls.at(-1), /[?&]_t=\d+/);
+  assert.equal(questStore.isManual('cry'), true);
+  assert.equal(questStore.isDerived('m1'), true);
+
+  // 2. 导出 JSON 快照与分享口令只包含手动进度（cry），绝不包含 Steam 推导项（m1..m3）
+  const snap = PBZProgress.exportSnapshot();
+  assert.deepEqual([...snap.modes.quest], ['cry']);
+  assert.deepEqual([...snap.modes.collect], []);
+  const enc = PBZProgress.encodeShareToken();
+  assert.equal(typeof enc.token, 'string');
+  assert.equal(enc.counts.quest, 1);
+  assert.equal(enc.counts.collect, 0);
+  const decoded = PBZProgress.decodeShareToken(enc.token);
+  assert.equal(decoded.ok, true);
+  assert.deepEqual([...decoded.modes.quest], ['cry']);
+  assert.deepEqual([...decoded.modes.collect], []);
+
+  // 3. 新建空白存档（不传 copyFrom）：默认隔离 Steam 叠加且不在事务中途用旧槽位触发 subscribe
+  observedActiveDuringNotify.length = 0;
+  const genBeforeCreate = PBZProgress.getGeneration();
+  const blankRes = PBZProgress.createSlot({ name: '二周目空白' });
+  assert.equal(blankRes.ok, true);
+  assert.equal(observedActiveDuringNotify.length, 0, 'createSlot 内部不得在切换槽位前同步触发 PBZSteam.notify');
+  assert.equal(PBZProgress.getGeneration() > genBeforeCreate, true);
+  assert.equal(PBZSteam.isAppliedToSlot(blankRes.slot.id), false);
+  assert.equal(questStore.done.size, 0);
+
+  // 删除空白存档后清理 ignoredSlots，且不触发事务中途 notify
+  observedActiveDuringNotify.length = 0;
+  const delRes = PBZProgress.deleteSlot(blankRes.slot.id);
+  assert.equal(delRes.ok, true);
+  assert.equal(observedActiveDuringNotify.length, 0);
+  assert.equal(PBZProgress.getActiveSlot().id, 'slot-1');
+
+  // 4. clearManual 撤销手动标记时不写入 sup: 墓碑，底层 Steam 推算状态自然恢复
+  questStore.set('m1', true);
+  assert.equal(questStore.isManual('m1'), true);
+  assert.equal(questStore.isDerived('m1'), false);
+  questStore.clearManual('m1');
+  assert.equal(questStore.isManual('m1'), false);
+  assert.equal(questStore.isDerived('m1'), true);
+  assert.equal(questStore.done.has('m1'), true);
+  assert.equal(storageMap.has('pbz_progress_v2:sup:quest:m1'), false);
+
+  // 5. 跨标签 sync() 能察觉 derived <-> manual 层变化（即便 done.has('m2') 始终为 true）
+  assert.equal(questStore.isDerived('m2'), true);
+  assert.equal(questStore.isManual('m2'), false);
+  storageMap.set('pbz_progress_v2:quest:m2', '1');
+  const changed = PBZProgress.sync({ key: 'pbz_progress_v2:quest:m2', storageArea: localStorage });
+  assert.ok(changed.includes('quest'), '跨标签手动覆盖推算项时必须回报变更');
+  assert.equal(questStore.isManual('m2'), true);
+  assert.equal(questStore.isDerived('m2'), false);
+
+  // 6. 手动取消 m1 产生 sup: 墓碑 -> 换绑账号乙自动清理全部槽位墓碑，m1 恢复为账号乙推导项
+  questStore.toggle('m1');
+  assert.equal(questStore.done.has('m1'), false);
+  assert.equal(storageMap.get('pbz_progress_v2:sup:quest:m1'), '1');
+  activeSteamId = idB;
+  const bindB = await PBZSteam.bind('802');
+  assert.equal(bindB.ok, true);
+  assert.equal(storageMap.has('pbz_progress_v2:sup:quest:m1'), false);
+  assert.equal(questStore.done.has('m1'), true);
+  assert.equal(questStore.isDerived('m1'), true);
+
+  // 7. 再次取消 m1 后解绑 -> 墓碑被清理，后续重新绑定同账号时不再被旧墓碑悄悄吞掉
+  questStore.toggle('m1');
+  assert.equal(storageMap.get('pbz_progress_v2:sup:quest:m1'), '1');
+  PBZSteam.unlink();
+  assert.equal(storageMap.has('pbz_progress_v2:sup:quest:m1'), false);
+  const rebindB = await PBZSteam.bind('802');
+  assert.equal(rebindB.ok, true);
+  assert.equal(questStore.done.has('m1'), true);
+  assert.equal(questStore.isDerived('m1'), true);
 });
 

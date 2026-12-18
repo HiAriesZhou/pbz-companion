@@ -340,13 +340,13 @@ def test_steam_sync_meta_achievement_focus_and_slot_lifecycle(page: Page) -> Non
     assert page.evaluate("document.activeElement?.id") == "cp-ach-search"
     expect(search).to_have_value("逆天")
 
-    # 4. 创建 slot-2 并设为忽略 Steam，删除后重新创建 slot-2 不应残留旧忽略状态
+    # 4. 空白新档默认隔离 Steam 叠加；删除后再新建复制档复用 slotId 不应残留旧忽略状态
     page.evaluate("""() => {
       const r1 = window.PBZProgress.createSlot({ name: '二周目' });
-      window.PBZSteam.setAppliedToSlot(r1.slot.id, false);
-      if (window.PBZSteam.isAppliedToSlot(r1.slot.id) !== false) throw new Error('expected ignored');
+      if (window.PBZSteam.isAppliedToSlot(r1.slot.id) !== false) throw new Error('expected blank slot to isolate Steam by default');
       window.PBZProgress.deleteSlot(r1.slot.id);
-      const r2 = window.PBZProgress.createSlot({ name: '新二周目' });
+      if (window.PBZSteam.isAppliedToSlot(r1.slot.id) !== true) throw new Error('deleteSlot should clear ignoredSlots entry');
+      const r2 = window.PBZProgress.createSlot({ name: '复制档', copyFrom: 'slot-1' });
       if (r2.slot.id !== r1.slot.id) throw new Error('expected slot reuse');
       if (window.PBZSteam.isAppliedToSlot(r2.slot.id) !== true) throw new Error('ignoredSlots leaked across slot reuse');
     }""")
@@ -628,6 +628,88 @@ def test_manual_prereq_cascade_and_undo(page: Page) -> None:
     assert page.evaluate("() => questStore.isDerived('m1') && !questStore.isManual('m1') && questStore.isManual('m4') && questStore.isManual('m5')")
     page.locator("#toast [data-toast-action]").click()
     assert page.evaluate("() => done.has('m1') && questStore.isDerived('m1') && !done.has('m4') && !done.has('m5')")
+
+
+def test_review_round1_e2e_regressions(page: Page) -> None:
+    # 1. 防剧透模式下速通面板揭开后，勾选未到阶段速通步骤必须被拦截且不触发前置级联
+    enable(page)
+    page.locator('#modes [data-mode="speedrun"]').click()
+    page.locator('#mode-panel [data-mode-reveal]').click()
+    page.locator('#mode-panel [data-sr-done="sr-pz-4"]').click()
+    expect(page.locator("#toast")).to_contain_text("尚未到此阶段，不能标记此速通步骤完成")
+    assert page.evaluate("() => !PBZModes.srDone.has('sr-pz-4') && !done.has('m6') && !done.has('m1')")
+    page.locator('#modes [data-mode="quest"]').click()
+
+    # 2. 手札搜索框聚焦时，跨标签开启防剧透必须立即遮罩隐藏成就，不得因输入聚焦跳过重绘
+    page.locator("[data-lg-spoiler]").click()
+    expect(page.locator("#atlas")).to_have_attribute("data-spoiler-free", "false")
+    page.locator("#compendium-btn").click()
+    search = page.locator("#cp-ach-search")
+    search.focus()
+    expect(page.locator('[data-ach-card="ach-002"]')).to_contain_text("逆行不逆心")
+    page.evaluate("""() => {
+      localStorage.setItem('pbz_spoiler_free_v1', '1');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pbz_spoiler_free_v1', newValue: '1', storageArea: localStorage }));
+    }""")
+    expect(page.locator("#atlas")).to_have_attribute("data-spoiler-free", "true")
+    expect(page.locator('[data-ach-card="ach-002"]')).not_to_contain_text("逆行不逆心")
+    expect(page.locator('[data-ach-card="ach-002"] [data-ach-reveal="ach-002"]')).to_be_visible()
+    page.locator("#compendium-close").click()
+
+    # 3. 防剧透开启 + Steam 推算解锁未来任务 young-mistress，手动取消勾选后弹窗立即重锁（隐藏 .p-done）
+    def handle_steam(route):
+        route.fulfill(
+            status=200,
+            content_type="application/json; charset=utf-8",
+            body=json.dumps({
+                "steamId": "76561197960265770",
+                "personaName": "影境行者",
+                "fetchedAt": 1765944000000,
+                "unlocked": {"ACH_058": 1765903600},
+            }),
+        )
+
+    page.route("**/api/steam/achievements*", handle_steam)
+    page.locator("#compendium-btn").click()
+    page.locator("#cp-steam-input").fill("42")
+    page.locator("[data-steam-bind]").click()
+    expect(page.locator('[data-steam-bar="bound"]')).to_be_visible()
+    page.locator("#compendium-close").click()
+
+    # 取消关口锚点 m3 使防剧透阶段回到 0，此时 Steam 推算出的 young-mistress 属于未来任务但仍可取消勾选；取消后弹窗必须重锁（隐藏 .p-done）
+    page.goto(URL + "#quest=m3")
+    page.locator('#popup .p-done[data-done="m3"]').click()
+    page.goto(URL + "#quest=young-mistress")
+    expect(page.locator('#popup .p-done[data-done="young-mistress"]')).to_be_visible()
+    page.locator('#popup .p-done[data-done="young-mistress"]').click()
+    expect(page.locator('#popup .p-done[data-done="young-mistress"]')).to_have_count(0)
+    expect(page.locator("#popup [data-reveal-quest]")).to_be_visible()
+    page.locator("#popup .p-close").click()
+
+    # 4. 联动撤销守卫 + 弹窗焦点陷阱允许 Tab 到达 Toast 撤销按钮
+    page.locator("[data-lg-spoiler]").click()
+    page.evaluate("() => { localStorage.clear(); }")
+    page.reload()
+    page.goto(URL + "#quest=m5")
+    page.locator('#popup .p-done[data-done="m5"]').click()
+    undo_btn = page.locator("#toast [data-toast-action]")
+    expect(undo_btn).to_be_visible()
+
+    # 从弹窗最后一个焦点元素按 Tab 应能落到 Toast 撤销按钮
+    reached_toast = False
+    for _ in range(40):
+        page.keyboard.press("Tab")
+        if page.evaluate("() => document.activeElement?.matches('#toast [data-toast-action]')"):
+            reached_toast = True
+            break
+    assert reached_toast, "弹窗打开时 Tab 应可到达可见 Toast 的撤销按钮"
+
+    # 中途发生其它进度变更后，较早的联动撤销按钮必须拒绝回退并保留新状态
+    page.evaluate("() => { questStore.toggle('cry'); }")
+    undo_btn.click()
+    expect(page.locator("#toast")).to_contain_text("进度已发生新变更，无法撤销较早的联动操作")
+    assert page.evaluate("() => done.has('m5') && done.has('m4') && done.has('cry')")
+
 
 
 

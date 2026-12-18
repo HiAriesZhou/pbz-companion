@@ -83,6 +83,16 @@ window.PBZProgress = (() => {
   }
 
   let externalOverlayProvider = null;
+  let mutationGen = 0;
+
+  function bumpGeneration() {
+    mutationGen += 1;
+    return mutationGen;
+  }
+
+  function getGeneration() {
+    return mutationGen;
+  }
 
   function getOverlayFor(slotId, mode) {
     if (typeof externalOverlayProvider !== 'function') return null;
@@ -129,14 +139,18 @@ window.PBZProgress = (() => {
 
     function computeEffective(id, rawOverlay) {
       const isMan = manualDone.has(id);
+      const prevDer = derivedDone.has(id);
       const isDer = Boolean(rawOverlay && rawOverlay.has(id)) && !suppressed.has(id);
       if (isDer) derivedDone.add(id); else derivedDone.delete(id);
-      return apply(id, isMan || isDer);
+      const effChanged = apply(id, isMan || isDer);
+      return effChanged || prevDer !== isDer;
     }
 
     function readItem(id, rawOverlay) {
       const prefix = activePrefix();
       const supPrefix = activeSupPrefix();
+      const prevMan = manualDone.has(id);
+      const prevSup = suppressed.has(id);
       const value = storage.getItem(prefix + id);
       const isMan = usesLegacy()
         // 取消也需要记录，否则刷新时会恢复旧版的已完成状态。
@@ -145,7 +159,8 @@ window.PBZProgress = (() => {
       if (isMan) manualDone.add(id); else manualDone.delete(id);
       const supVal = storage.getItem(supPrefix + id);
       if (supVal === '1') suppressed.add(id); else suppressed.delete(id);
-      return computeEffective(id, rawOverlay);
+      const effOrDerChanged = computeEffective(id, rawOverlay);
+      return effOrDerChanged || prevMan !== isMan || prevSup !== (supVal === '1');
     }
 
     function refreshExternal() {
@@ -187,6 +202,8 @@ window.PBZProgress = (() => {
       const supPrefix = activeSupPrefix();
       const rawOverlay = getOverlayFor(slotState.active, mode);
       const inOverlay = Boolean(rawOverlay && rawOverlay.has(id));
+      const prevMan = manualDone.has(id);
+      const prevSup = suppressed.has(id);
       try {
         if (next) {
           storage?.setItem(prefix + id, '1');
@@ -206,7 +223,25 @@ window.PBZProgress = (() => {
         if (inOverlay) suppressed.add(id);
         else suppressed.delete(id);
       }
-      return computeEffective(id, rawOverlay);
+      const changed = computeEffective(id, rawOverlay);
+      if (changed || prevMan !== manualDone.has(id) || prevSup !== suppressed.has(id)) {
+        bumpGeneration();
+      }
+      return changed;
+    }
+
+    function clearManual(id) {
+      if (!knownIds.has(id) || !manualDone.has(id)) return false;
+      const prefix = activePrefix();
+      const rawOverlay = getOverlayFor(slotState.active, mode);
+      try {
+        if (usesLegacy()) storage?.setItem(prefix + id, '0');
+        else storage?.removeItem(prefix + id);
+      } catch (error) { warnUnavailable(error); }
+      manualDone.delete(id);
+      const changed = computeEffective(id, rawOverlay);
+      bumpGeneration();
+      return changed;
     }
 
     function toggle(id) {
@@ -226,6 +261,24 @@ window.PBZProgress = (() => {
       const list = [];
       for (const id of knownIds) if (done.has(id)) list.push(id);
       return list;
+    }
+
+    function exportManualList() {
+      const list = [];
+      for (const id of knownIds) if (manualDone.has(id)) list.push(id);
+      return list;
+    }
+
+    function clearSuppressedInSlot(slotId) {
+      const supPrefix = suppressedPrefix(slotId, mode);
+      if (storage) {
+        try {
+          for (const id of knownIds) storage.removeItem(supPrefix + id);
+        } catch (error) { warnUnavailable(error); }
+      }
+      if (slotId === slotState.active) {
+        suppressed.clear();
+      }
     }
 
     function readSlotRaw(slotId) {
@@ -353,7 +406,9 @@ window.PBZProgress = (() => {
       isManual,
       toggle,
       set,
+      clearManual,
       exportList,
+      exportManualList,
       importList,
       clear,
       sync,
@@ -361,7 +416,8 @@ window.PBZProgress = (() => {
       readSlotRaw,
       readSlotList,
       writeSlotRaw,
-      wipeSlot
+      wipeSlot,
+      clearSuppressedInSlot
     };
     stores.set(mode, api);
     return {
@@ -370,7 +426,9 @@ window.PBZProgress = (() => {
       isManual,
       toggle,
       set,
+      clearManual,
       exportList,
+      exportManualList,
       importList,
       clear,
       ids: knownIds
@@ -424,7 +482,16 @@ window.PBZProgress = (() => {
     for (const [mode, store] of stores) {
       if (store.refreshExternal()) changed.push(mode);
     }
+    if (changed.length) bumpGeneration();
     return changed;
+  }
+
+  function clearAllSuppressed() {
+    for (const slot of slotState.slots) {
+      for (const store of stores.values()) store.clearSuppressedInSlot(slot.id);
+    }
+    bumpGeneration();
+    return refreshExternal();
   }
 
   function setExternalOverlay(provider) {
@@ -432,7 +499,7 @@ window.PBZProgress = (() => {
     return refreshExternal();
   }
 
-  function createSlot({ name = '', tag = '标准周目', copyFrom = null } = {}) {
+  function createSlot({ name = '', tag = '标准周目', copyFrom = null, applySteam } = {}) {
     if (!storage) {
       return { ok: false, error: '当前浏览器禁用本地存储，无法保存多周目存档。' };
     }
@@ -454,14 +521,22 @@ window.PBZProgress = (() => {
     for (const [mode, rawState] of Object.entries(sourceData)) {
       stores.get(mode)?.writeSlotRaw(id, rawState);
     }
-    if (hasSource) {
-      window.PBZSteam?.copySlot?.(copyFrom, id);
+    const steamBound = Boolean(window.PBZSteam?.getState?.().bound);
+    if (typeof applySteam === 'boolean') {
+      if (steamBound) window.PBZSteam?.setAppliedToSlot?.(id, applySteam, { silent: true });
+      else window.PBZSteam?.clearSlot?.(id, { silent: true });
+    } else if (hasSource) {
+      window.PBZSteam?.copySlot?.(copyFrom, id, { silent: true });
+    } else if (steamBound) {
+      // 绑定 Steam 后新建空白存档默认保持独立空白，不自动继承账号级永久成就。
+      window.PBZSteam?.setAppliedToSlot?.(id, false, { silent: true });
     } else {
-      window.PBZSteam?.clearSlot?.(id);
+      window.PBZSteam?.clearSlot?.(id, { silent: true });
     }
     slotState.active = id;
     saveSlotState();
     const changed = resyncAllStores();
+    bumpGeneration();
     return { ok: true, slot: { ...entry, active: true }, changed };
   }
 
@@ -472,6 +547,7 @@ window.PBZProgress = (() => {
     slotState.active = slotId;
     saveSlotState();
     const changed = resyncAllStores();
+    bumpGeneration();
     return { ok: true, slot: { ...target, active: true }, changed };
   }
 
@@ -497,19 +573,24 @@ window.PBZProgress = (() => {
     for (const store of stores.values()) store.wipeSlot(slotId);
     let switchedTo = null;
     let changed = [];
-    if (slotState.active === slotId) {
+    const wasActive = slotState.active === slotId;
+    if (wasActive) {
       slotState.active = slotState.slots[0].id;
       switchedTo = { ...slotState.slots[0], active: true };
-      changed = resyncAllStores();
     }
     saveSlotState();
-    window.PBZSteam?.clearSlot?.(slotId);
+    window.PBZSteam?.clearSlot?.(slotId, { silent: true });
+    if (wasActive) {
+      changed = resyncAllStores();
+      bumpGeneration();
+    }
     return { ok: true, removed, switchedTo, changed };
   }
 
   function exportSnapshot() {
     const modes = {};
-    for (const [mode, store] of stores) modes[mode] = store.exportList();
+    // 仅导出玩家手动记录的进度，避免将 Steam 推导叠加态固化为手动勾选。
+    for (const [mode, store] of stores) modes[mode] = store.exportManualList();
     const active = getActiveSlot();
     return {
       format: 'pbz_progress_backup',
@@ -552,10 +633,11 @@ window.PBZProgress = (() => {
     let beforeTotal = 0;
     for (const store of stores.values()) beforeTotal += store.done.size;
     if (window.PBZSteam?.getState?.().bound) {
-      window.PBZSteam.setAppliedToSlot?.(slotState.active, false);
+      window.PBZSteam.setAppliedToSlot?.(slotState.active, false, { silent: true });
     }
-    refreshExternal();
     for (const store of stores.values()) store.clear({ wipeSuppressed: true });
+    refreshExternal();
+    bumpGeneration();
     return beforeTotal;
   }
 
@@ -619,7 +701,7 @@ window.PBZProgress = (() => {
     const buf = new Uint8Array(maxBytes);
     let lastNonZero = -1;
     for (let i = 0; i < ids.length; i++) {
-      if (store.done.has(ids[i])) {
+      if (store.isManual(ids[i])) {
         const byteIdx = i >> 3;
         buf[byteIdx] |= 1 << (i & 7);
         if (byteIdx > lastNonZero) lastNonZero = byteIdx;
@@ -636,7 +718,7 @@ window.PBZProgress = (() => {
     let total = 0;
     for (const mode of SHARE_MODES) {
       const store = stores.get(mode);
-      const count = store ? store.done.size : 0;
+      const count = store ? store.exportManualList().length : 0;
       counts[mode] = count;
       total += count;
       const bits = packModeBits(store);
@@ -646,7 +728,7 @@ window.PBZProgress = (() => {
     let compTotal = 0;
     for (const mode of SHARE_COMPENDIUM_MODES) {
       const store = stores.get(mode);
-      const count = store ? store.done.size : 0;
+      const count = store ? store.exportManualList().length : 0;
       counts[mode] = count;
       compTotal += count;
       total += count;
@@ -824,51 +906,16 @@ window.PBZProgress = (() => {
     };
   }
 
-  // 非完成态的半程前置边：不要求前置任务全清，禁止在手动勾选时反向补齐。
-  const EXCLUDED_PREREQ_LINKS = new Set(['lake:blood', 'm8:blood']);
-
-  // 与游戏硬性流程门禁和 Steam 推导规则一致的必经完成前置（有向无环）。
-  const EXTRA_STRICT_QUEST_PREREQS = [
-    ['m5', 'boat'],
-    ['boat', 'pipa'],
-    ['m5', 'pipa'],
-    ['pipa', 'kun'],
-    ['kun', 'dream'],
-    ['red', 'lake'],
-    ['dream', 'lake'],
-    ['boat', 'lake'],
-    ['m7', 'blood'],
-    ['red', 'blood'],
-    ['m7', 'zhang-dens'],
-    ['zhang-dens', 'zhang-treasures'],
-    ['m7', 'zhang-treasures'],
-    ['pipa', 'banyan'],
-    ['m8', 'cui'],
-    ['pipa', 'cui'],
-    ['boat', 'brother'],
-    ['boat', 'kin-against-kin'],
-    ['red', 'white-shadow'],
-    ['atonement', 'bai-xue'],
-    ['young-mistress', 'use-against-them']
-  ];
-
-  // 进入某区域才能接取或推进对应起点任务的硬性门槛。
-  const REGION_ENTRY_PREREQ = {
-    252: 'm2',
-    253: 'm3',
-    254: 'm4',
-    255: 'm3',
-    256: 'boat',
-    257: 'pipa',
-    258: 'm8'
-  };
-
   function createPrereqResolver(dataset) {
     const quests = Array.isArray(dataset?.quests) ? dataset.quests : [];
     const links = Array.isArray(dataset?.links) ? dataset.links : [];
     const mainChapters = Array.isArray(dataset?.mainChapters) ? dataset.mainChapters : [];
     const marks = dataset?.marks && typeof dataset.marks === 'object' ? dataset.marks : {};
     const routes = Array.isArray(dataset?.routes) ? dataset.routes : [];
+    const rules = dataset?.prereqRules && typeof dataset.prereqRules === 'object' ? dataset.prereqRules : {};
+    const excludedPrereqLinks = new Set(Array.isArray(rules.excludedLinks) ? rules.excludedLinks : []);
+    const extraStrictPrereqs = Array.isArray(rules.extraStrict) ? rules.extraStrict : [];
+    const regionEntryPrereq = rules.regionEntry && typeof rules.regionEntry === 'object' ? rules.regionEntry : {};
 
     const knownQuests = new Set();
     const stepCountByQuest = new Map();
@@ -905,13 +952,13 @@ window.PBZProgress = (() => {
     for (const edge of links) {
       if (!Array.isArray(edge) || edge.length < 6 || edge[5] !== 'prereq') continue;
       const [from, to] = edge;
-      if (!EXCLUDED_PREREQ_LINKS.has(`${from}:${to}`)) addEdge(from, to);
+      if (!excludedPrereqLinks.has(`${from}:${to}`)) addEdge(from, to);
     }
-    for (const [from, to] of EXTRA_STRICT_QUEST_PREREQS) {
-      addEdge(from, to);
+    for (const pair of extraStrictPrereqs) {
+      if (Array.isArray(pair) && pair.length >= 2) addEdge(pair[0], pair[1]);
     }
     for (const [qid, reg] of firstRegionByQuest) {
-      const gate = REGION_ENTRY_PREREQ[reg];
+      const gate = regionEntryPrereq[reg] || regionEntryPrereq[String(reg)];
       if (gate && gate !== qid) addEdge(gate, qid);
     }
 
@@ -963,7 +1010,9 @@ window.PBZProgress = (() => {
     }
 
     function completeQuestPlan(qid, { canIncludeQuest } = {}) {
-      if (!knownQuests.has(qid)) return { questIds: [], qstepIds: [], speedrunIds: [] };
+      if (!knownQuests.has(qid) || (canIncludeQuest && !canIncludeQuest(qid))) {
+        return { questIds: [], qstepIds: [], speedrunIds: [] };
+      }
       const questIds = filterQuests(questPrereqs(qid), canIncludeQuest);
       const qstepSet = new Set();
       const speedrunSet = new Set();
@@ -979,6 +1028,9 @@ window.PBZProgress = (() => {
       const idx = Number(sid.slice(sep + 1));
       const count = stepCountByQuest.get(qid) || 0;
       if (!Number.isInteger(idx) || idx < 0 || idx >= count) {
+        return { questIds: [], qstepIds: [], speedrunIds: [] };
+      }
+      if (canIncludeQuest && !canIncludeQuest(qid)) {
         return { questIds: [], qstepIds: [], speedrunIds: [] };
       }
       const qstepSet = new Set();
@@ -1005,19 +1057,23 @@ window.PBZProgress = (() => {
       const loc = speedrunLoc.get(stepId);
       if (!loc) return { questIds: [], qstepIds: [], speedrunIds: [] };
       const { route, index, step } = loc;
+      if (step.questId && canIncludeQuest && !canIncludeQuest(step.questId)) {
+        return { questIds: [], qstepIds: [], speedrunIds: [] };
+      }
       const steps = Array.isArray(route.steps) ? route.steps : [];
       const speedrunSet = new Set();
       const considered = [];
       for (let i = 0; i < index; i++) {
-        if (steps[i] && steps[i].required !== false) {
-          speedrunSet.add(steps[i].id);
-          considered.push(steps[i]);
-        }
+        const prev = steps[i];
+        if (!prev || prev.required === false) continue;
+        if (prev.questId && canIncludeQuest && !canIncludeQuest(prev.questId)) continue;
+        speedrunSet.add(prev.id);
+        considered.push(prev);
       }
       considered.push(step);
 
       const questSeeds = new Set();
-      const regionGate = REGION_ENTRY_PREREQ[route.region];
+      const regionGate = regionEntryPrereq[route.region] || regionEntryPrereq[String(route.region)];
       if (regionGate && regionGate !== step.questId) questSeeds.add(regionGate);
       for (const s of considered) {
         for (const p of (Array.isArray(s.prereqs) ? s.prereqs : [])) {
@@ -1025,7 +1081,7 @@ window.PBZProgress = (() => {
             p?.questId &&
             p.questId !== step.questId &&
             knownQuests.has(p.questId) &&
-            !EXCLUDED_PREREQ_LINKS.has(`${p.questId}:${s.questId || ''}`)
+            !excludedPrereqLinks.has(`${p.questId}:${s.questId || ''}`)
           ) {
             questSeeds.add(p.questId);
           }
@@ -1052,7 +1108,24 @@ window.PBZProgress = (() => {
       return { questIds, qstepIds: [...qstepSet], speedrunIds: [...speedrunSet] };
     }
 
+    function getSpeedrunStepMeta(stepId) {
+      const loc = speedrunLoc.get(stepId);
+      if (!loc) return null;
+      return {
+        id: loc.step.id,
+        routeId: loc.route.id,
+        region: loc.route.region,
+        questId: loc.step.questId || '',
+        required: loc.step.required !== false,
+      };
+    }
+
     return {
+      hasQuest: qid => knownQuests.has(qid),
+      getStepCount: qid => stepCountByQuest.get(qid) || 0,
+      getSpeedrunStepsForQuest: qid => (speedrunByQuest.get(qid) || []).slice(),
+      hasSpeedrunStep: sid => speedrunLoc.has(sid),
+      getSpeedrunStepMeta,
       questPrereqs,
       completeQuestPlan,
       completeStepPlan,
@@ -1068,10 +1141,12 @@ window.PBZProgress = (() => {
       slotState = loadSlotState();
       const changed = resyncAllStores();
       if (JSON.stringify(slotState) !== prevSig && !changed.includes('slots')) changed.push('slots');
+      if (changed.length) bumpGeneration();
       return changed;
     }
     const changed = [];
     for (const [mode, store] of stores) if (store.sync(key)) changed.push(mode);
+    if (changed.length) bumpGeneration();
     return changed;
   }
 
@@ -1083,6 +1158,7 @@ window.PBZProgress = (() => {
     createPrereqResolver,
     getStore,
     getActiveSlot,
+    getGeneration,
     listSlots,
     createSlot,
     switchSlot,
@@ -1094,6 +1170,7 @@ window.PBZProgress = (() => {
     decodeShareToken,
     extractShareToken,
     resetAll,
+    clearAllSuppressed,
     setExternalOverlay,
     refreshExternal,
     sync

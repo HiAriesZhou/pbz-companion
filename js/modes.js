@@ -354,6 +354,7 @@ window.PBZModes = (() => {
     view,
     toggleSpeedrunStep,
     setSpeedrunStep: srStore.set,
+    clearSpeedrunStepManual: srStore.clearManual,
     toggleCollectible,
     renderModePanel: refreshPanel,
     drawOverlay

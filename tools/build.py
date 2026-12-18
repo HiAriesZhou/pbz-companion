@@ -37,7 +37,7 @@ def require(ok, message):
 
 QUEST_RELATION_ROLES = {'prereq', 'material', 'optional', 'ending', 'story'}
 GUARDRAIL_KINDS = {'deadline', 'order', 'choice', 'prep'}
-QUEST_DATA_KEYS = ('quests', 'links', 'scenes', 'details', 'mainChapters', 'threadGroups', 'checkpoints', 'guardrails')
+QUEST_DATA_KEYS = ('quests', 'links', 'scenes', 'details', 'mainChapters', 'threadGroups', 'checkpoints', 'guardrails', 'prereqRules')
 
 
 def load_json_data(path: Path, label: str):
@@ -174,6 +174,79 @@ def validate_guardrails(guardrails, rows, checkpoints, terrain) -> None:
         require(type(region) is int and str(region) in terrain, f'防错过红线 {key} 引用的地区无效：{region!r}')
         for field in ('when', 'rule', 'risk'):
             require(isinstance(item.get(field), str) and item[field].strip(), f'防错过红线 {key} 缺少 {field}')
+
+
+def validate_prereq_rules(rules, rows, links, chapters, terrain, marks) -> None:
+    require(isinstance(rules, dict), 'PREREQ_RULES 必须是对象')
+    quests = {row[0] for row in rows}
+    prereq_link_keys = {f'{edge[0]}:{edge[1]}' for edge in links if edge[5] == 'prereq'}
+
+    excluded = rules.get('excludedLinks')
+    require(isinstance(excluded, list), 'PREREQ_RULES.excludedLinks 必须是列表')
+    excluded_set = set()
+    for ref in excluded:
+        require(isinstance(ref, str) and ref in prereq_link_keys,
+                f'PREREQ_RULES.excludedLinks 引用了不存在的 prereq 任务关系：{ref!r}')
+        require(ref not in excluded_set, f'PREREQ_RULES.excludedLinks 重复：{ref!r}')
+        excluded_set.add(ref)
+
+    extra = rules.get('extraStrict')
+    require(isinstance(extra, list), 'PREREQ_RULES.extraStrict 必须是列表')
+    extra_pairs = set()
+    for pair in extra:
+        require(isinstance(pair, list) and len(pair) == 2, f'PREREQ_RULES.extraStrict 记录格式错误：{pair!r}')
+        src, dst = pair
+        require(isinstance(src, str) and src in quests and isinstance(dst, str) and dst in quests and src != dst,
+                f'PREREQ_RULES.extraStrict 引用的任务无效或自环：{src!r} → {dst!r}')
+        require((src, dst) not in extra_pairs, f'PREREQ_RULES.extraStrict 重复：{src} → {dst}')
+        extra_pairs.add((src, dst))
+
+    region_entry = rules.get('regionEntry')
+    require(isinstance(region_entry, dict), 'PREREQ_RULES.regionEntry 必须是对象')
+    entry_map = {}
+    for region_key, gate_quest in region_entry.items():
+        require(isinstance(region_key, str) and region_key in terrain,
+                f'PREREQ_RULES.regionEntry 引用的地区无效：{region_key!r}')
+        require(isinstance(gate_quest, str) and gate_quest in quests,
+                f'PREREQ_RULES.regionEntry 地区 {region_key} 的门禁任务无效：{gate_quest!r}')
+        entry_map[int(region_key)] = gate_quest
+
+    # 校验合并后的必经前置有向图严格无环（DAG）。
+    direct = {qid: set() for qid in quests}
+    for i in range(1, len(chapters)):
+        direct[chapters[i]].add(chapters[i - 1])
+    for edge in links:
+        if edge[5] == 'prereq' and f'{edge[0]}:{edge[1]}' not in excluded_set and edge[0] != edge[1]:
+            direct[edge[1]].add(edge[0])
+    for src, dst in extra_pairs:
+        direct[dst].add(src)
+    for row in rows:
+        qid = row[0]
+        first_pin = row[6][0][0]
+        region_id = marks[str(first_pin)][0]
+        gate = entry_map.get(region_id)
+        if gate and gate != qid:
+            direct[qid].add(gate)
+
+    state = {}
+    stack = []
+
+    def dfs(node: str) -> None:
+        state[node] = 1
+        stack.append(node)
+        for nxt in sorted(direct[node]):
+            st = state.get(nxt, 0)
+            if st == 1:
+                cycle = ' → '.join(stack[stack.index(nxt):] + [nxt])
+                require(False, f'PREREQ_RULES 存在循环前置依赖：{cycle}')
+            if st == 0:
+                dfs(nxt)
+        stack.pop()
+        state[node] = 2
+
+    for qid in sorted(quests):
+        if state.get(qid, 0) == 0:
+            dfs(qid)
 
 
 def require_non_empty_str(obj, field, label):
@@ -498,6 +571,7 @@ def render_quests_script(quest_data: dict) -> str:
         f'const THREAD_GROUPS={dump(thread_groups)};\n'
         f'const CHECKPOINTS={dump(quest_data["checkpoints"])};\n'
         f'const GUARDRAILS={dump(quest_data["guardrails"])};\n'
+        f'const PREREQ_RULES={dump(quest_data["prereqRules"])};\n'
     )
 
 
@@ -519,6 +593,7 @@ def read_modes():
     validate_quest_scenes(quest_data['scenes'], pins_by_quest, marks, linked_pairs)
     validate_checkpoints(quest_data['checkpoints'], quest_data['quests'])
     validate_guardrails(quest_data['guardrails'], quest_data['quests'], quest_data['checkpoints'], terrain)
+    validate_prereq_rules(quest_data['prereqRules'], quest_data['quests'], quest_data['links'], chapters, terrain, marks)
 
     def ids(rows):
         values = [row['id'] for row in rows]
