@@ -318,10 +318,13 @@ h1,h2,h3,p{margin:0}
 }
 #search-input::placeholder{color:#7d878c}
 .srch-close{
-  flex:none;min-height:24px;padding:0 7px;border-radius:4px;font-size:11px;
-  color:var(--mute);border:1px solid var(--edge);background:rgba(255,250,236,.04);
+  flex:none;width:28px;min-width:28px;height:28px;min-height:28px;padding:0;
+  display:inline-flex;align-items:center;justify-content:center;
+  border-radius:6px;color:var(--mute);border:1px solid var(--edge);background:rgba(255,250,236,.04);
+  transition:background .15s,border-color .15s,color .15s;
 }
-.srch-close:hover{color:var(--gold-hi);border-color:rgba(207,169,104,.45)}
+.srch-close .ico{width:13px;height:13px}
+.srch-close:hover{color:var(--gold-hi);border-color:rgba(207,169,104,.45);background:rgba(207,169,104,.12)}
 .srch-meta{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
   padding:6px 14px;border-bottom:1px solid var(--edge-soft);
