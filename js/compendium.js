@@ -37,6 +37,8 @@
   let lastRenderedSpoilerFree = false;
   let lastRenderedSlotId = '';
   let lastRenderedLoreSig = '';
+  let lastRenderedBuildQuestSig = '';
+  let lastRenderedLoreQuestSig = '';
 
   // 弹簧物理引擎与 3 面板横滑轨道状态
   let cpTrackEl = null;
@@ -62,16 +64,19 @@
   let lastAchSteamSig = '';
   const revealedAch = new Set();
   const expandedAch = new Set();
+  const collapsedAch = new Set();
 
   // 流派板块状态
   let buildSub = 'builds'; // 'builds' | 'arsenal'
   let buildRevealed = false;
+  let buildPillarsOpen = false;
   let buildTargetId = '';
   let buildTag = 'all';
   let buildQuery = '';
   let arsenalSlot = 'all';
   let arsenalQuery = '';
   const expandedBuilds = new Set();
+  const collapsedBuilds = new Set();
 
   // 资料库 Wiki 状态
   let loreSelectedId = '';
@@ -113,6 +118,7 @@
   function resetSpoilerReveals() {
     revealedAch.clear();
     expandedAch.clear();
+    collapsedAch.clear();
     revealedLore.clear();
     buildRevealed = false;
     if (loreQueryFromTag && isSpoilerFree()) {
@@ -234,6 +240,25 @@
     return [...ctx.loreStore.set].sort().join(',');
   }
 
+  function buildBuildQuestSig() {
+    const ids = new Set();
+    for (const bd of (ctx.builds?.builds || [])) {
+      for (const qid of (bd.questIds || [])) ids.add(qid);
+    }
+    for (const item of (ctx.builds?.arsenal || [])) {
+      if (item.questId) ids.add(item.questId);
+    }
+    return [...ids].sort().map(qid => (ctx.done.has(qid) ? '1' : '0')).join('');
+  }
+
+  function buildLoreQuestSig() {
+    const ids = new Set();
+    for (const entry of (ctx.lore?.entries || [])) {
+      for (const qid of (entry.questIds || [])) ids.add(qid);
+    }
+    return [...ids].sort().map(qid => (ctx.done.has(qid) ? '1' : '0')).join('');
+  }
+
   function computeStats() {
     if (!ctx) return { achDone: 0, achTotal: 0, loreRead: 0, loreTotal: 0 };
     const achMap = evalAllAchievements();
@@ -247,7 +272,7 @@
     };
   }
 
-  function syncTabBadges() {
+  function syncTabBadges(syncPill = true) {
     const modal = $('compendium-modal');
     if (!modal || !ctx) return;
     const st = computeStats();
@@ -275,7 +300,7 @@
     }
 
     applyTabAccent();
-    if (openFlag && pillPhys.ready) syncPillGeometry();
+    if (syncPill && openFlag && pillPhys.ready) syncPillGeometry();
   }
 
   function syncTabsUI() {
@@ -285,6 +310,7 @@
       const on = btn.dataset.cpTab === activeTab;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-selected', String(on));
+      btn.tabIndex = on ? 0 : -1;
     }
     applyTabAccent();
   }
@@ -292,6 +318,15 @@
   /* ==================== 双边缘弹簧物理与 GPU 横滑轨道 ==================== */
   function prefersReducedMotion() {
     return Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function scrollBehavior() {
+    return prefersReducedMotion() ? 'auto' : 'smooth';
+  }
+
+  function resetBodyScrollLeft() {
+    const bodyEl = $('compendium-body');
+    if (bodyEl && bodyEl.scrollLeft) bodyEl.scrollLeft = 0;
   }
 
   function stepSpring(x, v, target, k, d, dt) {
@@ -427,6 +462,8 @@
 
   function snapPhysicsToActive() {
     stopMotionLoop();
+    hideGhost();
+    resetBodyScrollLeft();
     const modal = $('compendium-modal');
     const tabsEl = modal?.querySelector('.cp-tabs');
     const bodyEl = $('compendium-body');
@@ -456,6 +493,7 @@
       stopMotionLoop();
       return;
     }
+    resetBodyScrollLeft();
     const dt = motionLastTs ? Math.min(0.032, (ts - motionLastTs) / 1000) : 0.016;
     motionLastTs = ts;
 
@@ -889,7 +927,7 @@
         if (!item.questIds.length && item.region != null) links.push(renderRegionChip(item.region));
       }
       const hasDetail = !masked && Boolean(guide || links.length || item.enName || code);
-      const expanded = hasDetail && (expandedAch.has(item.id) || autoExpand);
+      const expanded = hasDetail && (expandedAch.has(item.id) || (autoExpand && !collapsedAch.has(item.id)));
 
       const badges = [
         item.isMeta ? '<span class="cp-badge-meta">总目标</span>' : '',
@@ -1015,7 +1053,7 @@
 
     return `
       ${subtabs}
-      <details class="cp-pillars-fold" aria-label="战斗构筑核心机制">
+      <details class="cp-pillars-fold"${buildPillarsOpen ? ' open' : ''} aria-label="战斗构筑核心机制">
         <summary class="cp-pillars-summary">
           <span class="cp-pillars-summary-title">新手机制速览：${esc(data.overview.headline)}</span>
           <span class="cp-pillars-summary-hint" aria-hidden="true"></span>
@@ -1051,7 +1089,7 @@
     return list.map(bd => {
       const frontHay = `${bd.name} ${bd.subtitle} ${bd.stage} ${bd.weapons.join(' ')} ${bd.arms.join(' ')} ${bd.gear}`.toLowerCase();
       const autoExpand = terms.length > 0 && !terms.every(t => frontHay.includes(t));
-      const expanded = expandedBuilds.has(bd.id) || autoExpand;
+      const expanded = expandedBuilds.has(bd.id) || (autoExpand && !collapsedBuilds.has(bd.id));
       const qChips = bd.questIds.map(renderQuestChip).filter(Boolean).join('');
       const detailHtml = expanded ? `
         <div class="cp-build-detail">
@@ -1452,8 +1490,11 @@
     lastRenderedSpoilerFree = isSpoilerFree();
     lastRenderedSlotId = getActiveSlotId();
     lastRenderedLoreSig = buildLoreStatusSig();
+    lastRenderedBuildQuestSig = buildBuildQuestSig();
+    lastRenderedLoreQuestSig = buildLoreQuestSig();
     syncTabsUI();
-    syncTabBadges();
+    syncTabBadges(false);
+    resetBodyScrollLeft();
 
     const activeSlide = ensureTrackDom();
     if (!activeSlide) return;
@@ -1496,7 +1537,7 @@
       const scope = cpSlides.get(activeTab) || $('compendium-body');
       const el = scope?.querySelector(selector);
       if (!el) return;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       el.style.outline = '2px solid rgba(232,203,146,.85)';
       setTimeout(() => { if (el.isConnected) el.style.outline = ''; }, 1600);
     });
@@ -1542,6 +1583,7 @@
     if (!ctx) return;
     const modal = $('compendium-modal');
     if (!modal) return;
+    syncSpoilerRevealScope();
     const wasOpen = openFlag;
     const prevTab = activeTab;
     if (tab === 'achievements' || tab === 'builds' || tab === 'lore') setActiveTab(tab);
@@ -1562,6 +1604,7 @@
         } else {
           buildTag = 'all';
           buildQuery = '';
+          collapsedBuilds.clear();
           expandedBuilds.add(targetId);
         }
       } else if (activeTab === 'achievements') {
@@ -1570,6 +1613,7 @@
         achHideDone = false;
         achOnlyHidden = false;
         achQuery = '';
+        collapsedAch.clear();
         const targetItem = ctx.achievements.items.find(it => it.id === targetId);
         if (targetItem && !isAchievementMasked(targetItem)) expandedAch.add(targetId);
       }
@@ -1601,7 +1645,9 @@
     cpSlides.clear();
     loreDrawerOpen = false;
     achRulesOpen = false;
+    buildPillarsOpen = false;
     expandedBuilds.clear();
+    collapsedBuilds.clear();
     resetSpoilerReveals();
     buildTargetId = '';
     if (modal) modal.hidden = true;
@@ -1612,6 +1658,26 @@
       target?.focus({ preventScroll: true });
     }
     returnFocusEl = null;
+  }
+
+  function toggleAchExpanded(id, currentlyExpanded) {
+    if (currentlyExpanded) {
+      expandedAch.delete(id);
+      collapsedAch.add(id);
+    } else {
+      collapsedAch.delete(id);
+      expandedAch.add(id);
+    }
+  }
+
+  function toggleBuildExpanded(id, currentlyExpanded) {
+    if (currentlyExpanded) {
+      expandedBuilds.delete(id);
+      collapsedBuilds.add(id);
+    } else {
+      collapsedBuilds.delete(id);
+      expandedBuilds.add(id);
+    }
   }
 
   function bindEvents() {
@@ -1628,8 +1694,7 @@
         if (achCard && !e.target.closest('a,input,summary,details') && !window.getSelection?.().toString()) {
           const id = achCard.dataset.achCard;
           if (id) {
-            if (expandedAch.has(id)) expandedAch.delete(id);
-            else expandedAch.add(id);
+            toggleAchExpanded(id, achCard.classList.contains('expanded'));
             const list = $('cp-ach-list');
             if (list) list.innerHTML = renderAchievementRows(evalAllAchievements());
           }
@@ -1684,10 +1749,16 @@
       }
       if (el.dataset.achExpand) {
         const id = el.dataset.achExpand;
-        if (expandedAch.has(id)) expandedAch.delete(id);
-        else expandedAch.add(id);
+        const restoreFocus = document.activeElement === el;
+        const card = el.closest('[data-ach-card]');
+        toggleAchExpanded(id, card ? card.classList.contains('expanded') : expandedAch.has(id));
         const list = $('cp-ach-list');
-        if (list) list.innerHTML = renderAchievementRows(evalAllAchievements());
+        if (list) {
+          list.innerHTML = renderAchievementRows(evalAllAchievements());
+          if (restoreFocus) {
+            list.querySelector(`[data-ach-expand="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+          }
+        }
         return;
       }
       if (el.dataset.achToggle) {
@@ -1698,10 +1769,20 @@
       if (el.dataset.achReveal) {
         const id = el.dataset.achReveal;
         if (activeTab !== 'achievements' || !isSpoilerFree()) return;
+        const restoreFocus = document.activeElement === el;
+        collapsedAch.delete(id);
         revealedAch.add(id);
         expandedAch.add(id);
         const list = $('cp-ach-list');
-        if (list) list.innerHTML = renderAchievementRows(evalAllAchievements());
+        if (list) {
+          list.innerHTML = renderAchievementRows(evalAllAchievements());
+          if (restoreFocus) {
+            (
+              list.querySelector(`[data-ach-expand="${CSS.escape(id)}"]`)
+              || list.querySelector(`[data-ach-card="${CSS.escape(id)}"] [data-ach-toggle]`)
+            )?.focus({ preventScroll: true });
+          }
+        }
         return;
       }
       if (el.dataset.achCat) {
@@ -1776,10 +1857,16 @@
       }
       if (el.dataset.bdExpand) {
         const id = el.dataset.bdExpand;
-        if (expandedBuilds.has(id)) expandedBuilds.delete(id);
-        else expandedBuilds.add(id);
+        const restoreFocus = document.activeElement === el;
+        const card = el.closest('[data-bd-card]');
+        toggleBuildExpanded(id, card ? card.classList.contains('expanded') : expandedBuilds.has(id));
         const grid = $('cp-bd-grid');
-        if (grid) grid.innerHTML = renderBuildCards();
+        if (grid) {
+          grid.innerHTML = renderBuildCards();
+          if (restoreFocus) {
+            grid.querySelector(`[data-bd-expand="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+          }
+        }
         return;
       }
       if (el.dataset.arSlot) {
@@ -1790,7 +1877,7 @@
 
       // 资料库 Wiki 交互
       if (el.hasAttribute('data-wiki-top')) {
-        $('cp-wiki-article-wrap')?.scrollTo({ top: 0, behavior: 'smooth' });
+        $('cp-wiki-article-wrap')?.scrollTo({ top: 0, behavior: scrollBehavior() });
         return;
       }
       if (el.dataset.wikiSelect) {
@@ -1848,7 +1935,7 @@
       if (el.dataset.docJump) {
         const target = $('cp-wiki-article-wrap')?.querySelector(`#${CSS.escape(el.dataset.docJump)}`);
         if (target) {
-          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          target.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
           target.classList.add('is-target');
           setTimeout(() => { if (target.isConnected) target.classList.remove('is-target'); }, 1500);
         }
@@ -1893,10 +1980,12 @@
         steamInputDraft = target.value;
       } else if (target.id === 'cp-ach-search') {
         achQuery = target.value;
+        collapsedAch.clear();
         const list = $('cp-ach-list');
         if (list) list.innerHTML = renderAchievementRows(evalAllAchievements());
       } else if (target.id === 'cp-bd-search') {
         buildQuery = target.value;
+        collapsedBuilds.clear();
         const grid = $('cp-bd-grid');
         if (grid) grid.innerHTML = renderBuildCards();
       } else if (target.id === 'cp-ar-search') {
@@ -1910,6 +1999,14 @@
         if (tree) tree.innerHTML = renderWikiTree();
       }
     });
+
+    modal.addEventListener('toggle', e => {
+      if (!openFlag) return;
+      const target = e.target;
+      if (target instanceof HTMLDetailsElement && target.classList.contains('cp-pillars-fold')) {
+        buildPillarsOpen = target.open;
+      }
+    }, true);
 
     // 标签栏悬停幽灵预判胶囊、滚动随动与键盘左右切页
     const tabsEl = modal.querySelector('.cp-tabs');
@@ -1949,7 +2046,7 @@
         if (!openFlag) return;
         const btn = e.target.closest?.('[data-cp-tab]');
         if (!btn) return;
-        const curIdx = TAB_ORDER.indexOf(activeTab);
+        const curIdx = Math.max(0, TAB_ORDER.indexOf(btn.dataset.cpTab || activeTab));
         let nextIdx = -1;
         if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % TAB_ORDER.length;
         else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
@@ -1988,7 +2085,7 @@
       }
       if (e.key !== 'Tab') return;
       const focusables = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),summary,[tabindex]:not([tabindex="-1"])')]
-        .filter(el => !el.closest('[inert]') && el.getClientRects().length);
+        .filter(el => el.tabIndex >= 0 && !el.closest('[inert]') && el.getClientRects().length);
       if (!focusables.length) return;
       const toastBtn = document.querySelector('#toast.show:not([hidden]) [data-toast-action]:not(:disabled)');
       const visibleToast = toastBtn && toastBtn.getClientRects().length ? toastBtn : null;
@@ -2143,6 +2240,7 @@
     for (const cat of (ctx.lore?.categories || [])) {
       if (!initialEntry || cat.id !== initialEntry.category) loreCollapsedCats.add(cat.id);
     }
+    syncSpoilerRevealScope();
     bindEvents();
 
     if (!visBound && typeof document !== 'undefined') {
@@ -2188,18 +2286,42 @@
       refreshSteamInPlace();
       return;
     }
-    if (activeTab === 'builds' && (activeId === 'cp-bd-search' || activeId === 'cp-ar-search')) {
+    if (activeTab === 'builds') {
+      const nextBuildSig = buildBuildQuestSig();
+      if (nextBuildSig !== lastRenderedBuildQuestSig) {
+        lastRenderedBuildQuestSig = nextBuildSig;
+        if (!isBuildPageMasked()) {
+          if (buildSub === 'arsenal') {
+            const grid = $('cp-ar-grid');
+            if (grid) grid.innerHTML = renderArsenalCards();
+            else { renderBody(); return; }
+          } else {
+            const grid = $('cp-bd-grid');
+            if (grid) grid.innerHTML = renderBuildCards();
+            else { renderBody(); return; }
+          }
+        }
+      }
       syncTabBadges();
       return;
     }
-    if (activeTab === 'lore' && activeId === 'cp-wiki-search') {
+    if (activeTab === 'lore') {
       const nextLoreSig = buildLoreStatusSig();
-      if (nextLoreSig !== lastRenderedLoreSig) {
+      const nextLoreQSig = buildLoreQuestSig();
+      if (nextLoreSig !== lastRenderedLoreSig || nextLoreQSig !== lastRenderedLoreQuestSig) {
         lastRenderedLoreSig = nextLoreSig;
+        lastRenderedLoreQuestSig = nextLoreQSig;
         const tree = $('cp-wiki-tree');
-        if (tree) tree.innerHTML = renderWikiTree();
         const reader = $('cp-wiki-reader');
-        if (reader) reader.innerHTML = renderWikiReader();
+        if (tree && reader) {
+          tree.innerHTML = renderWikiTree();
+          reader.innerHTML = renderWikiReader();
+          const statsEl = modal?.querySelector('.cp-wiki-nav-stats b');
+          if (statsEl) statsEl.textContent = `${ctx.loreStore.set.size}/${ctx.lore.entries.length}`;
+        } else {
+          renderBody();
+          return;
+        }
       }
       syncTabBadges();
       return;
