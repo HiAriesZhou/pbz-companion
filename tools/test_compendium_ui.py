@@ -302,3 +302,31 @@ def test_hover_transparency_single_gap_and_narrow_mobile_tabs(browser: Browser) 
         for row in overflow_report:
             assert row["scrollW"] <= row["clientW"] + 1, row
             assert row["rightOverflow"] <= 1, row
+
+
+def test_modal_close_buttons_use_icon_and_escape_key_still_closes(page: Page) -> None:
+    modals = [
+        ("#search-btn", "#search-modal", "#search-close"),
+        ("#overview-btn", "#overview-modal", "#overview-close"),
+        ("#compendium-btn", "#compendium-modal", "#compendium-close"),
+    ]
+    for trigger_sel, modal_sel, close_sel in modals:
+        page.locator(trigger_sel).click()
+        modal = page.locator(modal_sel)
+        expect(modal).to_be_visible()
+
+        close_btn = page.locator(close_sel)
+        expect(close_btn.locator("svg use")).to_have_attribute("href", "#ico-close")
+        assert (close_btn.inner_text() or "").strip() == ""
+        expect(close_btn).to_have_attribute("title", "关闭 (Esc)")
+
+        # Esc 键关闭仍可用
+        page.keyboard.press("Escape")
+        expect(modal).to_be_hidden()
+
+        # 点击叉号按钮也可关闭
+        page.locator(trigger_sel).click()
+        expect(modal).to_be_visible()
+        close_btn.click()
+        expect(modal).to_be_hidden()
+

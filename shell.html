@@ -129,6 +129,10 @@
   <symbol id="ico-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
     <path d="M2.6 4.4 6 7.8l3.4-3.4"/>
   </symbol>
+  <!-- 关闭叉号 -->
+  <symbol id="ico-close" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+    <path d="M4 4l8 8M12 4l-8 8"/>
+  </symbol>
 </defs></svg>
 <main id="atlas" data-mode="quest" aria-label="影之刃零交互任务地图">
 <div id="map" tabindex="0" role="group" aria-label="任务地图"><svg class="map-grid" aria-hidden="true" width="100%" height="100%"><defs>
@@ -201,7 +205,7 @@
     <div class="srch-input-row">
       <svg class="ico srch-ico" aria-hidden="true"><use href="#ico-search"/></svg>
       <input id="search-input" type="search" autocomplete="off" spellcheck="false" placeholder="检索任务、人物、收集品、成就、流派构筑、资料库词条…（支持空格分词）" aria-label="全局检索关键词">
-      <button type="button" id="search-close" class="srch-close" aria-label="关闭检索">Esc</button>
+      <button type="button" id="search-close" class="srch-close" aria-label="关闭检索" title="关闭 (Esc)"><svg class="ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
     </div>
     <div class="srch-meta"><span id="search-count">常用直达</span><span class="srch-keys">↑↓ 切换 · Enter 直达 · 0–8 切区</span></div>
     <div id="search-list" class="srch-list" role="listbox" aria-label="检索结果"></div>
@@ -221,7 +225,7 @@
         <button type="button" class="ov-slot-pill" data-ov-open-slots title="查看或切换多周目存档槽位"><span>存档：</span><strong data-ov-active-slot>一周目</strong></button>
         <button type="button" class="ov-spoiler-btn" data-ov-spoiler aria-pressed="false" title="开启全站防剧透：仅展示已到阶段和防错过提醒，详细内容可按需查看"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
         <a class="modal-gh-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span>GitHub</span></a>
-        <button type="button" id="overview-close" class="srch-close" aria-label="关闭江湖手札">Esc</button>
+        <button type="button" id="overview-close" class="srch-close" aria-label="关闭江湖手札" title="关闭 (Esc)"><svg class="ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
       </div>
     </div>
     <div class="ov-tabs" role="tablist" aria-label="手札分页">
@@ -243,7 +247,7 @@
       <div class="cp-head-acts">
         <button type="button" class="ov-spoiler-btn" data-cp-spoiler aria-pressed="false" title="开关与全站同步。成就、词条与构筑攻略可按需揭开"><svg class="ico" aria-hidden="true"><use href="#ico-shield"/></svg><span>防剧透</span></button>
         <a class="modal-gh-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span>GitHub</span></a>
-        <button type="button" id="compendium-close" class="srch-close" aria-label="关闭影境藏经阁">Esc</button>
+        <button type="button" id="compendium-close" class="srch-close" aria-label="关闭影境藏经阁" title="关闭 (Esc)"><svg class="ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
       </div>
     </div>
     <div class="cp-tabs-shell">
