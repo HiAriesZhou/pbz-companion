@@ -818,7 +818,7 @@ def build(site_url: str = '') -> None:
         copy_file(ROOT / 'js' / name, DIST / 'js' / name)
     copy_file(ROOT / 'app.js', DIST / 'js' / 'app.js')
 
-    for name in ('logo.webp', 'favicon.png', 'og-image.jpg'):
+    for name in ('logo.webp', 'favicon.png', 'og-image.jpg', 'aries-avatar.webp'):
         asset = Path('assets') / name
         copy_file(ROOT / asset, DIST / asset)
 
@@ -855,6 +855,7 @@ def build(site_url: str = '') -> None:
         'js/app.js',
         'assets/logo.webp',
         'assets/favicon.png',
+        'assets/aries-avatar.webp',
     ]
     checked_output(DIST / 'sw.js').write_text(render_service_worker(DIST, precache_paths), encoding='utf-8')
 
