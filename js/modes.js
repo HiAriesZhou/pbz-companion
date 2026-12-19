@@ -209,7 +209,7 @@ window.PBZModes = (() => {
     }
   }
 
-  function drawOverlay(view, { mapPoint, sx, sy, place, taken, textWidth, summarize }) {
+  function drawOverlay(view, { mapPoint, sx, sy, place, taken, textWidth, summarize, collectCompact = false }) {
     if (state.mode === 'speedrun') {
       const {steps, index} = view;
       const local = s => !view.scope || view.marks[s.pinId][0] === view.scope;
@@ -320,6 +320,14 @@ window.PBZModes = (() => {
       const locatedBox = locatedCollect && placeItem(locatedCollect);
       const nodes = view.all.map(c => {
         const isDone = clDone.has(c.id), active = locatedCollect === c;
+        // 全图视野装不下全部名称胶囊。零碰撞搜索会把胶囊推到离点位几百像素外，所以未定位的条目只画在锚点上。
+        if (collectCompact && !active) {
+          if (!visible.has(c.id)) return '';
+          const [wx, wy] = mapPoint(c.pinId), x = sx(wx), y = sy(wy);
+          return `<g tabindex="0" role="button" data-cl-focus="${c.id}" class="cl-node cl-mark ${isDone ? 'done' : ''}" aria-label="${esc(c.name)}${isDone ? '（已收集）' : '（未收集）'}">
+            <g class="node-mark" data-ax="${x}" data-ay="${y}"><circle class="cl-hit" cx="${x}" cy="${y}" r="9"/><circle cx="${x}" cy="${y}" r="4.5" fill="${isDone ? '#52b88d' : '#62ccb7'}" stroke="#121619" stroke-width="1.5"/></g>
+          </g>`;
+        }
         const label = (isDone ? '✓ ' : '· ') + c.name;
         const {x, y, w, h, b} = active ? locatedBox : placeItem(c, locatedBox?.b);
         const tx = clampVal(x, b.x, b.x + w), ty = clampVal(y, b.y, b.y + h);

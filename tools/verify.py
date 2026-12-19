@@ -500,6 +500,22 @@ def check_regional_modes(page):
     page.reload()
     totals = [1, 12, 9, 17, 7, 13, 7, 8]
     page.locator('[data-mode="collect"]').click()
+    page.locator('#home').click()
+    page.wait_for_function('!target && !frame')
+    assert page.evaluate('model.scope===0')
+    assert page.locator('.cl-pill').count() == 0
+    assert page.locator('.cl-node.cl-mark').count() == sum(totals)
+    page.locator('[data-cl-row="c-pz-ink"] [data-cl-focus]').click()
+    page.wait_for_function('!target && !frame')
+    assert page.locator('.cl-node.active .cl-pill').count() == 1
+    assert page.locator('.cl-node:not(.active) .cl-pill').count() == 0
+    gap = page.evaluate('''() => {
+        const node = document.querySelector('.cl-node.active');
+        const pill = node.querySelector('.cl-pill').getBoundingClientRect();
+        const dot = node.querySelector('.node-mark').getBoundingClientRect();
+        return Math.hypot((pill.x + pill.width / 2) - (dot.x + dot.width / 2), (pill.y + pill.height / 2) - (dot.y + dot.height / 2));
+    }''')
+    assert gap < 160, gap
     for region, total in enumerate(totals, 251):
         page.locator('#home').click()
         page.locator(f'.area-label[data-r="{region}"]').evaluate('el=>el.dispatchEvent(new MouseEvent("click",{bubbles:true}))')

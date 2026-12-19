@@ -200,6 +200,7 @@
 
 .cl-node{cursor:pointer;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
 .cl-node .lead{pointer-events:none}
+.cl-node .cl-hit{fill:transparent}
 .cl-node .cl-pill{fill:#122220;stroke:#58b8a4;stroke-width:1.2}
 .cl-node.done .cl-pill{fill:#131b19;stroke:#396354;opacity:.72}
 .cl-node.active .cl-pill{fill:#232824;stroke:#e8cb92;stroke-width:1.6;opacity:1}
