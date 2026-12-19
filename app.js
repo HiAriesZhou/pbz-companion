@@ -265,9 +265,19 @@ function syncLegendBottom(legend=controlRect($('legend'))){
  const atlas=$('atlas'),bottom=Math.ceil(ref.y+ref.h+10)+'px';
  if(atlas.style.getPropertyValue('--legend-bottom')!==bottom)atlas.style.setProperty('--legend-bottom',bottom);
 }
+function syncChromeInsets(){
+ const credits=$('site-credits');
+ if(!credits||!mapOrigin)return;
+ const box=credits.getBoundingClientRect();
+ if(!box.width)return;
+ const end=Math.ceil(box.right-mapOrigin.x+12)+'px';
+ const atlas=$('atlas');
+ if(atlas.style.getPropertyValue('--credits-end')!==end)atlas.style.setProperty('--credits-end',end);
+}
 function measureControls(){
+ syncChromeInsets();
  const legend=controlRect($('legend')),panel=controlRect($('mode-panel'));
- const boxes=[$('tools'),$('modes'),$('utility-bar'),$('region-bar'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
+ const boxes=[$('tools'),$('modes'),$('utility-bar'),$('region-bar'),$('site-credits'),document.querySelector('.site-brand')].map(controlRect).filter(Boolean);
  if(legend)boxes.push(legend);
  if(panel)boxes.push(panel);
  return {legend,panel,boxes};
@@ -322,7 +332,7 @@ let modalOwner=null,searchModalOpen=false,compendiumModalOpen=false;
 function applyInert(){
  const topModal=searchModalOpen||compendiumModalOpen;
  const bgInert=Boolean(modalOwner)||topModal;
- for(const id of ['map','top-hud','legend','pinbar','mode-panel','region-bar','tools']){
+ for(const id of ['map','top-hud','legend','pinbar','mode-panel','region-bar','tools','site-credits']){
   const el=$(id);
   if(el)el.inert=bgInert;
  }

@@ -349,9 +349,15 @@ def test_modal_close_buttons_use_icon_and_escape_key_still_closes(page: Page) ->
 
 
 def test_unified_archive_hub_and_canvas_simplification(page: Page) -> None:
-    # 画布已移除重复的独立手札按钮、常驻 GitHub 胶囊和冗余全图文字
+    # 画布已移除独立手札按钮和冗余全图文字。GitHub 与作者入口固定在主界面，不放进攻略档案。
     expect(page.locator("#overview-btn")).to_have_count(0)
-    expect(page.locator("#github-link")).to_have_count(0)
+    expect(page.locator("#site-credits")).to_be_visible()
+    expect(page.locator("#github-link")).to_be_visible()
+    expect(page.locator("#github-link")).to_have_attribute("href", "https://github.com/HiAriesZhou/pbz-companion")
+    expect(page.locator("#author-link")).to_be_visible()
+    expect(page.locator("#author-link")).to_have_attribute("href", "https://www.arieszhou.com/")
+    expect(page.locator("#site-credits .author-credit")).to_have_text("Made with ❤️ by")
+    expect(page.locator("#author-link img")).to_be_visible()
     expect(page.locator("#tools #home svg use")).to_have_attribute("href", "#ico-recenter")
     assert (page.locator("#tools #home").inner_text() or "").strip() == ""
 
@@ -368,7 +374,8 @@ def test_unified_archive_hub_and_canvas_simplification(page: Page) -> None:
     page.keyboard.press("g")
     expect(page.locator("#compendium-modal")).to_be_visible()
     expect(page.locator('#compendium-modal [data-cp-tab="journey"]')).to_have_attribute("aria-selected", "true")
-    expect(page.locator("#compendium-modal .modal-gh-link")).to_be_visible()
+    expect(page.locator("#compendium-modal .modal-gh-link")).to_have_count(0)
+    expect(page.locator("#site-credits")).to_be_visible()
     expect(page.locator("#compendium-modal [data-cp-spoiler]")).to_have_count(0)
 
     # 头部存档胶囊点击切至「存档与进度 -> 多周目存档与备份」

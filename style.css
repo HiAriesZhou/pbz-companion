@@ -100,14 +100,43 @@ h1,h2,h3,p{margin:0}
 #tools button+button{border-left:1px solid var(--edge-soft)}
 #tools button:hover{color:var(--gold-hi)}
 
-.modal-gh-link{
-  flex:none;min-height:28px;padding:0 9px;border-radius:5px;font-size:11.5px;font-weight:600;
-  display:inline-flex;align-items:center;gap:5px;text-decoration:none;white-space:nowrap;
-  color:#d0c9ba;border:1px solid var(--edge);background:rgba(255,250,236,.04);
-  transition:background .15s,border-color .15s,color .15s;
+/* 主界面左下角常驻入口。攻略档案打开时也不搬走。 */
+#site-credits{
+  position:absolute;z-index:11;left:16px;bottom:16px;
+  display:flex;align-items:center;
+  background:rgba(16,20,23,.84);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--edge);border-radius:6px;
+  box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,225,.05);
 }
-.modal-gh-link .ico{width:13px;height:13px;color:var(--gold)}
-.modal-gh-link:hover{color:var(--gold-hi);border-color:rgba(207,169,104,.45);background:rgba(207,169,104,.12)}
+#site-credits a{
+  min-height:34px;padding:0 10px;
+  display:inline-flex;align-items:center;gap:6px;
+  color:#d6ceb9;text-decoration:none;white-space:nowrap;
+  font-size:12px;font-weight:600;
+}
+#site-credits a:hover{color:var(--gold-hi)}
+#site-credits .ico{width:14.5px;height:14.5px;color:var(--gold)}
+.author-credit{
+  display:inline-flex;align-items:center;min-height:34px;padding:0 2px 0 10px;
+  border-left:1px solid var(--edge-soft);
+  color:#cfc6b6;font-size:12px;font-weight:500;white-space:nowrap;
+}
+#author-link{padding:0 8px 0 4px}
+.author-avatar{
+  width:20px;height:20px;border-radius:4px;flex:none;
+  box-shadow:0 0 0 1px rgba(207,169,104,.45);
+  transition:box-shadow .16s ease,transform .11s cubic-bezier(.22,1,.36,1);
+}
+@media(hover:hover){
+  #author-link:hover .author-avatar{
+    box-shadow:0 0 0 1px var(--gold-hi);
+    transform:rotate(-4deg) scale(1.04);
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .author-avatar{transition:none}
+  #author-link:hover .author-avatar{transform:none}
+}
 
 /* 任务模式联动：内联单行筛选胶囊条（位于顶部模式条正下方，速通/点位收集模式下自动隐藏） */
 #legend{
@@ -288,9 +317,10 @@ h1,h2,h3,p{margin:0}
 
 /* 底部一行式八区快切栏 */
 #region-bar{
-  position:absolute;z-index:11;bottom:16px;left:50%;transform:translateX(-50%);
+  position:absolute;z-index:11;bottom:16px;left:var(--credits-end,320px);right:148px;
+  width:max-content;max-width:calc(100% - var(--credits-end,320px) - 148px);margin-inline:auto;
   display:flex;align-items:center;gap:2px;padding:3px;
-  max-width:calc(100% - 310px);overflow-x:auto;scrollbar-width:none;
+  overflow-x:auto;scrollbar-width:none;
   background:rgba(16,20,23,.86);backdrop-filter:blur(12px);
   border:1px solid var(--edge);border-radius:7px;
   box-shadow:0 6px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,246,225,.05);
@@ -657,6 +687,20 @@ h1,h2,h3,p{margin:0}
     border-left:1px solid var(--edge-soft);
   }
   #tools button{min-width:38px;min-height:40px;padding:0 8px;font-size:15px}
+  #atlas #map-dock #site-credits{
+    position:static;order:0;flex:none;left:auto;bottom:auto;
+    background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+    border-right:1px solid var(--edge-soft);padding:0 2px;
+  }
+  #site-credits a{min-height:40px;min-width:40px;padding:0 8px;justify-content:center}
+  #site-credits .gh-link-label,#site-credits .author-credit{display:none}
+  #atlas[data-mode="speedrun"] #map-dock #site-credits,
+  #atlas[data-mode="collect"] #map-dock #site-credits{
+    position:absolute;left:auto;right:0;bottom:calc(100% + 6px);
+    border:1px solid var(--edge);border-right:1px solid var(--edge);border-radius:8px;
+    background:rgba(16,20,23,.94);
+    box-shadow:0 6px 16px rgba(0,0,0,.45);
+  }
   #atlas[data-mode="speedrun"] #region-bar,
   #atlas[data-mode="collect"] #region-bar{display:none}
   #atlas[data-mode="speedrun"] #map-dock,
@@ -666,8 +710,6 @@ h1,h2,h3,p{margin:0}
     top:calc(max(8px,env(safe-area-inset-top)) + 90px);bottom:auto;
     width:max-content;max-width:calc(100% - 24px);white-space:normal;text-align:center;
   }
-  .modal-gh-link span{display:none}
-  .modal-gh-link{padding:0 7px}
   #search-modal{padding:14px 10px}
   .ov-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .ov-kpi{padding:8px 9px}

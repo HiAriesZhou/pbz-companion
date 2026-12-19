@@ -181,6 +181,11 @@
 <section id="popup" role="dialog" aria-modal="false" aria-labelledby="poptitle" hidden></section>
 <section id="mode-panel" role="region" aria-label="玩法路线与收集清单" hidden></section>
 <div id="map-dock">
+<div id="site-credits" role="group" aria-label="仓库与作者">
+  <a id="github-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span class="gh-link-label">GitHub</span></a>
+  <span class="author-credit">Made with ❤️ by</span>
+  <a id="author-link" href="https://www.arieszhou.com/" target="_blank" rel="noopener noreferrer" aria-label="打开 AriesZhou 的作品集" title="AriesZhou 的作品集"><img class="author-avatar" src="assets/aries-avatar.webp" width="144" height="144" alt=""></a>
+</div>
 <nav id="region-bar" aria-label="地区快速切换"><button type="button" data-region-jump="0" aria-pressed="true">全图</button><button type="button" data-region-jump="251" aria-pressed="false" hidden>悲泣溪谷</button><button type="button" data-region-jump="252" aria-pressed="false" hidden>血色森林</button><button type="button" data-region-jump="253" aria-pressed="false" hidden>陆家村</button><button type="button" data-region-jump="254" aria-pressed="false" hidden>庞镇</button><button type="button" data-region-jump="255" aria-pressed="false" hidden>正道大营</button><button type="button" data-region-jump="256" aria-pressed="false" hidden>梅谷湖</button><button type="button" data-region-jump="257" aria-pressed="false" hidden>枷笼山</button><button type="button" data-region-jump="258" aria-pressed="false" hidden>断魂山</button></nav>
 <div id="tools" role="group" aria-label="地图操作"><button type="button" id="minus" aria-label="缩小" title="缩小 (−)">−</button><button type="button" id="plus" aria-label="放大" title="放大 (+)">＋</button><button type="button" id="home" aria-label="回到全图" title="回到全图 (0 / Home)"><svg class="ico" aria-hidden="true"><use href="#ico-recenter"/></svg></button></div>
 </div>
@@ -205,7 +210,6 @@
       </div>
       <div class="cp-head-acts">
         <button type="button" class="ov-slot-pill" data-ov-open-slots title="查看或切换多周目存档槽位"><span>存档：</span><strong data-ov-active-slot>一周目</strong></button>
-        <a class="modal-gh-link" href="https://github.com/HiAriesZhou/pbz-companion" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看红绿灯开源仓库" title="GitHub 开源仓库"><svg class="ico" aria-hidden="true"><use href="#ico-github"/></svg><span>GitHub</span></a>
         <button type="button" id="compendium-close" class="srch-close" aria-label="关闭攻略档案" title="关闭 (Esc)"><svg class="ico" aria-hidden="true"><use href="#ico-close"/></svg></button>
       </div>
     </div>

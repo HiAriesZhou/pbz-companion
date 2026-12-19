@@ -452,7 +452,29 @@ def check_navigation_layout(page, output):
         nav = page.locator('#modes')
         expected_modes = ['任务', '速通', '收集'] if width <= 650 else ['地图任务', '速通路线', '点位收集']
         assert [t.strip() for t in nav.get_by_role('button').all_inner_texts()] == expected_modes, width
-        assert page.locator('[data-open-codex],#codex,#overview-btn,#github-link').count() == 0
+        assert page.locator('[data-open-codex],#codex,#overview-btn').count() == 0
+        credits = page.locator('#site-credits')
+        assert credits.is_visible()
+        placement = page.evaluate('''() => {
+            const credits = $('site-credits').getBoundingClientRect();
+            const regions = $('region-bar');
+            const regionBox = regions && getComputedStyle(regions).display !== 'none' ? regions.getBoundingClientRect() : null;
+            const tools = $('tools').getBoundingClientRect();
+            const overlap = (a, b) => a.width && b.width && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+            const avatar = document.querySelector('#author-link img');
+            return {
+                overlapRegions: regionBox ? overlap(credits, regionBox) : false,
+                overlapTools: overlap(credits, tools),
+                avatar: !!(avatar && avatar.complete && avatar.naturalWidth > 0),
+                github: document.querySelector('#github-link').href,
+                author: document.querySelector('#author-link').href,
+                inArchive: !!document.querySelector('#compendium-modal .modal-gh-link, #compendium-modal #author-link'),
+            };
+        }''')
+        assert placement['avatar'] and not placement['inArchive'], (width, placement)
+        assert placement['github'] == 'https://github.com/HiAriesZhou/pbz-companion'
+        assert placement['author'] == 'https://www.arieszhou.com/'
+        assert not placement['overlapRegions'] and not placement['overlapTools'], (width, placement)
         bounds = nav.bounding_box()
         assert page.locator('#filters,#modebar').count() == 0
         assert page.evaluate('''() => {
