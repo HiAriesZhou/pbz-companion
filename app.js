@@ -410,7 +410,7 @@ function regionLabel(r,cx,cy,taken,overview,counts){
 function draw(view=modeView(),controls=measureControls()){
  const active=document.activeElement,restore=active?.closest?.('#map [data-pick],#map [data-edge],#map [data-r],#map [data-sr-step],#map [data-cl-focus],#map [data-collect-site]');const restoreAttr=restore&&[...restore.attributes].find(a=>['data-pick','data-edge','data-r','data-sr-step','data-cl-focus','data-collect-site'].includes(a.name));
  $('terrain').setAttribute('transform',`translate(${sx(0)} ${sy(0)}) scale(${layoutCam.k})`);
- const taken=controls.boxes,mode=PBZModes.state.mode,summarize=!view.locked&&mode==='collect'&&small()&&!model.scope;
+ const taken=controls.boxes,mode=PBZModes.state.mode,summarize=!view.locked&&mode==='collect'&&small()&&!model.scope,collectCompact=!view.locked&&mode==='collect'&&!summarize&&!model.scope;
  const gs=getGateState();
  const flow=mode==='quest'?threadView():null;
  const overview=!flow&&mode==='quest'&&regionalOverview(),counts=summarize?new Map():null;
@@ -425,7 +425,7 @@ function draw(view=modeView(),controls=measureControls()){
  for(const q of baseQs){const [x,y]=mapPoint((flow?threadAnchor(q):regionalEntry(q)||baseAnchor(q))[0]);pts.set(q.id,[sx(x),sy(y)]);taken.push({x:sx(x)-4,y:sy(y)-4,w:8,h:8})}
  $('areas').innerHTML=Object.entries(sheet).filter(([r])=>!isMapRegionLocked(+r,gs)).map(([r,[x,y]])=>regionLabel(+r,x,y,taken,overview||summarize,counts)).join('');
  if(mode==='quest')drawQuestLayers({baseQs,guestQs,pts,taken,selected,near,nearIds,flow,gs});
- else if(!view.locked)PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize});
+ else if(!view.locked)PBZModes.drawOverlay(view,{mapPoint,sx,sy,place,taken,textWidth,summarize,collectCompact});
  else{$('labels').replaceChildren();$('lines').replaceChildren()}
  const activeStep=mode==='speedrun'&&!view.locked?view.steps[view.index]:null;
  const hasModeLabel=mode==='collect'&&!summarize&&Boolean(view.locatedCollect)
